@@ -1,0 +1,67 @@
+# 组员 4 开发进度（learning_analytics）
+
+> 更新方式：以最新状态为主，滚动精简。历史问答留在 `docs/lessons/learning_analytics.md`。
+
+## 当前状态
+
+**阶段：P1（已授权）— 契约草案 + domain**
+状态：**已完成，等开发者授权进入 P2**。契约草案、领域模型 / 端口 / 纯函数与 39 条 domain 单测全部通过；已按 D-13 改用 `shared.common.constants.question_types`。
+
+## 已确认的决策
+
+| 事项 | 结论 | 依据 |
+| --- | --- | --- |
+| 需求范围 | FR-022 学习画像、FR-023 掌握度趋势、FR-024 薄弱点、FR-038 章节考试计入；G-06 验收 | SRS / member4 任务 |
+| 统计维度 | 按**课程**，不按章节；展示课程标题 | D-12 |
+| 最近活跃时间 | 只取最近**作答**时间；无作答 `null`；包含 `pending_review` 作答 | D-31 |
+| 题型常量 | 从 `shared.common.constants.question_types` 导入，不写本地常量 | D-13 修订（组长 2026-12-10 批准） |
+| 主观题计分 | 先按 `score / full_score`（0–1）实现，T1 实测后再校准适配器 | 用户 2026-12-10 确认 |
+| 趋势日期 | `answered_at` 转 `CHINA_TZ` 的自然日；只计 `graded` 且 `is_correct` 非空 | 用户 2026-12-10 确认 |
+| 薄弱点样本量 | 不设最小样本数，按 SRS 执行 | 用户 2026-12-10 确认 |
+| 薄弱点归因 | 逐项调用 LLM、带错题题干、逐项兜底 | 用户 2026-12-10 确认 |
+| 趋势粒度 | 每点增加 `gradedAnswerCount` 作为分母样本数 | 用户 2026-12-10 确认 |
+| 分支命名 | `feat/analytics-student-overview` | AGENTS.md §4.5 |
+| 文件归属 | 按 AGENTS.md §4.2 执行：`tests/learning_analytics/`、`docs/contracts/api/analytics.md`、`docs/progress/member4.md` 属本人可写；其余归属外文件只读 | 用户 2026-12-10 确认 |
+| 阶段状态 | P1 完成，暂不进入 P2，停在阶段边界等授权 | 用户 2026-12-10 确认 |
+
+## 本阶段改动的文件
+
+| 文件 | 改动 |
+| --- | --- |
+| `docs/contracts/api/analytics.md` | 新建，契约草案 v0.1（待组长冻结） |
+| `docs/progress/member4.md` | 新建（本文件） |
+| `contexts/learning_analytics/开发文档.md` | 新建，模块文件索引 |
+| `tests/learning_analytics/unit/*` | 新建，domain 单测（P1） |
+| `contexts/learning_analytics/domain/*` | 新建，domain 模型 / 端口 / 纯函数（P1） |
+
+## 环境与基线
+
+- Python 3.11.9，仓库根目录 `.venv`（`.venv/Scripts/python.exe`），依赖已按 `requirements.txt` 安装。
+- 全量基线（P1 开始前）：`23 passed`。
+- P1 结束：`pytest tests/learning_analytics -q` → **39 passed**；全量 `pytest -q` → **65 passed**（已 rebase 到 `orign/main` 的 `7ecef76`）。
+- `ruff check` / `ruff format`：全部通过（只对本次改动文件执行）。
+- `lint-imports`：`9 kept, 0 broken`。
+- 复现命令（PowerShell / Git Bash 通用，中文 Windows 需要 `PYTHONUTF8=1`）：
+
+```bash
+PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest tests/learning_analytics -q
+PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q
+.venv/Scripts/lint-imports.exe
+.venv/Scripts/ruff.exe check <本次改动的文件>
+```
+
+## 阻塞（已解除）
+
+- ~~`shared/common/constants/question_types.py` 未合入~~：已在 `orign/main` 的 `7ecef76` 合入。`GradedAnswer.question_type` 改为 `QuestionType`，测试改用共享枚举，不再手写题型字符串（D-13）。
+
+## 未完成 / 风险
+
+- 契约未冻结：等待组长确认 §5.8 `progress` 取值范围（T1）与整体字段结构。
+- `progress` 当前按 0–1 解释；若 T1 实测为 0–100，只改 mbz 适配器换算。
+- 前端：`frontend/` 仍是旧 Vue 2 + Element UI 工程，无 echarts、无 `src/views/analytics/`；`docs/ui-baseline/` 缺失。前端阶段依赖组员 5 的 Vite 骨架。
+
+## 下一步（P2，待授权）
+
+1. `application/analytics_service.py`：编排「读 mbz → 读作答 → 统计 → 逐项归因 → 组装总览」。
+2. 测试用 Fake 端口 + 假仓储，覆盖 mbz 失败整体 50002、归因逐项兜底、空数据。
+3. 主观题题型集合已由 domain 直接引用 `shared.common.constants.question_types.SUBJECTIVE_QUESTION_TYPES`（D-13），装配层无需再传入。
