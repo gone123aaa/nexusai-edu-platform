@@ -7,7 +7,7 @@
 ## 1. 初稿依据
 
 - 签名与共享类型初稿见 `docs/architecture.md` §5.1；本文件在其基础上补全冻结所需的细节。
-- 已确认裁决：D-10（题量/依据）、D-11（代码填空）、D-13（题型映射）、D-23（装配点）、ACC-012 / ACC-013（异常口径）。
+- 已确认裁决：D-10（题量/依据）、D-11（代码填空）、D-13（题型映射，2026-12-10 修订：唯一来源在 `shared/common/constants/question_types.py`）、D-23（装配点）、ACC-012 / ACC-013（异常口径）。
 
 ## 2. 枚举与共享类型
 
@@ -16,19 +16,19 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-class QuestionType(StrEnum):
-    MULTI_CHOICE = "multi_choice"
-    SHORT_ANSWER = "short_answer"
-    SCENARIO = "scenario"
-    CODE_FILL = "code_fill"
-
-# 存储枚举 ↔ 前端枚举的唯一映射（D-13），只在 self_practice/domain 定义一次。
-FRONTEND_TYPE = {
-    QuestionType.MULTI_CHOICE: "indefinite",
-    QuestionType.SHORT_ANSWER: "essay",
-    QuestionType.SCENARIO: "scenario",
-    QuestionType.CODE_FILL: "code",
-}
+# D-13（2026-12-10 修订）：题型枚举与存储↔前端映射的唯一定义在 shared。
+# self_practice/domain/ports.py 仅 re-export，不再本地定义；各上下文统一从 shared 导入。
+# 唯一来源：shared/common/constants/question_types.py
+from shared.common.constants.question_types import (
+    FRONTEND_QUESTION_TYPE as FRONTEND_TYPE,
+    OBJECTIVE_QUESTION_TYPES,
+    SUBJECTIVE_QUESTION_TYPES,
+    QuestionType,
+    to_frontend_question_type,
+)
+# 可用成员：QuestionType.{MULTI_CHOICE, SHORT_ANSWER, SCENARIO, CODE_FILL}
+# FRONTEND_TYPE 映射：multi_choice→indefinite, short_answer→essay,
+#                     scenario→scenario, code_fill→code
 
 class GradeStatus(StrEnum):
     GRADED = "graded"
