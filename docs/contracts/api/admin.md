@@ -1,6 +1,6 @@
 # 后台管理端 API 契约（`docs/contracts/api/admin.md`）
 
-> 状态：**草案（待组长审核冻结）**，覆盖第一期 `FR-025 ~ FR-029`。
+> 状态：**已冻结（2026-12-10）**，覆盖第一期 `FR-025 ~ FR-029`。
 > 通用约定：所有接口前缀为 `/api/v1/admin`；统一响应包装为 `{code, message, data, traceId}`（D-05）；JSON 字段使用 camelCase（D-24）；所有 id（含外部课程/视频/学员 id）一律按字符串处理（D-26）；时间使用 UTC ISO 8601 字符串。
 
 ---
@@ -108,7 +108,7 @@
         "subjectId": "1947865000000000011",
         "lessonNum": 8,
         "durationSeconds": 5293.016,
-        "price": "0.00",
+        "price": 0.0,
         "cover": "https://www.mbz-edu.cn/cover/transformer.png"
       }
     ],
@@ -121,6 +121,8 @@
 ```
 
 **可能返回的错误码**：`40100`、`40300`、`50002`。
+
+> **price 字段类型约定**：`price` 统一为**数字**（如 `0.0`），与外部课程系统原始返回一致（实测返回数字 `0.0`，非字符串），前后端按数字处理，不做两位小数字符串格式化。
 
 ---
 
@@ -366,10 +368,13 @@
         "message": "多头注意力机制通过多个并行的注意力头捕获不同子空间的特征……",
         "sources": [
           {
+            "title": "Transformer训练原理（多头注意力机制）",
+            "snippet": "多头注意力机制通过多个并行的注意力头捕获不同子空间的特征……",
+            "score": 0.91,
             "docName": "transformer.md",
             "headingPath": "6. Transformer训练原理(多头注意力机制)",
             "chunkId": "chunk-012",
-            "score": 0.91
+            "videoId": "1949536597392482306"
           }
         ],
         "createTime": "2026-12-10T11:19:35Z"
@@ -381,6 +386,8 @@
 ```
 
 **可能返回的错误码**：`40100`、`40300`、`40400`。
+
+> **sources 字段结构约定（全项目统一）**：后端原样透传 `conversation_message.sources` JSON，不做字段裁剪。公共字段：`title`（必填、非空、≤60 字符）、`snippet`、`score`；营销场景（`source=sales`）扩展 `faqId`；答疑场景（`source=teaching`）扩展 `docName`、`headingPath`、`chunkId`、`videoId`（可选字符串，无关联视频时为 `null`）。前端按公共字段 `title` / `snippet` / `score` 渲染即可。
 
 ---
 
