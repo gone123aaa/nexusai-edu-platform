@@ -64,3 +64,11 @@
 - **未执行 / 受阻**：未 `push`、未建 PR（`AGENTS.md §4.5` 要求 check.ps1 全绿后才提 PR，backend 未通过）；未跑后端 pytest / ruff / lint-imports（`.venv` 缺失）。
 - **开发者决策**：本次只提交阶段 1+2；Python 版本选 **3.11**（阶段 3 用它建 `.venv`）。
 - **下一步**：待开发者决定——(a) 建好 Python 3.11 `.venv` 后跑全量门禁通过后 push + 提 PR；(b) 或先 `push` 分支但暂不提 PR，等门禁全绿再提。之后进入阶段 3 后台后端。
+
+## 6. 全量门禁通过 + push（2026-12-10 21:15）
+
+- **Python 3.11 环境**：conda 创建 `mbz-py311`（Python 3.11.18）→ 生成项目 `.venv`；`pip install -r requirements.txt` 成功（含 ruff/pytest/import-linter）。未新增或升级依赖。
+- **全量门禁 `scripts/check.ps1`：CHECK PASSED** —— `ruff check` PASS；`pytest` 23 passed；`lint-imports` 9 kept / 0 broken；`frontend lint` PASS（1 warning: SvgIcon v-html）；`frontend build` PASS（双入口）。`ruff format --check` 因无变更 .py 文件 SKIP。
+- **push**：`git push -u origin feat/frontend-skeleton` 成功，新分支已推送；本地未落后 origin/main。
+- **PR**：本机无 Gitee CLI / access_token，未能命令行建 PR。Gitee 返回创建链接：`https://gitee.com/Jvench/mbz_agents/pull/new/Jvench:feat/frontend-skeleton...Jvench:main`；PR 描述已备于 `.workbuddy/pr-body.md`（待开发者点击创建）。
+- **下一步**：开发者在 Gitee 网页创建 PR（贴 check.ps1 输出）→ 组长合并 → 阶段 3 后台后端 TDD（FR-025~029）。
