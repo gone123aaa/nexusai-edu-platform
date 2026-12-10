@@ -1,19 +1,230 @@
 # 后端端口契约（ports.md）
 
-> 状态：**待冻结（Day 1 下午前由组员 1 核对并定稿，组长审核后改为「已冻结」）**。
+> 状态：**组员 1 已定稿（2026-12-10），待组长审核后改为「已冻结」**。
 > 端口由消费者 `self_practice` 在 `contexts/self_practice/domain/ports.py` 中定义，由生产者 `exam_paper_generation` 和 `exam_grading` 实现（消费者驱动契约）。
+> 本文件是 `domain/ports.py` 的唯一签字依据；签名或字段变更须走变更申请（AGENTS.md §4.3），由组长更新。
 
 ## 1. 初稿依据
 
-共享类型与端口签名初稿见 `docs/architecture.md` §5.1：
+- 签名与共享类型初稿见 `docs/architecture.md` §5.1；本文件在其基础上补全冻结所需的细节。
+- 已确认裁决：D-10（题量/依据）、D-11（代码填空）、D-13（题型映射）、D-23（装配点）、ACC-012 / ACC-013（异常口径）。
 
-- 枚举与映射：`QuestionType`、`FRONTEND_TYPE`、`GradeStatus`（D-13）
-- 共享数据结构：`QuestionCounts`、`VideoContent`、`Question`、`GradeResult`
-- 跨上下文端口：`QuestionGenerationPort`、`GradingPort`
+## 2. 枚举与共享类型
 
-## 2. 组员 1 冻结前需要补全的细节
+```python
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
 
-1. `Question` 各题型字段的必填 / 可空约束与校验规则（例如不定项 `options` 固定 4 项、代码填空 `code` 中的 `___(N)___` 与 `reference_answer` 长度一致）。
-2. `GradingPort.grade` 中代码填空逐空比对前的文本规范化规则（去首尾空白、是否区分大小写 / 引号风格等，D-11）。
-3. 计分规则（单题满分、代码填空按空位比例得分的计算精度、主观题 0–1 分值口径）。
-4. 异常约定：出题失败重试一次后丢弃（ACC-012）；批改异常返回 `GradeStatus.PENDING_REVIEW` 而不抛异常中断其他题（ACC-013）。
+class QuestionType(StrEnum):
+    MULTI_CHOICE = "multi_choice"
+    SHORT_ANSWER = "short_answer"
+    SCENARIO = "scenario"
+    CODE_FILL = "code_fill"
+
+# 存储枚举 ↔ 前端枚举的唯一映射（D-13），只在 self_practice/domain 定义一次。
+FRONTEND_TYPE = {
+    QuestionType.MULTI_CHOICE: "indefinite",
+    QuestionType.SHORT_ANSWER: "essay",
+    QuestionType.SCENARIO: "scenario",
+    QuestionType.CODE_FILL: "code",
+}
+
+class GradeStatus(StrEnum):
+    GRADED = "graded"
+    PENDING_REVIEW = "pending_review"   # 批改异常 ≠ 判错（ACC-013）
+
+@dataclass(frozen=True)
+class QuestionCounts:
+    multi_choice: int
+    short_answer: int
+    scenario: int
+    code_fill: int
+
+@dataclass(frozen=True)
+class VideoContent:
+    video_id: str
+    course_id: str
+    chapter_id: str
+    title: str
+    sort: int
+    duration_seconds: float             # 单位秒，来自 mbz 视频接口 duration
+    course_document: str                # 自主练习出题依据（D-10）
+    summary: str                        # 章节考试出题依据（D-10）
+    progress: float                     # 「已学完」判定用，阈值见 §5
+
+@dataclass(frozen=True)
+class Question:
+    question_id: str | None             # 新生成时为 None，入库后由仓储赋值
+    video_id: str | None                # 章节考试题可为 None
+    type: QuestionType
+    stem: str
+    options: list[str]                  # 仅不定项，固定 4 项；其余题型为空列表
+    scenario: str | None                # 仅场景分析
+    code: str | None                    # 仅代码填空，含 ___(N)___ 编号空位
+    reference_answer: list[int] | list[str] | str
+    explanation: str
+
+@dataclass(frozen=True)
+class GradeResult:
+    question_id: str
+    status: GradeStatus
+    is_correct: bool | None             # PENDING_REVIEW 时为 None，不可写成 False
+    score: float | None                 # PENDING_REVIEW 时为 None
+    full_score: float
+    feedback: str
+
+# —— 以下辅助类型为冻结端口签名所需的最小补全（保持与 architecture §6 表字段一致）——
+@dataclass(frozen=True)
+class DurationCheck:
+    ok: bool
+    selected_seconds: float
+    lower_bound_seconds: float          # PRACTICE_MIN_MINUTES * 60
+    upper_bound_seconds: float          # PRACTICE_MAX_MINUTES * 60
+    message: str                        # 不通过时含已选时长与差额（40010）
+
+@dataclass(frozen=True)
+class PurchasedCourse:
+    course_id: str
+    title: str
+
+@dataclass(frozen=True)
+class PracticeSession:
+    practice_id: str
+    student_id: str
+    course_id: str
+    course_title: str
+    chapter_id: str | None
+    video_ids: list[str]
+    session_type: str                   # practice / chapter_exam
+    status: str                         # in_progress / submitted
+    started_at: datetime
+
+@dataclass(frozen=True)
+class GradedAnswer:
+    question_id: str
+    answer: list[int] | list[str] | str
+    result: GradeResult
+
+@dataclass(frozen=True)
+class PracticeSummary:
+    practice_id: str
+    session_type: str
+    course_title: str
+    started_at: datetime
+    submitted_at: datetime | None
+    total_score: float | None
+    full_score: float | None
+```
+
+## 3. 端口签名
+
+### 3.1 跨上下文端口（由生产者实现，消费者 self_practice 调用）
+
+```python
+from typing import Protocol
+
+class QuestionGenerationPort(Protocol):        # exam_paper_generation 实现
+    def plan_counts(self, content_chars: int) -> QuestionCounts:
+        """按清洗后总字数映射题量（D-10）；代码填空从不定项扣减（D-11）。"""
+
+    def generate_by_video(self, video: VideoContent, counts: QuestionCounts) -> list[Question]:
+        """依据单个视频 course_document 出题；供自主练习复用缺口补齐。"""
+
+    def generate_from_document(self, document: str, counts: QuestionCounts) -> list[Question]:
+        """依据合并文档出题（无视频上下文）。"""
+
+    def generate_chapter_exam(self, videos: list[VideoContent]) -> list[Question]:
+        """依据全部视频 summary 拼接出题，固定 20/5/1/1，每次重新出题（D-09）。"""
+
+class GradingPort(Protocol):                    # exam_grading 实现
+    def grade(self, question: Question, answer: list[int] | list[str] | str) -> GradeResult:
+        """客观题确定性判分；主观题调 LLM；异常一律返回 PENDING_REVIEW，不抛异常。"""
+```
+
+### 3.2 本上下文内部端口（self_practice.infrastructure 实现）
+
+```python
+class VideoContentPort(Protocol):
+    def list_videos(self, token: str, course_id: str) -> list[VideoContent]:
+        """调 MbzClient.getFrontVideoList，逐条转领域对象；id 转字符串（D-26）。"""
+
+class PurchasedCoursePort(Protocol):
+    def get_purchased_course(self, token: str, course_id: str) -> PurchasedCourse | None:
+        """校验已购并返回课程标题；未购返回 None（→ 40300）。"""
+
+class PracticeRepository(Protocol):
+    def count_sessions_since(self, student_id: str, session_type: str, since_utc: datetime) -> int:
+        """统计某学员某类型在某 UTC 时刻之后创建的会话数（每日限额，D-24）。"""
+
+    def find_reusable_questions(
+        self, video_ids: list[str], qtype: QuestionType, limit: int
+    ) -> list[Question]:
+        """复用 status=active 且 origin=practice 的历史题，返回前需打乱顺序（D-09）。"""
+
+    def create_session(self, session: PracticeSession, questions: list[Question]) -> PracticeSession:
+        """一次事务写入会话 + 新题入库 + 题目关联；为新题回填 question_id。"""
+
+    def get_session(self, practice_id: str) -> PracticeSession | None:
+        """按主键取会话。"""
+
+    def save_submission(
+        self, practice_id: str, results: list[GradedAnswer], total: float, full: float
+    ) -> None:
+        """一次事务写入全部作答并标记 submitted；同时写 pending_review_count。"""
+
+    def list_history(self, student_id: str, session_type: str | None) -> list[PracticeSummary]:
+        """仅已提交，按 started_at 倒序；session_type=None 返回全部。"""
+```
+
+## 4. 冻结细则（补全初稿 §2 的四项）
+
+### 4.1 Question 各题型字段约束
+
+| 题型 | 必填字段 | 必须为 `None` / 空 | 校验规则 |
+| --- | --- | --- | --- |
+| `MULTI_CHOICE` | `stem`, `options`(4), `reference_answer`, `explanation` | `scenario`, `code` | `options` 恰好 4 项、非重复、非空；`reference_answer` 为 `list[int]`，下标 ∈ [0,3]，长度 1–4、非重复 |
+| `SHORT_ANSWER` | `stem`, `reference_answer`, `explanation` | `options`(`[]`), `scenario`, `code` | `reference_answer` 为 `str`，要点 3–5 条（换行或序号分隔） |
+| `SCENARIO` | `stem`, `scenario`, `reference_answer`, `explanation` | `options`(`[]`), `code` | `scenario` 非空；`reference_answer` 为 `str`（参考解题思路），非空 |
+| `CODE_FILL` | `stem`, `code`, `reference_answer`, `explanation` | `options`(`[]`), `scenario` | `code` 含 `___(N)___` 从 1 连续编号；`reference_answer` 为 `list[str]` 且长度 == 空位数；Python 代码填回后须 `ast.parse` 通过 |
+
+- 通用：`question_id` 新题为 `None`（入库后赋值）；`video_id` 章节考试题可为 `None`；`stem` / `explanation` 一律非空。
+- 上述校验用 Pydantic schema 在 `exam_paper_generation.infrastructure` 完成；校验失败重试一次，仍失败丢弃该题并记日志（§4.4、ACC-012）。
+
+### 4.2 代码填空逐空比对的文本规范化（D-11）
+
+判分前对考生答案与参考答案的**每一空**均执行同一函数 `normalize_code_answer(s: str) -> str`（确定性纯函数，在 `exam_grading/domain` 定义并单测）：
+
+1. `strip()` 去首尾空白（含换行、制表符）。
+2. 连续空白（空白/换行/制表符）折叠为单个空格。
+3. **忽略引号风格差异**：`'` 与 `"` 视为等价（统一替换为 `"`，用于字符串字面量答案）。
+4. **区分大小写**：Python 标识符与关键字大小写敏感，不做 lower/upper。
+
+逐空比对：第 N 空规范化后相等才计为答对。空位编号与答案个数由 `validate_code_fill` 保证一一对应。
+
+- 已知风险（D-11）：写法不同但同样正确的答案可能被判错。缓解：prompt 要求挖空处选择答案唯一的标识符或表达式；此类样本纳入评估集（AGENTS.md §9.2）。
+- 不引入同义改写、语义等价判断等 LLM 兜底；判分保持确定性。
+
+### 4.3 计分规则
+
+- **单题满分 `full_score = 1.0`**（含全部四种题型）。
+- **不定项**：考生所选下标集合与正确下标集合完全一致得 1.0，否则 0.0（顺序无关）。
+- **代码填空**：`score = round(答对空数 / 总空数, 2)`，采用四舍五入（`ROUND_HALF_UP`），保留 2 位小数。
+- **主观题（论述 / 场景）**：LLM 给出 `score ∈ [0, 1]`（2 位小数）与 `is_correct`；`is_correct = score >= 0.6`（阈值 0.6 为本模块自定，记入 `docs/progress/member1.md`）。
+- **待复核题**：`status = PENDING_REVIEW`、`is_correct = None`、`score = None`；**不计入** `totalScore` 与 `fullScore`，并在会话上单独累计 `pending_review_count`。
+- **汇总**：`totalScore = Σ 各 GRADED 题 score`；`fullScore = GRADED 题数 × 1.0`（不含待复核题），均保留 2 位小数。
+
+### 4.4 异常约定
+
+- **出题失败**（单题 schema 校验失败 / 重试验尽）：该题丢弃并记结构化日志（不含密钥、token），其余题照常返回；在响应 `warnings` 中给出「视频 X 出题失败，可稍后重试」（ACC-012）。**不得**用占位题凑数。
+- **LLM 不可用**：`LLMPort` 抛 `LLMUnavailableError` → 接口级错误 `50001`，不伪装成「无题目」。批改场景下单题不可用则仅该题转 `PENDING_REVIEW`，不阻塞其他题（ACC-013）。
+- **批改异常**：`grade()` 内部捕获所有解析/LLM 异常，返回 `GradeResult(status=PENDING_REVIEW, is_correct=None, score=None, feedback="待人工复核")`，**不抛异常**、不把异常写成 `is_correct = False`。
+- **降级顺序**：先在已有结果上追加标注，不得用占位文案覆盖已拿到的有效结果。
+
+## 5. 待组长确认的开放项（不阻塞本模块启动）
+
+| 项 | 本模块临时取值 | 依据 |
+| --- | --- | --- |
+| 「已学完」阈值 `VIDEO_COMPLETED_PROGRESS_THRESHOLD` | 先用配置占位符，判定逻辑写成纯函数 `select_completed(videos, threshold)`；联调用 Fake 数据 | D-19 T1，等真实进度 |
+| 业务错误码 40010 / 40011 / 40012 的专用异常类 | 暂用 `BadRequestError(code=...)`，不改 `shared/common/exception/base.py`（组长所有） | member1.md §1 |
+| 主观题 `is_correct` 阈值 0.6、金额/分值精度 2 位小数 | 本模块自定，已记入 `docs/progress/member1.md` | AGENTS.md §2 已批准范围内小细节 |
