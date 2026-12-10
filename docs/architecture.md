@@ -241,12 +241,10 @@ forbidden_modules = [
 **领域对象与端口（`domain/ports.py`，Day 1 冻结）**：
 
 ```python
-class QuestionType(StrEnum):            # 存储层枚举；前端映射见 FRONTEND_TYPE（D-13）
-    MULTI_CHOICE = "multi_choice"; SHORT_ANSWER = "short_answer"
-    SCENARIO = "scenario"; CODE_FILL = "code_fill"
-
-FRONTEND_TYPE = {QuestionType.MULTI_CHOICE: "indefinite", QuestionType.SHORT_ANSWER: "essay",
-                 QuestionType.SCENARIO: "scenario", QuestionType.CODE_FILL: "code"}
+from shared.common.constants.question_types import (   # 唯一来源在 shared（D-13），此处可 re-export
+    FRONTEND_QUESTION_TYPE as FRONTEND_TYPE,
+    QuestionType,
+)
 
 @dataclass(frozen=True)
 class QuestionCounts:
@@ -363,20 +361,22 @@ sequenceDiagram
 |---|---|
 | `direction_guide` | 多轮引导：一级分类 → 二级分类（分类树来自 `data/seed/subjects.json`，D-20）；已选分类存在 `MemoryPort`，key 为 conversationId |
 | `course_intro` | 已确定二级分类时调用 `getFrontCourseList` 查询课程，LLM 组织推荐话术（不提课时和价格）；无匹配课程时如实告知并引导留资（ACC-014） |
-| `enrollment_faq` / `study_faq` | FAQ 向量检索（集合 `sales_faq`），低于阈值时如实说明并建议咨询老师；不编造价格和就业承诺 |
+| `enrollment_faq` / `study_faq` | FAQ 向量检索（默认本地 JSON 向量索引，Milvus Lite 可选，D-18），低于阈值时如实说明并建议咨询老师；命中时在 `done.sources` 附溯源；不编造价格和就业承诺 |
 | `lead_capture` | 抽取联系方式与意向方向 → 写入 `lead` → 调用 VIP 报到端口（日志 + 标记，D-20） |
 
 **端口**：`IntentClassifierPort`、`SubjectTreePort`、`CourseCatalogPort`、`FaqRetrieverPort`、`LeadRepository`、`VipReportPort`、`ConversationStatePort`（基于 MemoryPort）、`ConversationLogRepository`。
 
-**离线任务**：`scripts/sales_build_faq_index.py`（切块 `data/faq/faq.md` → 向量化 → 重建 `sales_faq`）。
+**只读分类接口**：`GET /api/v1/sales/subjects`（免登录），读取 `data/seed/subjects.json` 返回分类树，供前端门户课程页复用，消除前后端双份维护（D-20）。
+
+**离线任务**：`scripts/sales_build_faq_index.py`（切块 `data/faq/faq.md` → 向量化 → 生成本地 JSON 索引或重建 `sales_faq`）。
 
 ### 5.5 teaching_assistant（组员 3）—— 答疑助教
 
 **流程**：检索 → 阈值过滤 → 不足阈值时返回固定的「无法回答」提示，不调用 LLM → 否则 LLM 依据检索片段流式回答 → 结束事件附带溯源 → 记录会话（assistant 消息带 `sources`）。
 
-- **切块**（`scripts/teaching_build_chunks.py`）：读 `data/docs/*.md`，按标题层级 → 800 字 → 50 字重叠切分，产出 `chunks.jsonl`（字段：`chunkId`、`docName`、`headingPath`、`text`、`charStart`）。
-- **建库**（`scripts/teaching_build_index.py`）：重建集合 `teaching_assistant_chunks`。
-- **溯源**：`sources = [{docName, headingPath, chunkId, score, snippet}]`，只能来自真实检索结果。`transformer.md` 每节写有来源视频，`headingPath` 可以定位到视频。
+- **切块**（`scripts/teaching_build_chunks.py`）：读 `data/docs/*.md`，按标题层级 → 800 字 → 50 字重叠切分，产出 `chunks.jsonl`（字段：`chunkId`、`docName`、`headingPath`、`videoId`（可选字符串，按 D-26）、`text`、`charStart`）。
+- **建库**（`scripts/teaching_build_index.py`）：生成本地 JSON 向量索引（默认，D-18）或重建 Milvus 集合 `teaching_assistant_chunks`（可选）。
+- **溯源**：与营销 FAQ 共用 `sources` 公共字段（`title`、`snippet`、`score`），答疑扩展字段为 `docName`、`headingPath`、`chunkId`、`videoId`（`videoId` 为可选字符串，无关联视频时为 `null`），即 `{title, snippet, score, docName, headingPath, chunkId, videoId}`，只能来自真实检索结果。`transformer.md` 每节写有来源视频和 `videoId`，切块时一并提取。
 - **端口**：`KnowledgeRetrieverPort.search(query, top_k) -> list[RetrievedChunk]`、`ConversationLogRepository`。
 - **会话接口**：会话列表、消息列表、删除会话（规划 §3），按 `current_student` 隔离。
 
@@ -459,7 +459,8 @@ sequenceDiagram
 | | `POST /practice/chapter-exam` | 学员 | 发起章节考试 |
 | | `GET /practice/history?sessionType=` | 学员 | 记录列表（仅已提交，倒序） |
 | | `GET /practice/{practiceId}` | 学员 | 回顾详情（作答、答案、解析、点评） |
-| sales（组员 2） | `POST /sales/chat` | 游客 | **SSE** 营销对话 |
+| sales（组员 2） | `GET /sales/subjects` | 游客 | 课程分类树（`data/seed/subjects.json` 唯一来源，D-20） |
+| | `POST /sales/chat` | 游客 | **SSE** 营销对话 |
 | teaching（组员 3） | `POST /teaching/ask` | 学员 | **SSE** 答疑 |
 | | `GET /teaching/conversations` | 学员 | 会话列表 |
 | | `GET /teaching/conversations/{conversationId}/messages` | 学员 | 消息列表 |
@@ -477,14 +478,15 @@ event: delta
 data: {"text": "Transformer 由"}
 
 event: done
-data: {"messageId": "...", "sources": [...]}        # 答疑：溯源
-data: {"messageId": "...", "intent": "course_intro", "subject": {...}, "courses": [...], "leadCaptured": false}   # 营销
+data: {"messageId": "...", "sources": [...]}        # 答疑：溯源（公共 title/snippet/score + 答疑扩展 docName/headingPath/chunkId/videoId）
+data: {"messageId": "...", "intent": "course_intro", "subject": {...}, "subjectOptions": [...], "courses": [...], "sources": [...], "leadCaptured": false}   # 营销（subjectOptions 可选；sources 含公共 title/snippet/score + 营销扩展 faqId，无溯源时为 []）
 
 event: error
 data: {"code": 50001, "message": "大模型服务暂时不可用，请稍后重试", "traceId": "..."}
 ```
 
 - 每个事件以空行结束；`data` 是单行 JSON（UTF-8）；收到 `done` 或 `error` 后流结束。
+- `done.sources`（及 `conversation_message.sources`）统一约定：公共字段 `title`（展示标题，必填、非空、≤ 60 字符；答疑取 `headingPath` 最后一级、缺标题用 `docName` 兜底；营销取 FAQ 小节标题）、`snippet`、`score`；营销扩展 `faqId`；答疑扩展 `docName`、`headingPath`（用于精确跳转）、`chunkId`、`videoId`（可选字符串）。后台管理（组员 5）按公共字段渲染，原样透传 JSON。
 - 请求参数校验失败等在开始流式输出之前就能发现的错误，仍然返回普通 JSON 错误响应（HTTP 4xx）。
 - 前端用 `fetch` 读取流，按 `\n\n` 分帧，并处理 CRLF 跨读取、中文多字节被切开、截断（AGENTS.md §9.1）。
 

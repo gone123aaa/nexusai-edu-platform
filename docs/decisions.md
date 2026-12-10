@@ -127,10 +127,11 @@
 - **实测**（附录 A）：外部系统的层级是 **课程 → 章节 → 视频**。视频数据中带 `courseId` 和 `chapterId`；「第五模块：Transformer 热身赛」只有 1 个章节（`1949536597392482305`），共 8 个视频。
 - **结论**：按规划，章节考试**按课程**发起（「选课程聚合视频摘要出题」），学情的掌握度趋势和薄弱点也**按课程**统计，展示课程标题。`chapterId` 作为视频的属性照实保存，章节考试请求中的 `chapterId` 为可选字段。
 
-### D-13 题型枚举（已确认）
+### D-13 题型枚举（已确认，2026-12-10 修订）
 
 - 存储层（SRS §14.2.4）使用 `multi_choice / short_answer / scenario / code_fill`；前端（FR-013）使用 `indefinite / essay / scenario / code`。
-- 两套都保留，**映射只在一个地方定义**：`contexts/self_practice/domain/` 里的一个常量模块。其他模块（出题、批改、学情、后台题目管理）一律引用这个常量，不另写字符串。
+- **唯一定义位置**：`shared/common/constants/question_types.py`（提供 `QuestionType`、`OBJECTIVE_QUESTION_TYPES`、`SUBJECTIVE_QUESTION_TYPES`、`FRONTEND_QUESTION_TYPE`、`STORAGE_QUESTION_TYPE`、`to_frontend_question_type`）。
+- 各模块（`self_practice`、出题、批改、`learning_analytics`、`admin_console`）统一从 `shared` 导入，不再各写字符串；`self_practice/domain/ports.py` 可保留 re-export。这样既保持单一来源，又不破坏「叶子上下文互不导入」的 `import-linter` 契约（属于与 D-15 相同的 Shared Kernel 有意偏离）。
 
 ### D-14 后台管理（已确认）
 
@@ -155,10 +156,10 @@
 - 本地手动联调时是否调用真实 DeepSeek、用谁的 key，**每个人自己决定**；key 只放在自己的 `.env` 里，不提交。
 - 不受本条影响的硬性规则（见 AGENTS.md §9）：自动化测试一律使用 `FakeLLMAdapter`，不依赖真实模型和网络。
 
-### D-18 向量库和嵌入模型（已确认）
+### D-18 向量库和嵌入模型（已确认，2026-12-10 修订）
 
 - 嵌入能力通过 `shared` 里的工厂函数提供，支持 `bge_m3`、`dashscope`（规划已有），另加测试用的 `fake`（确定性向量），默认 `fake`。只有组员 2（营销 FAQ）和组员 3（答疑 RAG）需要真实模型。
-- Windows 上 Milvus Lite 如果跑不起来，由组员 2 / 3 在 Day 3 前报告，届时再定替代方案。
+- **向量检索实现**：开发期允许营销 FAQ 与答疑 RAG 使用「`EmbeddingsPort` + 本地 JSON 向量索引 + 余弦相似度」作为默认可运行实现，不强制在 Windows 本机安装 Milvus Lite（避免 Windows 缺少预编译包阻塞开发）；检索仍须通过各自上下文的端口（`FaqRetrieverPort` / `KnowledgeRetrieverPort`）解耦，Milvus Lite 保留为可选适配器。
 
 ### D-19 课程、视频、学习进度数据来源（已确认）
 
@@ -181,7 +182,7 @@
   - 数据库开发：数据库与JDBC
 - 上一版提到的「第 5 个一级分类」在网站上**并不显示**，它下面的 3 门课（「每章作业详解」「Mybatis-plus 技术精讲」「JavaEE 项目（孙老师版本）」）在课程详情页的分类路径也是空的。另外，「第十一模块：LangChain 与 Agent 全栈实战」「AI 全栈班」只挂在「人工智能」下，没有可显示的二级分类。这 5 门课的分类名称无法确定。
 - **结论**：
-  1. 分类树按网站展示的 4 个一级分类、11 个二级分类维护为 `data/seed/subjects.json`（组员 2 负责），营销后端和前端门户共用这一份。全部 4 个一级分类都对访客展示（SRS FR-001）。
+  1. 分类树按网站展示的 4 个一级分类、11 个二级分类维护为 `data/seed/subjects.json`（组员 2 负责），作为全项目唯一来源。营销后端新增免登录只读接口 `GET /api/v1/sales/subjects` 返回分类树；前端门户课程页（组员 5）改为调该接口，不再单独维护 `subjects.js`。全部 4 个一级分类都对访客展示（SRS FR-001）。
   2. 课程列表适配器调用真实的 `getFrontCourseList`（不需要登录）。`lessonNum`、`price` 不进入 LLM 上下文（FR-002 不展示课时和价格）；`description` 先去掉 HTML 标签。
   3. VIP 报到实现为「写日志 + 线索表打标记」的适配器（会员信息里有 `isVip` 字段，但没有提供报到接口）。
   4. 测试一律注入 Fake，不连真实网络；真实接口测试加 `@pytest.mark.live` 标记。
@@ -236,7 +237,7 @@
 
 - 按组长确认：营销对话 `POST /api/v1/sales/chat` 和答疑 `POST /api/v1/teaching/ask` **最终必须流式输出**（SSE，基于 `LLMPort.stream()`）。
 - 要求：
-  1. SSE 的事件格式（增量文本、结束事件携带溯源 / 分类 / 推荐课程等结构化数据、错误事件）在 Day 1 写入契约并冻结；营销和答疑使用同一套事件格式，前端只写一个流式解析器（组员 2 负责的公共聊天组件）。
+  1. SSE 的事件格式（增量文本 `delta`、结束事件 `done`、错误事件 `error`）在 Day 1 写入契约并冻结；营销和答疑使用同一套事件帧格式，前端只写一个流式解析器（组员 2 负责的公共聊天组件）。营销的 `done` 事件允许包含可选的 `sources`（默认 `[]`）和 `subjectOptions`（多轮分类候选项）。营销与答疑的 `sources` 统一采用「公共字段（`title` / `snippet` / `score`）+ 模块扩展字段（营销 `faqId`；答疑 `docName` / `headingPath` / `chunkId` / `videoId`）」：`title` 必填、非空、≤ 60 字符（答疑取 `headingPath` 最后一级、缺省用 `docName` 兜底；营销取 FAQ 小节标题），详见 `architecture.md` §8.2。
   2. 开发顺序可以先在 application 层跑通一次性结果，再接流式输出，但对外交付的接口必须是流式的。
   3. 每轮对话结束后，完整的用户问题和完整的助手回答各写入一条会话记录（不是每个分片写一条）。
   4. 测试必须覆盖不同的字节切分位置：CRLF 跨读取、中文多字节被切开、截断、错误事件（AGENTS.md §9.1）。前端处理流式响应时不使用 axios 默认的 JSON 解析，改用 `fetch` + 流读取。
