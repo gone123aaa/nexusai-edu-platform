@@ -120,11 +120,11 @@ import { Reading } from '@element-plus/icons-vue'
 import SiteHeader from '@/components/SiteHeader.vue'
 import CourseDetailDrawer from '@/components/CourseDetailDrawer.vue'
 import { getFrontCourseList } from '@/api/mbz'
-import { SUBJECT_TREE, findSubjectMeta, formatDurationMinutes, stripHtml } from '@/constants/subjects'
+import { subjectTree, loadSubjectTree, findSubjectMeta, formatDurationMinutes, stripHtml } from '@/constants/subjects'
 
 const route = useRoute()
 const router = useRouter()
-const subjects = SUBJECT_TREE
+const subjects = subjectTree
 
 const selectedParentId = ref('')
 const selectedChildId = ref('')
@@ -139,7 +139,7 @@ const selectedCourse = ref(null)
 
 let requestSeq = 0
 
-const activeParent = computed(() => subjects.find((subject) => subject.id === selectedParentId.value))
+const activeParent = computed(() => subjects.value.find((subject) => subject.id === selectedParentId.value))
 
 async function fetchCourses() {
   const request = ++requestSeq
@@ -171,8 +171,10 @@ async function fetchCourses() {
   }
 }
 
-function applyRouteFilters(query) {
-  const parent = subjects.find((subject) => subject.id === query.subjectParentId)
+async function applyRouteFilters(query) {
+  // 分类树异步加载：带筛选参数直接进页面时，先等树就绪再解析，避免筛选条件丢失。
+  if (!subjects.value.length) await loadSubjectTree()
+  const parent = subjects.value.find((subject) => subject.id === query.subjectParentId)
   const child = parent && parent.children.find((subject) => subject.id === query.subjectId)
   selectedParentId.value = parent ? parent.id : ''
   selectedChildId.value = child ? child.id : ''

@@ -160,7 +160,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowDown, Coin, Connection, Cpu, Monitor, TopRight } from '@element-plus/icons-vue'
 import SiteHeader from '@/components/SiteHeader.vue'
-import { SUBJECT_TREE } from '@/constants/subjects'
+import { subjectTree } from '@/constants/subjects'
 import aiComputeVideo from '@/assets/portal/hero-ai-compute.mp4'
 import aiComputePoster from '@/assets/portal/hero-ai-compute.jpg'
 import codingVideo from '@/assets/portal/hero-coding.mp4'
@@ -177,7 +177,7 @@ const heroSlides = [
 ]
 
 const router = useRouter()
-const subjects = SUBJECT_TREE
+const subjects = subjectTree
 
 const portalRoot = ref(null)
 const heroRef = ref(null)

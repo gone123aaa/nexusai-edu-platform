@@ -72,3 +72,13 @@
 - **push**：`git push -u origin feat/frontend-skeleton` 成功，新分支已推送；本地未落后 origin/main。
 - **PR**：本机无 Gitee CLI / access_token，未能命令行建 PR。Gitee 返回创建链接：`https://gitee.com/Jvench/mbz_agents/pull/new/Jvench:feat/frontend-skeleton...Jvench:main`；PR 描述已备于 `.workbuddy/pr-body.md`（待开发者点击创建）。
 - **下一步**：开发者在 Gitee 网页创建 PR（贴 check.ps1 输出）→ 组长合并 → 阶段 3 后台后端 TDD（FR-025~029）。
+
+## 7. 组长裁决同步 + admin.md 冻结 + D-20 分类树收敛（2026-12-10 21:30）
+
+- **git 同步**：`git fetch origin` 后 `git rebase origin/main`（main 已合并 `7ecef76` 组员2/3契约 + 公共代码，含 `shared/common/constants/question_types.py` D-13）。无冲突。当前 `feat/frontend-skeleton` 基于 `7ecef76`。
+- **admin.md 契约冻结**（commit `5ae081e`）：按组长审核意见改三处——① 状态 `草案` → `已冻结（2026-12-10）`；② §2.3 `price` 由字符串 `"0.00"` → 数字 `0.0` 并补类型约定；③ §2.10 sources 示例按全项目统一格式补齐（公共 `title`/`snippet`/`score` + 答疑扩展 `docName`/`headingPath`/`chunkId`/`videoId`），并补 sources 结构约定说明（后端原样透传 `conversation_message.sources`）。
+- **D-20 分类树收敛**：新增 `src/api/sales.js`（`getSubjectTree()` → `GET /api/v1/sales/subjects`）；`src/constants/subjects.js` 移除前端硬编码 `SUBJECT_TREE`，改为 `subjectTree` shallowRef + `loadSubjectTree()`（App.vue 顶层加载一次、全应用共享），`findSubjectMeta` 读 ref；分类树数据移至 `mock/sales.js`（接口未就绪前 mock 顶上，关闭 `VITE_USE_MOCK` 即切真实接口）；`courses`/`portal` 页面改用 `subjectTree` ref。`findSubjectMeta`/`formatDurationMinutes`/`stripHtml` 签名不变，`my-courses`/`CourseDetailDrawer` 无需改。courses 的 `applyRouteFilters` 加 await 防止异步树未就绪导致筛选丢失。
+- **D-13 题型常量**：`QuestionType` 已由组长合并进 `shared/common/constants/question_types.py`；阶段 3 写后台题目接口校验 `questionType` 时从此处导入，本轮无后端代码，无需改动。
+- **D-29 聊天 SSE**：`api.js` 已保持常规 JSON 封装（`code==0`、`X-Mbz-Token`、`40101` 跳登录），SSE 流式由组员2在公共聊天组件用 fetch 实现；本模块无需改动。
+- **验证**：`npm.cmd run lint` PASS（0 errors，1 warning: SvgIcon v-html）；`npm.cmd run build` PASS（9.70s，双入口 + sales mock 打包）。
+- **待办**：D-20 改动与 admin.md 冻结尚在 `feat/frontend-skeleton` 分支工作区/已 commit 状态，待统一 push；PR 仍需开发者在 Gitee 网页创建。前端骨架 PR 合并是最高优先级（`AGENTS.md`/组长）：解除其他 4 人前端阻塞。`frontend-legacy/` 按 D-02 迁移验收后再删（`/my-courses`、`/ucenter` 仍未真实账号截图核对）。
