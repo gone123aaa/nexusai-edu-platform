@@ -8,7 +8,7 @@
 ## 1. 当前仓库与分支状态
 - **仓库路径**：`c:\Users\Windows\Desktop\码帮智项目\mbz_agents`
 - **当前分支**：`feat/frontend-skeleton`（基于 `main` 提交 `6d9d965` 切出）
-- **当前状态**：所有改动均在本地工作区（尚未 `git commit` / `push` / 提 PR），且均在组员 5 归属范围内。
+- **当前状态**：阶段 1+2 已本地提交（`75ce5f1`，129 文件，均在组员 5 归属范围内）；**尚未 `push` / 提 PR**。`scripts/check.ps1` 前端 lint/build 均 PASS，backend 门禁因 `.venv` 未创建 FAIL（非代码问题，本次无 `.py` 改动）。
 - **后台运行服务**：`frontend/` 下 `npm.cmd run dev -- --port 5173 --strictPort` 当前处于运行中（供开发者预览门户效果）。
 
 ---
@@ -53,3 +53,14 @@
   2. 待向组长确认冻结：`docs/contracts/api/admin.md`（尤其是 FR-029 销售/教师角色对 `source=sales|teaching` 的隔离边界）。
   3. **阶段 3**：用 `anaconda3` 建好 Python 3.11 `.venv`、安装 `requirements.txt`，TDD 实现 `contexts/admin_console/` 四层（FR-025 ~ FR-029）及 `tests/admin_console/`。
   4. **阶段 4**：实现 `frontend/src/admin/` 后台管理端界面并接入真实 API，运行 `scripts/check.ps1` 全绿。
+
+---
+
+## 5. 接手续做记录（2026-12-10 21:00，新会话接手前一位 agent 工作）
+
+- **已执行**：核对上下文 + 工作区 + git 状态，确认阶段 1+2 代码真实存在但未提交；`scripts/check.ps1` 真实执行；`git add -A` 后确认暂存文件无 `.env`/`node_modules`/`dist`/`.db`/`.venv`；本地提交阶段 1+2。
+- **提交号**：`75ce5f1 feat(frontend): Vue 3 多入口骨架与门户页面迁移`（129 文件，+9115 / -914）。
+- **门禁真实结果**：`frontend lint` PASS（0 errors，1 warning：`SvgIcon/index.vue` 的 `v-html`）；`frontend build` PASS（10.61s，双入口 `dist/index.html` + `dist/admin.html`）；`backend` **FAIL —— `.venv` 未创建**。因本次改动无任何 `.py` 文件，backend FAIL 属环境缺失而非代码问题。
+- **未执行 / 受阻**：未 `push`、未建 PR（`AGENTS.md §4.5` 要求 check.ps1 全绿后才提 PR，backend 未通过）；未跑后端 pytest / ruff / lint-imports（`.venv` 缺失）。
+- **开发者决策**：本次只提交阶段 1+2；Python 版本选 **3.11**（阶段 3 用它建 `.venv`）。
+- **下一步**：待开发者决定——(a) 建好 Python 3.11 `.venv` 后跑全量门禁通过后 push + 提 PR；(b) 或先 `push` 分支但暂不提 PR，等门禁全绿再提。之后进入阶段 3 后台后端。
