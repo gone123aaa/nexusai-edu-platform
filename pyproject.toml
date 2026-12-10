@@ -1,0 +1,136 @@
+[project]
+name = "mbz-agents"
+version = "0.1.0"
+description = "码帮智 · 教育智能体平台（DDD 限界上下文 + Ports & Adapters 模块化单体）"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-m 'not live'"
+markers = [
+    "live: requires real network, LLM, or external mbz-edu.cn service (skipped by default)",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+exclude = ["frontend", "frontend-legacy", ".venv", "storage"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+# B008: FastAPI 路由参数中的 Depends(...) / Header(...) 写法
+ignore = ["B008"]
+
+[tool.importlinter]
+root_packages = ["api", "shared", "contexts"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "shared 不依赖 contexts 和 api"
+type = "forbidden"
+source_modules = ["shared"]
+forbidden_modules = ["contexts", "api"]
+
+[[tool.importlinter.contracts]]
+name = "叶子上下文互相独立"
+type = "independence"
+modules = [
+    "contexts.sales_assistant",
+    "contexts.teaching_assistant",
+    "contexts.learning_analytics",
+    "contexts.self_practice",
+    "contexts.admin_console",
+]
+
+[[tool.importlinter.contracts]]
+name = "四层依赖方向"
+type = "layers"
+layers = ["interface", "application | infrastructure", "domain"]
+containers = [
+    "contexts.sales_assistant",
+    "contexts.teaching_assistant",
+    "contexts.learning_analytics",
+    "contexts.self_practice",
+    "contexts.admin_console",
+]
+
+[[tool.importlinter.contracts]]
+name = "生产者只依赖 shared 和 self_practice.domain.ports"
+type = "forbidden"
+source_modules = ["contexts.exam_paper_generation", "contexts.exam_grading"]
+forbidden_modules = [
+    "api",
+    "contexts.sales_assistant",
+    "contexts.teaching_assistant",
+    "contexts.learning_analytics",
+    "contexts.admin_console",
+    "contexts.self_practice.application",
+    "contexts.self_practice.interface",
+    "contexts.self_practice.infrastructure",
+]
+
+[[tool.importlinter.contracts]]
+name = "生产者内部二层依赖方向"
+type = "layers"
+layers = ["infrastructure", "domain"]
+containers = ["contexts.exam_paper_generation", "contexts.exam_grading"]
+
+[[tool.importlinter.contracts]]
+name = "self_practice 的 domain/application/infrastructure 不依赖生产者"
+type = "forbidden"
+source_modules = [
+    "contexts.self_practice.domain",
+    "contexts.self_practice.application",
+    "contexts.self_practice.infrastructure",
+]
+forbidden_modules = ["contexts.exam_paper_generation", "contexts.exam_grading"]
+
+[[tool.importlinter.contracts]]
+name = "其他叶子上下文不依赖生产者"
+type = "forbidden"
+source_modules = [
+    "contexts.sales_assistant",
+    "contexts.teaching_assistant",
+    "contexts.learning_analytics",
+    "contexts.admin_console",
+]
+forbidden_modules = ["contexts.exam_paper_generation", "contexts.exam_grading"]
+
+[[tool.importlinter.contracts]]
+name = "domain 不依赖框架和外部 SDK"
+type = "forbidden"
+source_modules = [
+    "contexts.sales_assistant.domain",
+    "contexts.teaching_assistant.domain",
+    "contexts.learning_analytics.domain",
+    "contexts.self_practice.domain",
+    "contexts.admin_console.domain",
+    "contexts.exam_paper_generation.domain",
+    "contexts.exam_grading.domain",
+]
+forbidden_modules = ["fastapi", "sqlalchemy", "langchain_openai", "pymilvus", "httpx"]
+
+[[tool.importlinter.contracts]]
+name = "api 只依赖各上下文的 interface"
+type = "forbidden"
+source_modules = ["api"]
+forbidden_modules = [
+    "contexts.sales_assistant.application",
+    "contexts.sales_assistant.domain",
+    "contexts.sales_assistant.infrastructure",
+    "contexts.teaching_assistant.application",
+    "contexts.teaching_assistant.domain",
+    "contexts.teaching_assistant.infrastructure",
+    "contexts.learning_analytics.application",
+    "contexts.learning_analytics.domain",
+    "contexts.learning_analytics.infrastructure",
+    "contexts.self_practice.application",
+    "contexts.self_practice.domain",
+    "contexts.self_practice.infrastructure",
+    "contexts.admin_console.application",
+    "contexts.admin_console.domain",
+    "contexts.admin_console.infrastructure",
+    "contexts.exam_paper_generation",
+    "contexts.exam_grading",
+]

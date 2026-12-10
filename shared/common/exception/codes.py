@@ -1,0 +1,24 @@
+from enum import IntEnum
+
+
+class ErrorCode(IntEnum):
+    """Unified API error codes (maintained by team leader; see docs/architecture.md §9)."""
+
+    SUCCESS = 0
+
+    BAD_REQUEST = 40000
+    PRACTICE_DURATION_OUT_OF_RANGE = 40010
+    VIDEO_CONTENT_MISSING = 40011
+    EXAM_NO_CONTENT = 40012
+
+    UNAUTHORIZED = 40100
+    MBZ_TOKEN_INVALID = 40101
+
+    FORBIDDEN = 40300
+    NOT_FOUND = 40400
+    PRACTICE_ALREADY_SUBMITTED = 40900
+    DAILY_QUOTA_EXCEEDED = 42900
+
+    INTERNAL = 50000
+    LLM_UNAVAILABLE = 50001
+    MBZ_UNAVAILABLE = 50002

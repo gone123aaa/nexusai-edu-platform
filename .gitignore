@@ -1,0 +1,51 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+
+# ---- 本地配置与密钥（只提交 .env.example） ----
+/.env
+/.env.*
+!/.env.example
+# 前端 .env.development / .env.production 只放非敏感配置，可以入库；本地覆盖用 .local
+*.local
+
+# ---- 运行时数据 ----
+*.db
+*.sqlite
+*.sqlite3
+/storage/
+/logs/
+*.log
+
+# ---- 模型权重与向量库 ----
+# 只忽略根目录的模型权重目录；不要写成 models/，否则会误伤 shared/infrastructure/db/models/
+/models/
+*.bin
+*.safetensors
+*.onnx
+
+# ---- 评估原始结果（基线 eval/baselines/ 要入库） ----
+eval/results/
+
+# ---- 前端 ----
+node_modules/
+dist/
+frontend/coverage/
+docs/ui-baseline/
+
+# ---- 编辑器与系统文件 ----
+.idea/
+.vscode/
+*.suo
+*.swp
+.DS_Store
+Thumbs.db
