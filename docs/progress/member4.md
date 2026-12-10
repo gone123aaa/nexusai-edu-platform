@@ -23,6 +23,7 @@
 | 分支命名 | `feat/analytics-student-overview` | AGENTS.md §4.5 |
 | 文件归属 | 按 AGENTS.md §4.2 执行：`tests/learning_analytics/`、`docs/contracts/api/analytics.md`、`docs/progress/member4.md` 属本人可写；其余归属外文件只读 | 用户 2026-12-10 确认 |
 | 阶段状态 | P1 完成，暂不进入 P2，停在阶段边界等授权 | 用户 2026-12-10 确认 |
+| 合并节奏 | P1 暂不提 PR、不合并 main；待契约冻结并补齐 P2/P3 后跑 `scripts/check.ps1` 再提 PR，由组长 squash 合并 | 用户 2026-12-10 确认 |
 
 ## 本阶段改动的文件
 
@@ -58,7 +59,8 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q
 
 - 契约未冻结：等待组长确认 §5.8 `progress` 取值范围（T1）与整体字段结构。
 - `progress` 当前按 0–1 解释；若 T1 实测为 0–100，只改 mbz 适配器换算。
-- 前端：`frontend/` 仍是旧 Vue 2 + Element UI 工程，无 echarts、无 `src/views/analytics/`；`docs/ui-baseline/` 缺失。前端阶段依赖组员 5 的 Vite 骨架。
+- 前端：组员 5 的 Vue 3 + Vite 骨架已在 main（Element Plus、Pinia、echarts 5.6）；`src/router/modules/analytics.js` 为占位、`mock/<模块>.js` 自动扫描、`src/utils/request/api.js` 与 `mbz.js` 就绪。`docs/ui-baseline/` 仍缺学情看板截图；`src/views/analytics/`、`src/api/analytics.js`、`mock/analytics.js` 待我实现（P5）。
+- 分支：已 rebase 到 main `65b5e48`，远端分支 `5ff345f`；远端名为 `orign`（不是 `origin`）。
 
 ## 下一步（P2，待授权）
 
