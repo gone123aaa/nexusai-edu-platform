@@ -1,5 +1,8 @@
 <template>
-  <header class="site-header" :class="{ 'is-transparent': transparent, 'is-frosted': transparent && frosted }">
+  <header
+    class="site-header"
+    :class="{ 'is-transparent': transparent, 'is-frosted': transparent && frosted }"
+  >
     <div class="nav-wrap">
       <router-link class="brand" to="/">码帮主学院</router-link>
       <nav class="main-nav" aria-label="主导航">
@@ -7,18 +10,26 @@
           v-for="link in links"
           :key="link.path"
           :to="link.path"
-          :class="{ 'is-current': $route.path === link.path }"
-          :aria-current="$route.path === link.path ? 'page' : null"
-        >{{ link.title }}</router-link>
+          :class="{ 'is-current': route.path === link.path }"
+          :aria-current="route.path === link.path ? 'page' : null"
+        >
+          {{ link.title }}
+        </router-link>
       </nav>
       <div class="nav-account">
         <template v-if="isLoggedIn">
           <router-link to="/ucenter" class="user-chip" aria-label="个人中心">
-            <img v-if="avatar && avatar !== failedAvatar" class="avatar" :src="avatar" alt="" @error="failedAvatar = avatar">
+            <img
+              v-if="avatar && avatar !== failedAvatar"
+              class="avatar"
+              :src="avatar"
+              alt=""
+              @error="failedAvatar = avatar"
+            >
             <span v-else class="avatar avatar-fallback" aria-hidden="true">{{ initial }}</span>
             <span class="nickname">{{ name }}</span>
           </router-link>
-          <el-button type="text" class="logout-btn" @click="handleLogout">退出</el-button>
+          <el-button link class="logout-btn" @click="handleLogout">退出</el-button>
         </template>
         <router-link v-else class="login-link" to="/login">登录</router-link>
       </div>
@@ -26,8 +37,16 @@
   </header>
 </template>
 
-<script>
-import { mapGetters } from 'vuex'
+<script setup>
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { useUserStore } from '@/stores/user'
+
+defineProps({
+  transparent: { type: Boolean, default: false },
+  frosted: { type: Boolean, default: false }
+})
 
 const links = [
   { title: '首页', path: '/' },
@@ -36,27 +55,22 @@ const links = [
   { title: '个人中心', path: '/ucenter' }
 ]
 
-export default {
-  name: 'SiteHeader',
-  props: {
-    transparent: { type: Boolean, default: false },
-    frosted: { type: Boolean, default: false }
-  },
-  data() {
-    return { links, failedAvatar: '' }
-  },
-  computed: {
-    ...mapGetters(['isLoggedIn', 'name', 'avatar']),
-    initial() {
-      return Array.from(this.name.trim())[0] || '学'
-    }
-  },
-  methods: {
-    async handleLogout() {
-      await this.$store.dispatch('user/logout')
-      this.$message.success('已退出登录')
-      if (this.$route.meta.requiresAuth) this.$router.push('/login')
-    }
+const route = useRoute()
+const router = useRouter()
+const userStore = useUserStore()
+
+const failedAvatar = ref('')
+
+const isLoggedIn = computed(() => userStore.isLoggedIn)
+const name = computed(() => userStore.name)
+const avatar = computed(() => userStore.avatar)
+const initial = computed(() => Array.from(name.value.trim())[0] || '学')
+
+async function handleLogout() {
+  await userStore.logout()
+  ElMessage.success('已退出登录')
+  if (route.meta?.requiresAuth) {
+    router.push('/login')
   }
 }
 </script>

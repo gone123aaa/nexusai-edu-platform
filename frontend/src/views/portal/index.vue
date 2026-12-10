@@ -1,16 +1,16 @@
 <template>
-  <div class="portal">
+  <div ref="portalRoot" class="portal">
     <site-header transparent :frosted="scrolled" />
     <main>
-      <section ref="hero" class="hero" aria-labelledby="hero-title">
+      <section ref="heroRef" class="hero" aria-labelledby="hero-title">
         <div class="hero-slides" aria-hidden="true">
           <video
             v-for="(slide, index) in heroSlides"
             :key="slide.src"
-            ref="heroVideos"
+            :ref="(el) => setHeroVideoRef(el, index)"
             class="hero-video"
             :class="{ 'is-active': activeSlide === index }"
-            :src="visitedSlides[index] ? slide.src : null"
+            :src="visitedSlides[index] ? slide.src : undefined"
             :poster="slide.poster"
             muted
             playsinline
@@ -26,8 +26,8 @@
         </div>
         <div class="hero-bottom">
           <div class="hero-actions">
-            <el-button @click="$router.push('/courses')">浏览所有课程</el-button>
-            <button type="button" class="hero-ghost" @click="$router.push('/my-courses')">进入我的课程</button>
+            <el-button @click="router.push('/courses')">浏览所有课程</el-button>
+            <button type="button" class="hero-ghost" @click="router.push('/my-courses')">进入我的课程</button>
           </div>
           <div class="hero-controls" role="group" aria-label="视频轮播">
             <button
@@ -41,23 +41,28 @@
               @click="selectHeroSlide(index)"
             >
               <span class="hero-progress-track" aria-hidden="true">
-                <span class="hero-progress-fill" :style="{ transform: 'scaleX(' + (activeSlide === index ? heroProgress : 0) + ')' }" />
+                <span
+                  class="hero-progress-fill"
+                  :style="{ transform: 'scaleX(' + (activeSlide === index ? heroProgress : 0) + ')' }"
+                />
               </span>
             </button>
           </div>
           <button type="button" class="scroll-services" aria-label="查看课程方向" @click="scrollToDirections">
-            <i class="el-icon-arrow-down" aria-hidden="true" />
+            <el-icon aria-hidden="true"><ArrowDown /></el-icon>
           </button>
         </div>
       </section>
 
-      <section id="directions" ref="directions" class="service-section section-wrap" aria-labelledby="directions-title">
+      <section id="directions" ref="directionsRef" class="service-section section-wrap" aria-labelledby="directions-title">
         <div class="section-heading">
           <div>
             <h2 id="directions-title">探索系统化学习路径</h2>
             <p>按技术方向与细分专题循序渐进，建立扎实的工程与 AI 能力。</p>
           </div>
-          <router-link to="/courses">查看全部课程 <i class="el-icon-top-right" aria-hidden="true" /></router-link>
+          <router-link to="/courses">
+            查看全部课程 <el-icon aria-hidden="true"><TopRight /></el-icon>
+          </router-link>
         </div>
         <div class="service-grid">
           <router-link
@@ -66,11 +71,13 @@
             class="service-card"
             :to="{ path: '/courses', query: { subjectParentId: item.id } }"
           >
-            <i class="service-icon" :class="item.icon" aria-hidden="true" />
+            <el-icon class="service-icon" aria-hidden="true">
+              <component :is="iconMap[item.icon] || Cpu" />
+            </el-icon>
             <h3>{{ item.title }}</h3>
             <p>{{ item.description }}</p>
             <small>{{ item.children.length }} 个细分专题</small>
-            <span>进入方向 <i class="el-icon-top-right" aria-hidden="true" /></span>
+            <span>进入方向 <el-icon aria-hidden="true"><TopRight /></el-icon></span>
           </router-link>
         </div>
       </section>
@@ -80,7 +87,9 @@
           <div class="study-copy">
             <h2 id="study-title" class="story-title"><span>学什么方向，</span><span>从真实目标开始。</span></h2>
             <p>想把大模型用进业务，还是想搭建前端界面、后端服务或数据库？从你想解决的问题出发，选择技术方向，再按细分专题安排学习。</p>
-            <router-link class="story-link" to="/courses">浏览全部课程目录 <i class="el-icon-top-right" aria-hidden="true" /></router-link>
+            <router-link class="story-link" to="/courses">
+              浏览全部课程目录 <el-icon aria-hidden="true"><TopRight /></el-icon>
+            </router-link>
           </div>
           <figure class="study-photo">
             <img src="@/assets/portal/story-desk.jpg" alt="柔和自然光下的软件工程书桌、系统架构草图与工作笔记本" loading="lazy">
@@ -93,7 +102,9 @@
         <div class="section-wrap field-copy">
           <h2 id="field-title" class="story-title"><span>把课程里的知识，</span><span>落到工程实践。</span></h2>
           <p>跟着系统化课节打好基础，在真实项目中练习如何运用所学。打开我的课程，就能找到已购课程，接着完成下一节。</p>
-          <router-link class="story-link" to="/my-courses">打开我的课程 <i class="el-icon-top-right" aria-hidden="true" /></router-link>
+          <router-link class="story-link" to="/my-courses">
+            打开我的课程 <el-icon aria-hidden="true"><TopRight /></el-icon>
+          </router-link>
         </div>
       </section>
 
@@ -104,7 +115,7 @@
         <div class="event-copy">
           <h2 id="event-title" class="story-title">专注你的学习节奏</h2>
           <p>在个人中心查看已购课程、回顾课节进度，也可以管理账号资料。随时了解自己学到了哪里，再安排下一次学习。</p>
-          <el-button type="primary" class="event-action" @click="$router.push('/ucenter')">前往个人中心</el-button>
+          <el-button type="primary" class="event-action" @click="router.push('/ucenter')">前往个人中心</el-button>
         </div>
       </section>
 
@@ -115,11 +126,13 @@
         <div class="about-copy">
           <h2 id="about-title">连接工程，服务成长</h2>
           <p>从技术基础到项目实践，码帮主学院把课程、学习进度和个人档案汇集在一起，方便你持续学习。</p>
-          <router-link to="/courses">进入课程广场 <i class="el-icon-top-right" aria-hidden="true" /></router-link>
+          <router-link to="/courses">
+            进入课程广场 <el-icon aria-hidden="true"><TopRight /></el-icon>
+          </router-link>
           <div class="consult-entry">
             <h3>准备好开始今天的学习了吗？</h3>
             <div class="entry-actions">
-              <el-button type="primary" @click="$router.push('/my-courses')">立即查看我的课程</el-button>
+              <el-button type="primary" @click="router.push('/my-courses')">立即查看我的课程</el-button>
               <el-button plain @click="showMoreServices">了解更多服务</el-button>
             </div>
           </div>
@@ -141,7 +154,11 @@
   </div>
 </template>
 
-<script>
+<script setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { ArrowDown, Coin, Connection, Cpu, Monitor, TopRight } from '@element-plus/icons-vue'
 import SiteHeader from '@/components/SiteHeader.vue'
 import { SUBJECT_TREE } from '@/constants/subjects'
 import aiComputeVideo from '@/assets/portal/hero-ai-compute.mp4'
@@ -151,140 +168,164 @@ import codingPoster from '@/assets/portal/hero-coding.jpg'
 import techTeamVideo from '@/assets/portal/hero-tech-team.mp4'
 import techTeamPoster from '@/assets/portal/hero-tech-team.jpg'
 
+const iconMap = { Cpu, Monitor, Connection, Coin }
+
 const heroSlides = [
   { src: aiComputeVideo, poster: aiComputePoster, name: 'AI 算力架构' },
   { src: codingVideo, poster: codingPoster, name: '工程代码开发' },
   { src: techTeamVideo, poster: techTeamPoster, name: '技术团队研习' }
 ]
 
-export default {
-  name: 'Portal',
-  components: { SiteHeader },
-  data() {
-    return {
-      subjects: SUBJECT_TREE,
-      heroSlides,
-      scrolled: false,
-      activeSlide: 0,
-      visitedSlides: {},
-      heroProgress: 0,
-      heroReducedMotion: false,
-      heroHidden: false,
-      heroInView: true
-    }
-  },
-  computed: {
-    heroCanRotate() {
-      return this.heroInView && !this.heroReducedMotion && !this.heroHidden
-    }
-  },
-  watch: {
-    heroCanRotate() {
-      this.syncHeroPlayback()
-    }
-  },
-  mounted() {
-    this.heroMotionMedia = window.matchMedia('(prefers-reduced-motion: reduce)')
-    this.updateHeroMotion()
-    this.updateHeroVisibility()
-    this.updateScroll()
-    window.addEventListener('scroll', this.updateScroll, { passive: true })
-    window.addEventListener('resize', this.updateScroll)
-    document.addEventListener('visibilitychange', this.updateHeroVisibility)
-    if (this.heroMotionMedia.addEventListener) {
-      this.heroMotionMedia.addEventListener('change', this.updateHeroMotion)
-    } else {
-      this.heroMotionMedia.addListener(this.updateHeroMotion)
-    }
-    this.observeReveals()
-    this.syncHeroPlayback()
-  },
-  beforeDestroy() {
-    window.removeEventListener('scroll', this.updateScroll)
-    window.removeEventListener('resize', this.updateScroll)
-    document.removeEventListener('visibilitychange', this.updateHeroVisibility)
-    if (this.heroMotionMedia.removeEventListener) {
-      this.heroMotionMedia.removeEventListener('change', this.updateHeroMotion)
-    } else {
-      this.heroMotionMedia.removeListener(this.updateHeroMotion)
-    }
-    if (this.revealObserver) this.revealObserver.disconnect()
-    this.$refs.heroVideos.forEach(video => video.pause())
-  },
-  methods: {
-    observeReveals() {
-      if (!window.IntersectionObserver) return
+const router = useRouter()
+const subjects = SUBJECT_TREE
 
-      this.revealObserver = new IntersectionObserver((entries, observer) => {
-        entries.forEach(({ isIntersecting, target }) => {
-          if (!isIntersecting) return
-          target.classList.remove('awaiting-reveal')
-          observer.unobserve(target)
-        })
-      }, { rootMargin: '0px 0px -5% 0px' })
+const portalRoot = ref(null)
+const heroRef = ref(null)
+const directionsRef = ref(null)
+const heroVideos = []
 
-      this.$el.querySelectorAll('.section-heading, .service-grid, .story, .about-visual, .about-copy').forEach(element => {
-        element.classList.add('awaiting-reveal')
-        this.revealObserver.observe(element)
+const scrolled = ref(false)
+const activeSlide = ref(0)
+const visitedSlides = reactive({})
+const heroProgress = ref(0)
+const heroReducedMotion = ref(false)
+const heroHidden = ref(false)
+const heroInView = ref(true)
+
+let heroMotionMedia = null
+let revealObserver = null
+
+function setHeroVideoRef(el, index) {
+  if (el) heroVideos[index] = el
+}
+
+const heroCanRotate = computed(() => heroInView.value && !heroReducedMotion.value && !heroHidden.value)
+
+watch(heroCanRotate, () => {
+  syncHeroPlayback()
+})
+
+function observeReveals() {
+  if (!window.IntersectionObserver || !portalRoot.value) return
+  revealObserver = new IntersectionObserver(
+    (entries, observer) => {
+      entries.forEach(({ isIntersecting, target }) => {
+        if (!isIntersecting) return
+        target.classList.remove('awaiting-reveal')
+        observer.unobserve(target)
       })
     },
-    updateScroll() {
-      this.scrolled = window.scrollY > 40
-      this.heroInView = this.$refs.hero.getBoundingClientRect().bottom > 0
-    },
-    updateHeroMotion() {
-      this.heroReducedMotion = this.heroMotionMedia.matches
-    },
-    updateHeroVisibility() {
-      this.heroHidden = document.hidden
-    },
-    syncHeroPlayback() {
-      const index = this.activeSlide
-      const video = this.$refs.heroVideos[index]
-      if (!this.heroCanRotate) {
-        video.pause()
-        return
-      }
-      if (video.ended) {
-        this.onHeroEnded(index)
-        return
-      }
+    { rootMargin: '0px 0px -5% 0px' }
+  )
 
-      this.$set(this.visitedSlides, index, true)
-      this.$nextTick(() => {
-        if (!this.$refs.heroVideos || this.activeSlide !== index || !this.heroCanRotate) return
-        video.muted = true
-        const playback = video.play()
-        if (playback) playback.catch(() => {})
-      })
-    },
-    updateHeroProgress(index, event) {
-      const { currentTime, duration } = event.target
-      if (index === this.activeSlide && duration > 0) {
-        this.heroProgress = Math.min(currentTime / duration, 1)
-      }
-    },
-    onHeroEnded(index) {
-      if (index === this.activeSlide && this.heroCanRotate) {
-        this.selectHeroSlide((index + 1) % this.heroSlides.length)
-      }
-    },
-    selectHeroSlide(index) {
-      this.$refs.heroVideos[this.activeSlide].pause()
-      const video = this.$refs.heroVideos[index]
-      if (video.readyState > 0) video.currentTime = 0
-      this.heroProgress = 0
-      this.activeSlide = index
-      this.syncHeroPlayback()
-    },
-    scrollToDirections() {
-      this.$refs.directions.scrollIntoView({ behavior: this.heroReducedMotion ? 'auto' : 'smooth' })
-    },
-    showMoreServices() {
-      this.$message.info('当前模块暂未接入额外接口，敬请期待')
-    }
+  portalRoot.value
+    .querySelectorAll('.section-heading, .service-grid, .story, .about-visual, .about-copy')
+    .forEach((element) => {
+      element.classList.add('awaiting-reveal')
+      revealObserver.observe(element)
+    })
+}
+
+function updateScroll() {
+  scrolled.value = window.scrollY > 40
+  if (heroRef.value) {
+    heroInView.value = heroRef.value.getBoundingClientRect().bottom > 0
   }
 }
+
+function updateHeroMotion() {
+  heroReducedMotion.value = Boolean(heroMotionMedia?.matches)
+}
+
+function updateHeroVisibility() {
+  heroHidden.value = document.hidden
+}
+
+function syncHeroPlayback() {
+  const index = activeSlide.value
+  const video = heroVideos[index]
+  if (!video) return
+  if (!heroCanRotate.value) {
+    video.pause()
+    return
+  }
+  if (video.ended) {
+    onHeroEnded(index)
+    return
+  }
+
+  visitedSlides[index] = true
+  nextTick(() => {
+    const currentVideo = heroVideos[index]
+    if (!currentVideo || activeSlide.value !== index || !heroCanRotate.value) return
+    currentVideo.muted = true
+    const playback = currentVideo.play()
+    if (playback) playback.catch(() => {})
+  })
+}
+
+function updateHeroProgress(index, event) {
+  const { currentTime, duration } = event.target
+  if (index === activeSlide.value && duration > 0) {
+    heroProgress.value = Math.min(currentTime / duration, 1)
+  }
+}
+
+function onHeroEnded(index) {
+  if (index === activeSlide.value && heroCanRotate.value) {
+    selectHeroSlide((index + 1) % heroSlides.length)
+  }
+}
+
+function selectHeroSlide(index) {
+  const prevVideo = heroVideos[activeSlide.value]
+  if (prevVideo) prevVideo.pause()
+  const nextVideo = heroVideos[index]
+  if (nextVideo && nextVideo.readyState > 0) nextVideo.currentTime = 0
+  heroProgress.value = 0
+  activeSlide.value = index
+  syncHeroPlayback()
+}
+
+function scrollToDirections() {
+  directionsRef.value?.scrollIntoView({ behavior: heroReducedMotion.value ? 'auto' : 'smooth' })
+}
+
+function showMoreServices() {
+  ElMessage.info('当前模块暂未接入额外接口，敬请期待')
+}
+
+onMounted(() => {
+  heroMotionMedia = window.matchMedia('(prefers-reduced-motion: reduce)')
+  updateHeroMotion()
+  updateHeroVisibility()
+  updateScroll()
+  window.addEventListener('scroll', updateScroll, { passive: true })
+  window.addEventListener('resize', updateScroll)
+  document.addEventListener('visibilitychange', updateHeroVisibility)
+  if (heroMotionMedia.addEventListener) {
+    heroMotionMedia.addEventListener('change', updateHeroMotion)
+  } else {
+    heroMotionMedia.addListener(updateHeroMotion)
+  }
+  observeReveals()
+  syncHeroPlayback()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', updateScroll)
+  window.removeEventListener('resize', updateScroll)
+  document.removeEventListener('visibilitychange', updateHeroVisibility)
+  if (heroMotionMedia) {
+    if (heroMotionMedia.removeEventListener) {
+      heroMotionMedia.removeEventListener('change', updateHeroMotion)
+    } else {
+      heroMotionMedia.removeListener(updateHeroMotion)
+    }
+  }
+  if (revealObserver) revealObserver.disconnect()
+  heroVideos.forEach((video) => video?.pause())
+})
 </script>
 
 <style scoped>
@@ -394,6 +435,7 @@ export default {
   border-radius: 6px;
   font-size: 16px;
   letter-spacing: 1px;
+  height: auto;
 }
 
 .hero-actions .el-button {
@@ -510,6 +552,9 @@ export default {
 
 .about-copy > a,
 .section-heading > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--claude-accent);
   font-size: 13px;
   white-space: nowrap;
@@ -560,7 +605,10 @@ export default {
 }
 
 .service-card span {
-  display: block;
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 4px;
   margin-top: 25px;
   font-size: 12px;
   color: var(--claude-accent);
@@ -779,6 +827,7 @@ export default {
 
 .event-action {
   padding: 14px 24px;
+  height: auto;
 }
 
 @media (max-width: 800px) {
@@ -806,7 +855,7 @@ export default {
     transition: opacity .72s ease-out, transform .85s ease-out;
   }
 
-  .study-copy .story-title span+span {
+  .study-copy .story-title span + span {
     transition-delay: .17s;
   }
 
@@ -968,7 +1017,6 @@ export default {
   .service-card h3 {
     font-size: 18px;
   }
-
 }
 
 @media (prefers-reduced-motion: reduce) {

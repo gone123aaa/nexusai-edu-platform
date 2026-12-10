@@ -10,7 +10,7 @@
         </div>
         <div class="heading-actions">
           <span class="yj-pill yj-pill--muted">共 {{ total }} 门课程</span>
-          <el-button @click="$router.push('/my-courses')">我的课程</el-button>
+          <el-button @click="router.push('/my-courses')">我的课程</el-button>
         </div>
       </header>
 
@@ -25,20 +25,30 @@
               type="button"
               :aria-pressed="subject.id === selectedParentId"
               @click="selectSubject(subject.id, '')"
-            >{{ subject.title }}</button>
+            >
+              {{ subject.title }}
+            </button>
           </div>
         </div>
         <div v-if="activeParent" class="filter-row" role="group" aria-labelledby="child-filter">
           <span id="child-filter" class="filter-label">细分专题</span>
           <div class="filter-options">
-            <button type="button" :aria-pressed="!selectedChildId" @click="selectSubject(selectedParentId, '')">全部专题</button>
+            <button
+              type="button"
+              :aria-pressed="!selectedChildId"
+              @click="selectSubject(selectedParentId, '')"
+            >
+              全部专题
+            </button>
             <button
               v-for="subject in activeParent.children"
               :key="subject.id"
               type="button"
               :aria-pressed="subject.id === selectedChildId"
               @click="selectSubject(selectedParentId, subject.id)"
-            >{{ subject.title }}</button>
+            >
+              {{ subject.title }}
+            </button>
           </div>
         </div>
       </section>
@@ -52,9 +62,15 @@
           <article v-for="item in items" :key="item.id" class="course-card" @click="openDetails(item)">
             <div class="cover">
               <el-image v-if="item.cover" class="cover-image" :src="item.cover" fit="cover" alt="">
-                <i slot="error" class="el-icon-reading cover-fallback" aria-hidden="true" />
+                <template #error>
+                  <div class="cover-fallback" aria-hidden="true">
+                    <el-icon><Reading /></el-icon>
+                  </div>
+                </template>
               </el-image>
-              <i v-else class="el-icon-reading cover-fallback" aria-hidden="true" />
+              <div v-else class="cover-fallback" aria-hidden="true">
+                <el-icon><Reading /></el-icon>
+              </div>
               <span class="yj-pill yj-pill--muted cover-badge">{{ item.parentTitle || '精品课程' }}</span>
             </div>
             <div class="course-body">
@@ -64,16 +80,17 @@
             </div>
             <footer class="course-footer">
               <span>{{ item.lessonNum || 0 }} 课时 · {{ formatDurationMinutes(item.duration) }} 分钟</span>
-              <el-button type="text" :aria-label="'查看详情：' + item.title" @click.stop="openDetails(item)">查看详情</el-button>
+              <el-button link :aria-label="'查看详情：' + item.title" @click.stop="openDetails(item)">查看详情</el-button>
             </footer>
           </article>
         </div>
         <div v-else-if="!loading" class="result-state">
-          <i class="el-icon-reading" aria-hidden="true" />
+          <el-icon class="state-icon" aria-hidden="true"><Reading /></el-icon>
           <p>暂无符合条件的课程</p>
           <el-button @click="selectSubject('', '')">查看全部课程</el-button>
         </div>
       </section>
+
       <div v-if="total > 0 && !errorMessage" class="yj-pagination">
         <el-pagination
           background
@@ -85,116 +102,126 @@
           @current-change="handlePageChange"
         />
       </div>
-      <course-detail-drawer :visible="drawerVisible" :course="selectedCourse" :owned="false" @close="drawerVisible = false" />
+
+      <course-detail-drawer
+        :visible="drawerVisible"
+        :course="selectedCourse"
+        :owned="false"
+        @close="drawerVisible = false"
+      />
     </main>
   </div>
 </template>
 
-<script>
+<script setup>
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Reading } from '@element-plus/icons-vue'
 import SiteHeader from '@/components/SiteHeader.vue'
 import CourseDetailDrawer from '@/components/CourseDetailDrawer.vue'
 import { getFrontCourseList } from '@/api/mbz'
 import { SUBJECT_TREE, findSubjectMeta, formatDurationMinutes, stripHtml } from '@/constants/subjects'
 
-export default {
-  name: 'Courses',
-  components: { SiteHeader, CourseDetailDrawer },
-  data() {
-    return {
-      subjects: SUBJECT_TREE,
-      selectedParentId: '',
-      selectedChildId: '',
-      page: 1,
-      limit: 12,
-      total: 0,
-      items: [],
-      loading: false,
-      errorMessage: '',
-      requestSeq: 0,
-      drawerVisible: false,
-      selectedCourse: null
-    }
-  },
-  computed: {
-    activeParent() {
-      return this.subjects.find(subject => subject.id === this.selectedParentId)
-    }
-  },
-  watch: {
-    '$route.query': 'applyRouteFilters'
-  },
-  created() {
-    this.applyRouteFilters(this.$route.query)
-  },
-  beforeDestroy() {
-    this.requestSeq++
-  },
-  methods: {
-    formatDurationMinutes,
-    stripHtml,
-    applyRouteFilters(query) {
-      const parent = this.subjects.find(subject => subject.id === query.subjectParentId)
-      const child = parent && parent.children.find(subject => subject.id === query.subjectId)
-      this.selectedParentId = parent ? parent.id : ''
-      this.selectedChildId = child ? child.id : ''
-      this.page = 1
-      this.items = []
-      this.total = 0
-      this.fetchCourses()
-    },
-    selectSubject(parentId, childId) {
-      const currentQuery = this.$route.query
-      const query = { ...currentQuery }
-      if (parentId) query.subjectParentId = parentId
-      else delete query.subjectParentId
-      if (childId) query.subjectId = childId
-      else delete query.subjectId
+const route = useRoute()
+const router = useRouter()
+const subjects = SUBJECT_TREE
 
-      if (query.subjectParentId === currentQuery.subjectParentId && query.subjectId === currentQuery.subjectId) {
-        this.applyRouteFilters(query)
-        return
+const selectedParentId = ref('')
+const selectedChildId = ref('')
+const page = ref(1)
+const limit = 12
+const total = ref(0)
+const items = ref([])
+const loading = ref(false)
+const errorMessage = ref('')
+const drawerVisible = ref(false)
+const selectedCourse = ref(null)
+
+let requestSeq = 0
+
+const activeParent = computed(() => subjects.find((subject) => subject.id === selectedParentId.value))
+
+async function fetchCourses() {
+  const request = ++requestSeq
+  const query = selectedParentId.value
+    ? { subjectId: selectedChildId.value, subjectParentId: selectedParentId.value }
+    : {}
+  loading.value = true
+  errorMessage.value = ''
+  try {
+    const { data } = await getFrontCourseList(page.value, limit, query)
+    if (request !== requestSeq) return
+    items.value = (data.items || data.rows || []).map((item) => {
+      const { parentTitle, childTitle } = findSubjectMeta(item.subjectParentId, item.subjectId)
+      return {
+        ...item,
+        parentTitle: parentTitle || item.parentTitle,
+        childTitle: childTitle || item.childTitle
       }
-      this.$router.replace({ query })
-    },
-    async fetchCourses() {
-      const request = ++this.requestSeq
-      const query = this.selectedParentId
-        ? { subjectId: this.selectedChildId, subjectParentId: this.selectedParentId }
-        : {}
-      this.loading = true
-      this.errorMessage = ''
-      try {
-        const { data } = await getFrontCourseList(this.page, this.limit, query)
-        if (request !== this.requestSeq) return
-        this.items = (data.items || data.rows || []).map(item => {
-          const { parentTitle, childTitle } = findSubjectMeta(item.subjectParentId, item.subjectId)
-          return {
-            ...item,
-            parentTitle: parentTitle || item.parentTitle,
-            childTitle: childTitle || item.childTitle
-          }
-        })
-        this.total = Number(data.total) || 0
-      } catch (error) {
-        if (request === this.requestSeq) this.errorMessage = '课程加载失败，请重试。'
-      } finally {
-        if (request === this.requestSeq) this.loading = false
-      }
-    },
-    handlePageChange(page) {
-      if (page === this.page) return
-      this.page = page
-      if (typeof window !== 'undefined' && window.scrollTo) {
-        window.scrollTo({ top: 0, behavior: 'smooth' })
-      }
-      this.fetchCourses()
-    },
-    openDetails(course) {
-      this.selectedCourse = course
-      this.drawerVisible = true
+    })
+    total.value = Number(data.total) || 0
+  } catch {
+    if (request === requestSeq) {
+      errorMessage.value = '课程加载失败，请重试。'
+    }
+  } finally {
+    if (request === requestSeq) {
+      loading.value = false
     }
   }
 }
+
+function applyRouteFilters(query) {
+  const parent = subjects.find((subject) => subject.id === query.subjectParentId)
+  const child = parent && parent.children.find((subject) => subject.id === query.subjectId)
+  selectedParentId.value = parent ? parent.id : ''
+  selectedChildId.value = child ? child.id : ''
+  page.value = 1
+  items.value = []
+  total.value = 0
+  fetchCourses()
+}
+
+function selectSubject(parentId, childId) {
+  const currentQuery = route.query
+  const query = { ...currentQuery }
+  if (parentId) query.subjectParentId = parentId
+  else delete query.subjectParentId
+  if (childId) query.subjectId = childId
+  else delete query.subjectId
+
+  if (query.subjectParentId === currentQuery.subjectParentId && query.subjectId === currentQuery.subjectId) {
+    applyRouteFilters(query)
+    return
+  }
+  router.replace({ query })
+}
+
+function handlePageChange(nextPage) {
+  if (nextPage === page.value) return
+  page.value = nextPage
+  if (typeof window !== 'undefined' && window.scrollTo) {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  fetchCourses()
+}
+
+function openDetails(course) {
+  selectedCourse.value = course
+  drawerVisible.value = true
+}
+
+watch(
+  () => route.query,
+  (query) => {
+    applyRouteFilters(query)
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(() => {
+  requestSeq++
+})
 </script>
 
 <style scoped>
@@ -262,7 +289,7 @@ h1 { margin: 0; font-size: clamp(30px, 4vw, 42px); line-height: 1.2; }
 .course-footer .el-button { color: var(--claude-accent); }
 .course-footer .el-button:hover, .course-footer .el-button:focus { color: var(--claude-accent-hover); }
 .result-state { background: var(--claude-card); padding: 36px 20px; text-align: center; border: 1px solid var(--claude-border); border-radius: 8px; color: var(--claude-muted); }
-.result-state i { font-size: 26px; color: var(--claude-muted); }
+.result-state .state-icon { font-size: 26px; color: var(--claude-muted); }
 .yj-pagination { max-width: 100%; overflow-x: auto; }
 @media (max-width: 1024px) {
   .course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

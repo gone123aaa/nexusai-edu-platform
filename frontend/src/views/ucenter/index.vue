@@ -33,8 +33,8 @@
             </div>
           </div>
           <div class="actions">
-            <el-button icon="el-icon-refresh" :loading="loading" :disabled="loggingOut" @click="refreshInfo">刷新信息</el-button>
-            <el-button type="primary" @click="$router.push('/my-courses')">我的课程</el-button>
+            <el-button :icon="Refresh" :loading="loading" :disabled="loggingOut" @click="refreshInfo">刷新信息</el-button>
+            <el-button type="primary" @click="router.push('/my-courses')">我的课程</el-button>
             <el-button :disabled="loading" :loading="loggingOut" @click="handleLogout">退出登录</el-button>
           </div>
         </section>
@@ -55,88 +55,99 @@
             </div>
           </dl>
           <footer class="actions account-actions">
-            <el-button type="text" @click="showUnavailable">编辑资料</el-button>
-            <el-button type="text" @click="showUnavailable">修改密码</el-button>
-            <el-button type="text" @click="showUnavailable">学情分析</el-button>
+            <el-button link @click="showUnavailable">编辑资料</el-button>
+            <el-button link @click="showUnavailable">修改密码</el-button>
+            <el-button link @click="showUnavailable">学情分析</el-button>
           </footer>
         </section>
       </template>
-      <div v-else-if="loading" v-loading="loading" class="profile-loading" aria-busy="true" aria-label="正在加载个人信息" />
+      <div
+        v-else-if="loading"
+        v-loading="loading"
+        class="profile-loading"
+        aria-busy="true"
+        aria-label="正在加载个人信息"
+      />
     </main>
   </div>
 </template>
 
-<script>
+<script setup>
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { Refresh } from '@element-plus/icons-vue'
 import SiteHeader from '@/components/SiteHeader.vue'
-import { mapGetters } from 'vuex'
+import { useUserStore } from '@/stores/user'
 
-export default {
-  name: 'Ucenter',
-  components: { SiteHeader },
-  data() {
-    return { loading: false, loggingOut: false, errorMessage: '', failedAvatar: '' }
-  },
-  computed: {
-    ...mapGetters(['userInfo']),
-    initial() {
-      return Array.from((this.userInfo.nickname || '').trim())[0] || '学'
-    },
-    metrics() {
-      const info = this.userInfo
-      return [
-        { label: '累计登录', value: info.loginTimes, unit: '次' },
-        { label: '今日学习', value: info.dayStudyTime, unit: '分钟' },
-        { label: '本周学习', value: info.weekStudyTime, unit: '分钟' },
-        { label: '本月学习', value: info.monthStudyTime, unit: '分钟' }
-      ]
-    },
-    accountFields() {
-      const info = this.userInfo
-      return [
-        { label: '用户昵称', value: info.nickname || '未设置' },
-        { label: '绑定手机号', value: info.mobile || '未绑定' },
-        { label: '注册日期', value: info.gmtCreate || '-' },
-        { label: '最近登录', value: info.lastLoginTime || '-' },
-        { label: '所属学校', value: info.school || '未填写' },
-        { label: '个人签名', value: info.sign || '暂无签名' },
-        { label: '季度学习时长', value: (info.quarterStudyTime || 0) + ' 分钟' },
-        { label: '账号状态', value: info.isDisabled ? '已停用' : '正常' }
-      ]
-    }
-  },
-  created() {
-    this.refreshInfo()
-  },
-  methods: {
-    async refreshInfo() {
-      if (this.loading || this.loggingOut) return
-      this.loading = true
-      this.errorMessage = ''
-      try {
-        await this.$store.dispatch('user/getInfo', true)
-        this.failedAvatar = ''
-      } catch (error) {
-        this.errorMessage = '个人信息加载失败，请重试。'
-      } finally {
-        this.loading = false
-      }
-    },
-    async handleLogout() {
-      if (this.loading || this.loggingOut) return
-      this.loggingOut = true
-      try {
-        await this.$store.dispatch('user/logout')
-        this.$message.success('已退出登录')
-        this.$router.replace('/login')
-      } finally {
-        this.loggingOut = false
-      }
-    },
-    showUnavailable() {
-      this.$message.info('当前功能暂未接入对应接口，敬请期待')
-    }
+const router = useRouter()
+const userStore = useUserStore()
+
+const loading = ref(false)
+const loggingOut = ref(false)
+const errorMessage = ref('')
+const failedAvatar = ref('')
+
+const userInfo = computed(() => userStore.userInfo)
+const initial = computed(() => Array.from((userInfo.value?.nickname || '').trim())[0] || '学')
+
+const metrics = computed(() => {
+  const info = userInfo.value || {}
+  return [
+    { label: '累计登录', value: info.loginTimes, unit: '次' },
+    { label: '今日学习', value: info.dayStudyTime, unit: '分钟' },
+    { label: '本周学习', value: info.weekStudyTime, unit: '分钟' },
+    { label: '本月学习', value: info.monthStudyTime, unit: '分钟' }
+  ]
+})
+
+const accountFields = computed(() => {
+  const info = userInfo.value || {}
+  return [
+    { label: '用户昵称', value: info.nickname || '未设置' },
+    { label: '绑定手机号', value: info.mobile || '未绑定' },
+    { label: '注册日期', value: info.gmtCreate || '-' },
+    { label: '最近登录', value: info.lastLoginTime || '-' },
+    { label: '所属学校', value: info.school || '未填写' },
+    { label: '个人签名', value: info.sign || '暂无签名' },
+    { label: '季度学习时长', value: `${info.quarterStudyTime || 0} 分钟` },
+    { label: '账号状态', value: info.isDisabled ? '已停用' : '正常' }
+  ]
+})
+
+async function refreshInfo() {
+  if (loading.value || loggingOut.value) return
+  loading.value = true
+  errorMessage.value = ''
+  try {
+    await userStore.fetchUserInfo()
+    failedAvatar.value = ''
+  } catch {
+    errorMessage.value = '个人信息加载失败，请重试。'
+  } finally {
+    loading.value = false
   }
 }
+
+async function handleLogout() {
+  if (loading.value || loggingOut.value) return
+  loggingOut.value = true
+  try {
+    await userStore.logout()
+    ElMessage.success('已退出登录')
+    router.replace('/login')
+  } finally {
+    loggingOut.value = false
+  }
+}
+
+function showUnavailable() {
+  ElMessage.info('当前功能暂未接入对应接口，敬请期待')
+}
+
+onMounted(() => {
+  refreshInfo()
+})
 </script>
 
 <style scoped>

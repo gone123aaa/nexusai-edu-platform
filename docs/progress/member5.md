@@ -1,0 +1,55 @@
+# 组员 5 跨窗口交接文档（member5）
+
+> 更新时间：2026-12-10
+> 对应角色：组员 5（前端 Vue 3 工程骨架 + 门户迁移 + 后台管理端 `admin_console` & `admin.html`）
+
+---
+
+## 1. 当前仓库与分支状态
+- **仓库路径**：`c:\Users\Windows\Desktop\码帮智项目\mbz_agents`
+- **当前分支**：`feat/frontend-skeleton`（基于 `main` 提交 `6d9d965` 切出）
+- **当前状态**：所有改动均在本地工作区（尚未 `git commit` / `push` / 提 PR），且均在组员 5 归属范围内。
+- **后台运行服务**：`frontend/` 下 `npm.cmd run dev -- --port 5173 --strictPort` 当前处于运行中（供开发者预览门户效果）。
+
+---
+
+## 2. 已完成工作
+
+### 阶段 1：前端 Vue 3 多入口骨架 + 后台 API 契约草案
+- **旧工程备份**：原 Vue 2 工程已完整移至 `frontend-legacy/`（只读参考，D-02 要求迁移验收后删除）。
+- **新工程骨架（`frontend/`）**：
+  - 构建与规范：`package.json`、`vite.config.js`（双入口 `index.html` + `admin.html`，端口 `5173`，代理 `/api` → `http://localhost:8008`、`/educenter` & `/eduservice` → `https://www.mbz-edu.cn`）、`eslint.config.js`、`.env.development`、`.env.production`。
+  - 双 Axios 实例：`src/utils/request/mbz.js`（外部系统 `20000`/`success`，`token` 头，`20081` 清 token）与 `src/utils/request/api.js`（本项目 `code === 0`，`X-Mbz-Token` 头，`40101` 跳登录）。
+  - 零依赖 Mock（方案 A）：`VITE_USE_MOCK=true` 时由 `api.js` 请求拦截器匹配 `frontend/mock/*.js`（`mock/index.js`、`mock/admin.js`）。
+  - 公共状态与资源：`src/stores/user.js`（过滤 `password`/`openid`，D-27）、`src/icons/index.js` + `src/components/SvgIcon/index.vue`（Vite 原生 `?raw` 加载 SVG）、复用 `assets/`/`styles/`（含 `yuejiao-theme.scss`）/`icons/svg/`。
+  - 防冲突路由：`src/router/index.js` 预先聚合 `src/router/modules/{chat,practice,analytics}.js`（当前为空数组占位）。
+  - 管理端入口占位：`admin.html`、`src/admin/{main.js,App.vue,router/index.js,views/Login.vue,views/Dashboard.vue}`。
+- **后台契约草案**：`docs/contracts/api/admin.md`（覆盖第一期 `FR-025 ~ FR-029`，待组长审核冻结）。
+
+### 阶段 2：门户页面迁移（Vue 2 → Vue 3）
+- 迁移公共层与组件：`src/constants/subjects.js`、`src/api/mbz.js`、`src/utils/index.js`、`src/components/SiteHeader.vue`、`src/components/CourseDetailDrawer.vue`。
+- 迁移 6 个门户页面：`src/views/{portal,courses,my-courses,ucenter,login}/index.vue`、`src/views/404.vue`。
+
+---
+
+## 3. 已执行的验证与真实结果
+- `npm.cmd run lint`：**通过**（0 errors，1 warning：`SvgIcon/index.vue` 中本地静态 SVG 的 `v-html`）。
+- `npm.cmd run build`：**通过**（7.42s，产物包含 `dist/index.html` 与 `dist/admin.html`）。
+- 浏览器视觉核对（`http://localhost:5173`，1440×900 与 390×844）：
+  - 首页（`/#/`、`#directions`）、所有课程（`/#/courses`，成功拉取外部 `共 38 门课程`）、登录页（`/#/login`）均 0 控制台报错，移动端无横向溢出。
+  - 已修复问题：对照 `docs/ui-baseline/` 修复了首页方向卡片底部 `.service-card span` 换行问题。
+  - 外部资源现象：`/courses` 页第三方封面 `gjblog.oss-cn-shenzhen.aliyuncs.com` 返回 403 / `ERR_BLOCKED_BY_ORB`，已由 `<el-image>` `#error` 图标兜底。
+- **未验证项**：
+  - `/#/my-courses` 与 `/#/ucenter` 尚未用真实学员账号登录后在浏览器实测截图。
+  - `scripts/check.ps1` 全量门禁未运行（后端 Python 3.11 `.venv` 尚未创建；Windows PowerShell 默认策略限制 `npm.ps1`，需用 `npm.cmd` 或放行执行策略）。
+
+---
+
+## 4. 环境与待办事项
+- **Node/npm**：Node `v24.22.3`，npm `11.19.1`（命令行使用 `npm.cmd`）。
+- **Python 3.11 `.venv`**：尚未创建；已确认后续通过本机 `anaconda3` 创建 Python 3.11 环境并配置 `.venv`。
+- **待开发者确认后推进**：
+  1. 开发者确认门户预览效果后：决定是否删除 `frontend-legacy/`（D-02），并将阶段 1–2 改动 `git commit` + `push` 提 PR 合并到 `main`（解除其他组员前端阻塞）。
+  2. 待向组长确认冻结：`docs/contracts/api/admin.md`（尤其是 FR-029 销售/教师角色对 `source=sales|teaching` 的隔离边界）。
+  3. **阶段 3**：用 `anaconda3` 建好 Python 3.11 `.venv`、安装 `requirements.txt`，TDD 实现 `contexts/admin_console/` 四层（FR-025 ~ FR-029）及 `tests/admin_console/`。
+  4. **阶段 4**：实现 `frontend/src/admin/` 后台管理端界面并接入真实 API，运行 `scripts/check.ps1` 全绿。

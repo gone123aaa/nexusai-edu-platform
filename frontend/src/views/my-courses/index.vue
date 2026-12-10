@@ -9,8 +9,8 @@
           <p class="subtitle">{{ name || '同学' }}，这里汇总了你已开通的全部课程</p>
         </div>
         <div class="actions">
-          <el-button icon="el-icon-refresh" :loading="loading" @click="fetchCourses">刷新</el-button>
-          <el-button @click="$router.push('/courses')">浏览所有课程</el-button>
+          <el-button :icon="Refresh" :loading="loading" @click="fetchCourses">刷新</el-button>
+          <el-button @click="router.push('/courses')">浏览所有课程</el-button>
         </div>
       </header>
 
@@ -38,9 +38,15 @@
           <article v-for="item in items" :key="item.id" class="course-card">
             <div class="cover">
               <el-image v-if="item.cover" class="cover-image" :src="item.cover" fit="cover" alt="">
-                <i slot="error" class="el-icon-reading cover-fallback" aria-hidden="true" />
+                <template #error>
+                  <div class="cover-fallback" aria-hidden="true">
+                    <el-icon><Reading /></el-icon>
+                  </div>
+                </template>
               </el-image>
-              <i v-else class="el-icon-reading cover-fallback" aria-hidden="true" />
+              <div v-else class="cover-fallback" aria-hidden="true">
+                <el-icon><Reading /></el-icon>
+              </div>
             </div>
             <div class="course-body">
               <div class="pills">
@@ -58,17 +64,18 @@
               <div class="actions course-actions">
                 <el-button type="primary" @click="showUnavailable">开始学习</el-button>
                 <el-button @click="openDetails(item)">课程简介</el-button>
-                <el-button type="text" @click="showUnavailable">学习资料</el-button>
+                <el-button link class="text-btn" @click="showUnavailable">学习资料</el-button>
               </div>
             </div>
           </article>
         </template>
         <div v-else-if="!loading" class="result-state">
-          <i class="el-icon-reading" aria-hidden="true" />
+          <el-icon class="state-icon" aria-hidden="true"><Reading /></el-icon>
           <p>你还没有已开通的课程</p>
-          <el-button @click="$router.push('/courses')">去所有课程看看</el-button>
+          <el-button @click="router.push('/courses')">去所有课程看看</el-button>
         </div>
       </section>
+
       <div v-if="total > 0" class="yj-pagination">
         <el-pagination
           background
@@ -80,94 +87,102 @@
           @current-change="handlePageChange"
         />
       </div>
-      <course-detail-drawer :visible="drawerVisible" :course="selectedCourse" :owned="true" @close="drawerVisible = false" />
+
+      <course-detail-drawer
+        :visible="drawerVisible"
+        :course="selectedCourse"
+        :owned="true"
+        @close="drawerVisible = false"
+      />
     </main>
   </div>
 </template>
 
-<script>
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { Reading, Refresh } from '@element-plus/icons-vue'
 import SiteHeader from '@/components/SiteHeader.vue'
 import CourseDetailDrawer from '@/components/CourseDetailDrawer.vue'
-import { mapGetters } from 'vuex'
+import { useUserStore } from '@/stores/user'
 import { getUsersCourseList } from '@/api/mbz'
 import { findSubjectMeta, formatDurationMinutes, stripHtml } from '@/constants/subjects'
 import { parseTime } from '@/utils'
 
-export default {
-  name: 'MyCourses',
-  components: { SiteHeader, CourseDetailDrawer },
-  data() {
-    return {
-      page: 1,
-      limit: 8,
-      total: 0,
-      items: [],
-      loading: false,
-      errorMessage: '',
-      requestSeq: 0,
-      drawerVisible: false,
-      selectedCourse: null
-    }
-  },
-  computed: {
-    ...mapGetters(['name']),
-    totalLessons() {
-      return this.items.reduce((total, item) => total + (Number(item.lessonNum) || 0), 0)
-    },
-    totalMinutes() {
-      return this.items.reduce((total, item) => total + formatDurationMinutes(item.duration), 0)
-    }
-  },
-  created() {
-    this.fetchCourses()
-  },
-  beforeDestroy() {
-    this.requestSeq++
-  },
-  methods: {
-    formatDurationMinutes,
-    stripHtml,
-    formatDate(value) {
-      const date = typeof value === 'string' && value.match(/^\d{4}-\d{2}-\d{2}/)
-      const formatted = date ? date[0] : parseTime(value, '{y}-{m}-{d}')
-      return formatted && !formatted.includes('NaN') ? formatted : '-'
-    },
-    async fetchCourses() {
-      const request = ++this.requestSeq
-      this.loading = true
-      this.errorMessage = ''
-      try {
-        const { data } = await getUsersCourseList(this.page, this.limit, {})
-        if (request !== this.requestSeq) return
-        this.items = (data.items || data.rows || []).map(item => {
-          const { parentTitle, childTitle } = findSubjectMeta(item.subjectParentId, item.subjectId)
-          return {
-            ...item,
-            parentTitle: parentTitle || item.parentTitle,
-            childTitle: childTitle || item.childTitle
-          }
-        })
-        this.total = Number(data.total) || 0
-      } catch (error) {
-        if (request === this.requestSeq) this.errorMessage = '我的课程加载失败，请重试。'
-      } finally {
-        if (request === this.requestSeq) this.loading = false
+const router = useRouter()
+const userStore = useUserStore()
+
+const page = ref(1)
+const limit = 8
+const total = ref(0)
+const items = ref([])
+const loading = ref(false)
+const errorMessage = ref('')
+const drawerVisible = ref(false)
+const selectedCourse = ref(null)
+
+let requestSeq = 0
+
+const name = computed(() => userStore.name)
+const totalLessons = computed(() => items.value.reduce((acc, item) => acc + (Number(item.lessonNum) || 0), 0))
+const totalMinutes = computed(() => items.value.reduce((acc, item) => acc + formatDurationMinutes(item.duration), 0))
+
+function formatDate(value) {
+  const date = typeof value === 'string' && value.match(/^\d{4}-\d{2}-\d{2}/)
+  const formatted = date ? date[0] : parseTime(value, '{y}-{m}-{d}')
+  return formatted && !formatted.includes('NaN') ? formatted : '-'
+}
+
+async function fetchCourses() {
+  const request = ++requestSeq
+  loading.value = true
+  errorMessage.value = ''
+  try {
+    const { data } = await getUsersCourseList(page.value, limit, {})
+    if (request !== requestSeq) return
+    items.value = (data.items || data.rows || []).map((item) => {
+      const { parentTitle, childTitle } = findSubjectMeta(item.subjectParentId, item.subjectId)
+      return {
+        ...item,
+        parentTitle: parentTitle || item.parentTitle,
+        childTitle: childTitle || item.childTitle
       }
-    },
-    handlePageChange(page) {
-      if (page === this.page) return
-      this.page = page
-      this.fetchCourses()
-    },
-    openDetails(course) {
-      this.selectedCourse = course
-      this.drawerVisible = true
-    },
-    showUnavailable() {
-      this.$message.info('当前功能暂未接入对应接口，敬请期待')
+    })
+    total.value = Number(data.total) || 0
+  } catch {
+    if (request === requestSeq) {
+      errorMessage.value = '我的课程加载失败，请重试。'
+    }
+  } finally {
+    if (request === requestSeq) {
+      loading.value = false
     }
   }
 }
+
+function handlePageChange(nextPage) {
+  if (nextPage === page.value) return
+  page.value = nextPage
+  fetchCourses()
+}
+
+function openDetails(course) {
+  selectedCourse.value = course
+  drawerVisible.value = true
+}
+
+function showUnavailable() {
+  ElMessage.info('当前功能暂未接入对应接口，敬请期待')
+}
+
+onMounted(() => {
+  fetchCourses()
+})
+
+onBeforeUnmount(() => {
+  requestSeq++
+})
 </script>
 
 <style scoped>
@@ -237,11 +252,11 @@ h1 { margin: 0; font-size: clamp(30px, 4vw, 42px); line-height: 1.2; }
 }
 .course-meta li + li::before { content: '·'; margin-right: 12px; }
 .course-actions { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--claude-border); }
-.course-actions .el-button--text { padding-right: 8px; padding-left: 8px; color: var(--claude-accent); }
-.course-actions .el-button--text:not(.is-disabled):hover,
-.course-actions .el-button--text:not(.is-disabled):focus { color: var(--claude-accent-hover); }
+.course-actions .text-btn { padding-right: 8px; padding-left: 8px; color: var(--claude-accent); }
+.course-actions .text-btn:not(.is-disabled):hover,
+.course-actions .text-btn:not(.is-disabled):focus { color: var(--claude-accent-hover); }
 .result-state { background: var(--claude-card); padding: 36px 20px; text-align: center; border: 1px solid var(--claude-border); border-radius: 8px; color: var(--claude-muted); }
-.result-state i { font-size: 26px; color: var(--claude-muted); }
+.result-state .state-icon { font-size: 26px; color: var(--claude-muted); }
 .yj-pagination { max-width: 100%; overflow-x: auto; }
 @media (max-width: 760px) {
   .my-courses-page { padding: 24px 20px 48px; }

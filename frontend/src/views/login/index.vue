@@ -1,6 +1,8 @@
 <template>
   <div class="login-page">
-    <router-link class="back-home" to="/"><i class="el-icon-back" /> 返回首页</router-link>
+    <router-link class="back-home" to="/">
+      <el-icon><Back /></el-icon> 返回首页
+    </router-link>
     <div class="login-brand">
       <span>码帮主学院</span>
       <h1>连接进阶的每一步</h1>
@@ -11,75 +13,94 @@
       <p class="eyebrow">码帮主学院 · 账号登录</p>
       <h2>欢迎登录</h2>
       <p class="muted">使用手机号与密码登录，同步你的已购课程与学习档案</p>
-      <el-form :model="form" @submit.native.prevent="submit">
+      <el-form :model="form" @submit.prevent="submit">
         <el-form-item label="手机号" for="login-mobile" :error="errors.mobile">
-          <el-input id="login-mobile" v-model.trim="form.mobile" autocomplete="username" inputmode="tel" maxlength="20" placeholder="请输入手机号" @input="$delete(errors, 'mobile')" />
+          <el-input
+            id="login-mobile"
+            v-model.trim="form.mobile"
+            autocomplete="username"
+            inputmode="tel"
+            maxlength="20"
+            placeholder="请输入手机号"
+            @input="delete errors.mobile"
+          />
         </el-form-item>
         <el-form-item label="密码" for="login-password" :error="errors.password">
-          <el-input id="login-password" v-model="form.password" type="password" show-password autocomplete="current-password" placeholder="请输入密码" @input="$delete(errors, 'password')" />
+          <el-input
+            id="login-password"
+            v-model="form.password"
+            type="password"
+            show-password
+            autocomplete="current-password"
+            placeholder="请输入密码"
+            @input="delete errors.password"
+          />
         </el-form-item>
         <p v-if="submitError" class="muted" role="alert">{{ submitError }}</p>
         <el-button type="primary" native-type="submit" :loading="loading" class="login-submit">登录</el-button>
       </el-form>
       <div class="login-helpers">
-        <el-button type="text" @click="showAccountHelp">忘记密码？</el-button>
-        <el-button type="text" @click="showAccountHelp">注册新账号</el-button>
+        <el-button link @click="showAccountHelp">忘记密码？</el-button>
+        <el-button link @click="showAccountHelp">注册新账号</el-button>
       </div>
     </el-card>
   </div>
 </template>
 
-<script>
-export default {
-  name: 'Login',
-  data() {
-    return {
-      errors: {},
-      form: { mobile: '', password: '' },
-      loading: false,
-      submitError: ''
-    }
-  },
-  methods: {
-    showAccountHelp() {
-      this.$message.info('该功能暂未接入接口，请使用已有账号登录')
-    },
-    async submit() {
-      if (this.loading) return
+<script setup>
+import { reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { Back } from '@element-plus/icons-vue'
+import { useUserStore } from '@/stores/user'
 
-      const { mobile, password } = this.form
-      this.errors = {
-        mobile: mobile ? '' : '请输入手机号',
-        password: password ? '' : '请输入密码'
-      }
-      this.submitError = ''
-      if (!mobile || !password) return
+const route = useRoute()
+const router = useRouter()
+const userStore = useUserStore()
 
-      this.loading = true
-      try {
-        await this.$store.dispatch('user/login', { mobile, password })
-      } catch (error) {
-        this.submitError = error.message
-        return
-      } finally {
-        this.loading = false
-      }
+const errors = reactive({})
+const form = reactive({ mobile: '', password: '' })
+const loading = ref(false)
+const submitError = ref('')
 
-      this.form.password = ''
-      this.$message.success('登录成功')
-      this.$router.replace(this.$route.query.redirect || '/my-courses')
-    }
+function showAccountHelp() {
+  ElMessage.info('该功能暂未接入接口，请使用已有账号登录')
+}
+
+async function submit() {
+  if (loading.value) return
+
+  const mobile = form.mobile
+  const password = form.password
+  errors.mobile = mobile ? '' : '请输入手机号'
+  errors.password = password ? '' : '请输入密码'
+  submitError.value = ''
+  if (!mobile || !password) return
+
+  loading.value = true
+  try {
+    await userStore.login({ mobile, password })
+  } catch (error) {
+    submitError.value = error.message
+    return
+  } finally {
+    loading.value = false
   }
+
+  form.password = ''
+  ElMessage.success('登录成功')
+  router.replace(route.query.redirect || '/my-courses')
 }
 </script>
+
 <style scoped>
 .login-page { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: 62% 38%; background: var(--claude-bg); position: relative; }
-.login-brand { min-height: 100vh; min-height: 100dvh; background: linear-gradient(90deg, rgba(36, 22, 16, .42), rgba(36, 22, 16, .14)), url('~@/assets/portal/login-studio.jpg') center / cover; color: var(--claude-card); display: flex; flex-direction: column; justify-content: flex-start; padding: 32px 7%; }
+.login-brand { min-height: 100vh; min-height: 100dvh; background: linear-gradient(90deg, rgba(36, 22, 16, .42), rgba(36, 22, 16, .14)), url('@/assets/portal/login-studio.jpg') center / cover; color: var(--claude-card); display: flex; flex-direction: column; justify-content: flex-start; padding: 32px 7%; }
 .login-brand > span { font-family: var(--claude-serif); font-size: 27px; font-weight: 600; letter-spacing: 3px; }
 .login-brand h1 { margin: auto 0 24px; font-size: clamp(30px, 3vw, 48px); font-weight: 400; line-height: 1.5; letter-spacing: .06em; }
 .login-brand p { margin: 0 0 8vh; font-size: 17px; font-weight: 400; letter-spacing: 1px; line-height: 1.9; }
-.back-home { position: absolute; top: 32px; right: 36px; color: var(--claude-muted); font-size: 13px; z-index: 2; }
-.login-card { width: min(440px, 100%); align-self: start; margin-top: clamp(56px, 13vh, 148px); justify-self: center; border: 0; background: transparent; padding: 50px 30px 30px; }
+.back-home { position: absolute; top: 32px; right: 36px; display: inline-flex; align-items: center; gap: 4px; color: var(--claude-muted); font-size: 13px; z-index: 2; }
+.login-card { width: min(440px, 100%); align-self: start; margin-top: clamp(56px, 13vh, 148px); justify-self: center; border: 0; background: transparent; padding: 50px 30px 30px; box-shadow: none; }
 .eyebrow { margin: 0 0 10px; color: var(--claude-accent); font-size: 13px; font-weight: 600; letter-spacing: .08em; }
 .login-card h2 { font-family: var(--claude-serif); color: var(--claude-ink); font-size: 32px; font-weight: 500; margin: 0 0 12px; letter-spacing: 1px; }
 .muted { color: var(--claude-muted); font-size: 14px; line-height: 1.9; margin: 0 0 34px; }
