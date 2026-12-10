@@ -1,9 +1,9 @@
 <template>
   <el-drawer
-    :visible="visible"
+    :model-value="visible"
     title="课程简介"
     size="520px"
-    custom-class="course-detail-drawer"
+    class="course-detail-drawer"
     append-to-body
     @close="$emit('close')"
   >
@@ -11,9 +11,15 @@
       <div class="drawer-content">
         <div class="cover">
           <el-image v-if="course.cover" class="cover-image" :src="course.cover" fit="cover" alt="">
-            <i slot="error" class="el-icon-reading cover-fallback" aria-hidden="true" />
+            <template #error>
+              <div class="cover-fallback" aria-hidden="true">
+                <el-icon><Reading /></el-icon>
+              </div>
+            </template>
           </el-image>
-          <i v-else class="el-icon-reading cover-fallback" aria-hidden="true" />
+          <div v-else class="cover-fallback" aria-hidden="true">
+            <el-icon><Reading /></el-icon>
+          </div>
         </div>
         <div class="pills">
           <span v-if="subjectMeta.parentTitle" class="yj-pill yj-pill--accent">{{ subjectMeta.parentTitle }}</span>
@@ -39,39 +45,38 @@
   </el-drawer>
 </template>
 
-<script>
+<script setup>
+import { computed } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Reading } from '@element-plus/icons-vue'
 import { findSubjectMeta, formatDurationMinutes, stripHtml } from '@/constants/subjects'
 import { parseTime } from '@/utils'
 
-export default {
-  name: 'CourseDetailDrawer',
-  props: {
-    visible: { type: Boolean, default: false },
-    course: { type: Object, default: null },
-    owned: { type: Boolean, default: false }
-  },
-  computed: {
-    subjectMeta() {
-      if (!this.course) return { parentTitle: '', childTitle: '' }
-      const { parentTitle, childTitle } = findSubjectMeta(this.course.subjectParentId, this.course.subjectId)
-      return {
-        parentTitle: parentTitle || this.course.parentTitle,
-        childTitle: childTitle || this.course.childTitle
-      }
-    }
-  },
-  methods: {
-    formatDurationMinutes,
-    stripHtml,
-    formatDate(value) {
-      const date = typeof value === 'string' && value.match(/^\d{4}-\d{2}-\d{2}/)
-      const formatted = date ? date[0] : parseTime(value, '{y}-{m}-{d}')
-      return formatted && !formatted.includes('NaN') ? formatted : '-'
-    },
-    showUnavailable() {
-      this.$message.info('当前功能暂未接入对应接口，敬请期待')
-    }
+const props = defineProps({
+  visible: { type: Boolean, default: false },
+  course: { type: Object, default: null },
+  owned: { type: Boolean, default: false }
+})
+
+defineEmits(['close'])
+
+const subjectMeta = computed(() => {
+  if (!props.course) return { parentTitle: '', childTitle: '' }
+  const { parentTitle, childTitle } = findSubjectMeta(props.course.subjectParentId, props.course.subjectId)
+  return {
+    parentTitle: parentTitle || props.course.parentTitle,
+    childTitle: childTitle || props.course.childTitle
   }
+})
+
+function formatDate(value) {
+  const date = typeof value === 'string' && value.match(/^\d{4}-\d{2}-\d{2}/)
+  const formatted = date ? date[0] : parseTime(value, '{y}-{m}-{d}')
+  return formatted && !formatted.includes('NaN') ? formatted : '-'
+}
+
+function showUnavailable() {
+  ElMessage.info('当前功能暂未接入对应接口，敬请期待')
 }
 </script>
 
@@ -82,6 +87,7 @@ export default {
 
 .course-detail-drawer .el-drawer__body {
   min-height: 0;
+  padding: 0;
 }
 </style>
 

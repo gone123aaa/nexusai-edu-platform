@@ -1,4 +1,4 @@
-import request from '@/utils/request'
+import request from '@/utils/request/mbz'
 
 export function login(data) {
   return request({ url: '/educenter/member/login', method: 'post', data })
@@ -13,9 +13,17 @@ export function getMemberInfo(silent = false) {
 }
 
 export function getFrontCourseList(page = 1, limit = 12, data = {}) {
-  return request({ url: `/eduservice/coursefront/getFrontCourseList/${page}/${limit}/undefined`, method: 'post', data })
+  return request({
+    url: `/eduservice/coursefront/getFrontCourseList/${page}/${limit}/undefined`,
+    method: 'post',
+    data
+  })
 }
 
 export function getUsersCourseList(page = 1, limit = 8, data = {}) {
-  return request({ url: `/eduservice/coursefront/getUsersCourseList/${page}/${limit}`, method: 'post', data })
+  return request({
+    url: `/eduservice/coursefront/getUsersCourseList/${page}/${limit}`,
+    method: 'post',
+    data
+  })
 }

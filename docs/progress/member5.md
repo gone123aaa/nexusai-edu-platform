@@ -1,0 +1,84 @@
+# 组员 5 跨窗口交接文档（member5）
+
+> 更新时间：2026-12-10
+> 对应角色：组员 5（前端 Vue 3 工程骨架 + 门户迁移 + 后台管理端 `admin_console` & `admin.html`）
+
+---
+
+## 1. 当前仓库与分支状态
+- **仓库路径**：`c:\Users\Windows\Desktop\码帮智项目\mbz_agents`
+- **当前分支**：`feat/frontend-skeleton`（基于 `main` 提交 `6d9d965` 切出）
+- **当前状态**：阶段 1+2 已本地提交（`75ce5f1`，129 文件，均在组员 5 归属范围内）；**尚未 `push` / 提 PR**。`scripts/check.ps1` 前端 lint/build 均 PASS，backend 门禁因 `.venv` 未创建 FAIL（非代码问题，本次无 `.py` 改动）。
+- **后台运行服务**：`frontend/` 下 `npm.cmd run dev -- --port 5173 --strictPort` 当前处于运行中（供开发者预览门户效果）。
+
+---
+
+## 2. 已完成工作
+
+### 阶段 1：前端 Vue 3 多入口骨架 + 后台 API 契约草案
+- **旧工程备份**：原 Vue 2 工程已完整移至 `frontend-legacy/`（只读参考，D-02 要求迁移验收后删除）。
+- **新工程骨架（`frontend/`）**：
+  - 构建与规范：`package.json`、`vite.config.js`（双入口 `index.html` + `admin.html`，端口 `5173`，代理 `/api` → `http://localhost:8008`、`/educenter` & `/eduservice` → `https://www.mbz-edu.cn`）、`eslint.config.js`、`.env.development`、`.env.production`。
+  - 双 Axios 实例：`src/utils/request/mbz.js`（外部系统 `20000`/`success`，`token` 头，`20081` 清 token）与 `src/utils/request/api.js`（本项目 `code === 0`，`X-Mbz-Token` 头，`40101` 跳登录）。
+  - 零依赖 Mock（方案 A）：`VITE_USE_MOCK=true` 时由 `api.js` 请求拦截器匹配 `frontend/mock/*.js`（`mock/index.js`、`mock/admin.js`）。
+  - 公共状态与资源：`src/stores/user.js`（过滤 `password`/`openid`，D-27）、`src/icons/index.js` + `src/components/SvgIcon/index.vue`（Vite 原生 `?raw` 加载 SVG）、复用 `assets/`/`styles/`（含 `yuejiao-theme.scss`）/`icons/svg/`。
+  - 防冲突路由：`src/router/index.js` 预先聚合 `src/router/modules/{chat,practice,analytics}.js`（当前为空数组占位）。
+  - 管理端入口占位：`admin.html`、`src/admin/{main.js,App.vue,router/index.js,views/Login.vue,views/Dashboard.vue}`。
+- **后台契约草案**：`docs/contracts/api/admin.md`（覆盖第一期 `FR-025 ~ FR-029`，待组长审核冻结）。
+
+### 阶段 2：门户页面迁移（Vue 2 → Vue 3）
+- 迁移公共层与组件：`src/constants/subjects.js`、`src/api/mbz.js`、`src/utils/index.js`、`src/components/SiteHeader.vue`、`src/components/CourseDetailDrawer.vue`。
+- 迁移 6 个门户页面：`src/views/{portal,courses,my-courses,ucenter,login}/index.vue`、`src/views/404.vue`。
+
+---
+
+## 3. 已执行的验证与真实结果
+- `npm.cmd run lint`：**通过**（0 errors，1 warning：`SvgIcon/index.vue` 中本地静态 SVG 的 `v-html`）。
+- `npm.cmd run build`：**通过**（7.42s，产物包含 `dist/index.html` 与 `dist/admin.html`）。
+- 浏览器视觉核对（`http://localhost:5173`，1440×900 与 390×844）：
+  - 首页（`/#/`、`#directions`）、所有课程（`/#/courses`，成功拉取外部 `共 38 门课程`）、登录页（`/#/login`）均 0 控制台报错，移动端无横向溢出。
+  - 已修复问题：对照 `docs/ui-baseline/` 修复了首页方向卡片底部 `.service-card span` 换行问题。
+  - 外部资源现象：`/courses` 页第三方封面 `gjblog.oss-cn-shenzhen.aliyuncs.com` 返回 403 / `ERR_BLOCKED_BY_ORB`，已由 `<el-image>` `#error` 图标兜底。
+- **未验证项**：
+  - `/#/my-courses` 与 `/#/ucenter` 尚未用真实学员账号登录后在浏览器实测截图。
+  - `scripts/check.ps1` 全量门禁未运行（后端 Python 3.11 `.venv` 尚未创建；Windows PowerShell 默认策略限制 `npm.ps1`，需用 `npm.cmd` 或放行执行策略）。
+
+---
+
+## 4. 环境与待办事项
+- **Node/npm**：Node `v24.22.3`，npm `11.19.1`（命令行使用 `npm.cmd`）。
+- **Python 3.11 `.venv`**：尚未创建；已确认后续通过本机 `anaconda3` 创建 Python 3.11 环境并配置 `.venv`。
+- **待开发者确认后推进**：
+  1. 开发者确认门户预览效果后：决定是否删除 `frontend-legacy/`（D-02），并将阶段 1–2 改动 `git commit` + `push` 提 PR 合并到 `main`（解除其他组员前端阻塞）。
+  2. 待向组长确认冻结：`docs/contracts/api/admin.md`（尤其是 FR-029 销售/教师角色对 `source=sales|teaching` 的隔离边界）。
+  3. **阶段 3**：用 `anaconda3` 建好 Python 3.11 `.venv`、安装 `requirements.txt`，TDD 实现 `contexts/admin_console/` 四层（FR-025 ~ FR-029）及 `tests/admin_console/`。
+  4. **阶段 4**：实现 `frontend/src/admin/` 后台管理端界面并接入真实 API，运行 `scripts/check.ps1` 全绿。
+
+---
+
+## 5. 接手续做记录（2026-12-10 21:00，新会话接手前一位 agent 工作）
+
+- **已执行**：核对上下文 + 工作区 + git 状态，确认阶段 1+2 代码真实存在但未提交；`scripts/check.ps1` 真实执行；`git add -A` 后确认暂存文件无 `.env`/`node_modules`/`dist`/`.db`/`.venv`；本地提交阶段 1+2。
+- **提交号**：`75ce5f1 feat(frontend): Vue 3 多入口骨架与门户页面迁移`（129 文件，+9115 / -914）。
+- **门禁真实结果**：`frontend lint` PASS（0 errors，1 warning：`SvgIcon/index.vue` 的 `v-html`）；`frontend build` PASS（10.61s，双入口 `dist/index.html` + `dist/admin.html`）；`backend` **FAIL —— `.venv` 未创建**。因本次改动无任何 `.py` 文件，backend FAIL 属环境缺失而非代码问题。
+- **未执行 / 受阻**：未 `push`、未建 PR（`AGENTS.md §4.5` 要求 check.ps1 全绿后才提 PR，backend 未通过）；未跑后端 pytest / ruff / lint-imports（`.venv` 缺失）。
+- **开发者决策**：本次只提交阶段 1+2；Python 版本选 **3.11**（阶段 3 用它建 `.venv`）。
+- **下一步**：待开发者决定——(a) 建好 Python 3.11 `.venv` 后跑全量门禁通过后 push + 提 PR；(b) 或先 `push` 分支但暂不提 PR，等门禁全绿再提。之后进入阶段 3 后台后端。
+
+## 6. 全量门禁通过 + push（2026-12-10 21:15）
+
+- **Python 3.11 环境**：conda 创建 `mbz-py311`（Python 3.11.18）→ 生成项目 `.venv`；`pip install -r requirements.txt` 成功（含 ruff/pytest/import-linter）。未新增或升级依赖。
+- **全量门禁 `scripts/check.ps1`：CHECK PASSED** —— `ruff check` PASS；`pytest` 23 passed；`lint-imports` 9 kept / 0 broken；`frontend lint` PASS（1 warning: SvgIcon v-html）；`frontend build` PASS（双入口）。`ruff format --check` 因无变更 .py 文件 SKIP。
+- **push**：`git push -u origin feat/frontend-skeleton` 成功，新分支已推送；本地未落后 origin/main。
+- **PR**：本机无 Gitee CLI / access_token，未能命令行建 PR。Gitee 返回创建链接：`https://gitee.com/Jvench/mbz_agents/pull/new/Jvench:feat/frontend-skeleton...Jvench:main`；PR 描述已备于 `.workbuddy/pr-body.md`（待开发者点击创建）。
+- **下一步**：开发者在 Gitee 网页创建 PR（贴 check.ps1 输出）→ 组长合并 → 阶段 3 后台后端 TDD（FR-025~029）。
+
+## 7. 组长裁决同步 + admin.md 冻结 + D-20 分类树收敛（2026-12-10 21:30）
+
+- **git 同步**：`git fetch origin` 后 `git rebase origin/main`（main 已合并 `7ecef76` 组员2/3契约 + 公共代码，含 `shared/common/constants/question_types.py` D-13）。无冲突。当前 `feat/frontend-skeleton` 基于 `7ecef76`。
+- **admin.md 契约冻结**（commit `5ae081e`）：按组长审核意见改三处——① 状态 `草案` → `已冻结（2026-12-10）`；② §2.3 `price` 由字符串 `"0.00"` → 数字 `0.0` 并补类型约定；③ §2.10 sources 示例按全项目统一格式补齐（公共 `title`/`snippet`/`score` + 答疑扩展 `docName`/`headingPath`/`chunkId`/`videoId`），并补 sources 结构约定说明（后端原样透传 `conversation_message.sources`）。
+- **D-20 分类树收敛**：新增 `src/api/sales.js`（`getSubjectTree()` → `GET /api/v1/sales/subjects`）；`src/constants/subjects.js` 移除前端硬编码 `SUBJECT_TREE`，改为 `subjectTree` shallowRef + `loadSubjectTree()`（App.vue 顶层加载一次、全应用共享），`findSubjectMeta` 读 ref；分类树数据移至 `mock/sales.js`（接口未就绪前 mock 顶上，关闭 `VITE_USE_MOCK` 即切真实接口）；`courses`/`portal` 页面改用 `subjectTree` ref。`findSubjectMeta`/`formatDurationMinutes`/`stripHtml` 签名不变，`my-courses`/`CourseDetailDrawer` 无需改。courses 的 `applyRouteFilters` 加 await 防止异步树未就绪导致筛选丢失。
+- **D-13 题型常量**：`QuestionType` 已由组长合并进 `shared/common/constants/question_types.py`；阶段 3 写后台题目接口校验 `questionType` 时从此处导入，本轮无后端代码，无需改动。
+- **D-29 聊天 SSE**：`api.js` 已保持常规 JSON 封装（`code==0`、`X-Mbz-Token`、`40101` 跳登录），SSE 流式由组员2在公共聊天组件用 fetch 实现；本模块无需改动。
+- **验证**：`npm.cmd run lint` PASS（0 errors，1 warning: SvgIcon v-html）；`npm.cmd run build` PASS（9.70s，双入口 + sales mock 打包）。
+- **待办**：D-20 改动与 admin.md 冻结尚在 `feat/frontend-skeleton` 分支工作区/已 commit 状态，待统一 push；PR 仍需开发者在 Gitee 网页创建。前端骨架 PR 合并是最高优先级（`AGENTS.md`/组长）：解除其他 4 人前端阻塞。`frontend-legacy/` 按 D-02 迁移验收后再删（`/my-courses`、`/ucenter` 仍未真实账号截图核对）。
