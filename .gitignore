@@ -49,6 +49,7 @@ docs/team/tasks/
 # ---- 前端 ----
 node_modules/
 dist/
+dist-release/
 frontend/coverage/
 frontend-legacy/
 docs/ui-baseline/

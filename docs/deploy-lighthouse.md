@@ -38,19 +38,34 @@ docker compose version
 
 ---
 
-## 2. 拉取代码与构建前端
+## 2. 方式一：组长本地打离线包发给组员上传（推荐，服务器免编译）
+
+在本地 Windows 仓库根目录执行一键打包脚本：
+
+```powershell
+# 仅打包应用镜像（mbz-backend + mbz-frontend）
+.\scripts\package_offline_release.ps1
+
+# 若服务器拉取 Docker Hub 较慢，可连同 mysql:8.0 与 redis:7-alpine 一起打进离线包
+.\scripts\package_offline_release.ps1 -IncludeBaseImages
+```
+
+打包完成后会生成 `dist-release/` 目录（含 `mbz-images.tar`、`docker-compose.yml`、`.env.prod.example`、`deploy/mysql/my.cnf`、`README-DEPLOY.txt`），连同 `models/bge-m3/` 一起发给组员上传到服务器 `/opt/mbz`，在服务器上直接执行：
+
+```bash
+cd /opt/mbz
+docker load -i mbz-images.tar
+cp .env.prod.example .env.prod && nano .env.prod
+docker compose --env-file .env.prod up -d --no-build
+```
+
+## 2.1 方式二：服务器直接拉代码构建
 
 ```bash
 sudo mkdir -p /opt/mbz && sudo chown -R $USER:$USER /opt/mbz
 cd /opt/mbz
 git clone https://gitee.com/Jvench/mbz_agents.git .
-```
-
-使用临时 Node 20 容器构建前端静态产物 `frontend/dist`（无需在宿主机安装 Node.js）：
-
-```bash
-docker run --rm -v /opt/mbz/frontend:/app -w /app node:20-alpine \
-  sh -c "npm ci && npm run build"
+# 前端已整合进 deploy/nginx/Dockerfile 多阶段构建，无需在宿主机安装 Node.js
 ```
 
 ---
