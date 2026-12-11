@@ -12,8 +12,11 @@ __pycache__
 .env.*
 !.env.example
 !.env.prod.example
-frontend/
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
 frontend-legacy/
+dist-release/
 models/
 storage/
 logs/
