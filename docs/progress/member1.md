@@ -8,7 +8,8 @@
 - `practice.md`：时长下限 `4500→2700 秒`；`/start` 示例 `totalDurationSeconds 1055.83→3115.6`；`/chapter-exam` 补完整响应示例与每日限额前置；`/start` 补「过滤已学完视频」前置；`/submit` LLM 不可用降级 `pending_review`（不再返回 50001）；阈值口径改 `get_settings().video_completed_progress_threshold`（默认 0.8）。
 - `ports.md`：`PracticeSession` 补 `submitted_at/total_score/full_score/pending_review_count`；`PracticeSummary` 补 `status`；`PracticeRepository` 补 `get_questions/get_answers`；代码填空 `is_correct = 答对空数==总空数`；§5 开放项按组长拍板更新。
 - 删除越界文件 `docs/team/member1.md` 并移除本文件对它的引用（组长指示）。
-- 门禁：ruff / pytest 26 / lint-imports 9 kept / frontend lint / frontend build 全 PASS（重装前端依赖后）。
+- 门禁：ruff / pytest 27 / lint-imports 9 kept / frontend lint / frontend build 全 PASS（重装前端依赖、rebase 到 `901cebc` 后）。
+- 分支 `fix/self_practice-contracts` 已推送（`5fbb9d4`），PR 描述见 `docs/progress/member1-fix-PR.md`；Gitee 建 PR 链接由 push 回显给出。
 
 ## 2026-12-10｜P1 Day1 契约冻结（进行中，待组长审核）
 
