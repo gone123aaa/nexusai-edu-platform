@@ -112,3 +112,16 @@
 - **题型常量**：新增 `src/constants/questionTypes.js`，与后端 D-13 `QuestionType` 四值严格对齐。
 - **门禁**（最新 main 基线上复跑）：`scripts/check.ps1` **CHECK PASSED** —— ruff PASS、pytest **267 passed**、lint-imports **9 kept / 0 broken**、frontend lint PASS（1 既有 warning：SvgIcon v-html）、frontend build PASS（双入口 + 全部 admin 模块产物）。
 - **下一步**：开发者在 Gitee 建 PR 合入 main；后台界面端到端联调需 8008 后端 + 种子账号（admin/teacher/sales）就绪。
+
+## 10. 后台管理端端到端浏览器实测（2026-12-11 14:45）
+
+- **状态**：阶段 4「下一步」挂起的端到端联调已完成，组员 5 名下全部任务收口。
+- **环境**：最新 main `04be15b`（阶段 4 已通过 `!39` 合入）；`.env` 由模板复制、init_db 建 8 表；种子账号用 `data/seed/admin_users.json` 导入运行库（原库 `admin_user` 为空、仓库无正式导入脚本）。后端 uvicorn 8008 + 前端 Vite 5173（`localhost`，IPv6）运行中。
+- **实测脚本**：`.workbuddy/verify/e2e_admin.py`（git 忽略），Edge headless + CDP，真实登录拿 JWT → 注入 `admin_token` cookie → reload 让 pinia 重读 → 逐角色逐页抓取 DOM + 截图 + 采集控制台错误。报告与截图存 `.workbuddy/verify/`。
+- **三角色结果**（全部符合 FR-025）：
+  - `admin`：菜单=课程/题目/线索/会话（+账号信息）；4 页全可达；课程页真实拉到 38 门课、price 显示 `¥0`（数字）。
+  - `teacher`：菜单=课程/题目/会话；越权访问 `leads` 被路由守卫拦回 `#/dashboard/profile` ✅。
+  - `sales`：菜单=线索/会话；越权访问 `questions` 被拦回 `#/dashboard/profile` ✅。
+  - `/auth/me` 下发 menus 与侧边栏渲染一致；三角色控制台错误均为 **0**。
+- **视觉抽查**：`admin-admin-courses-1440.png` 侧边栏/顶栏角色标签/课程表格/封面兜底渲染正常。
+- **结论**：后台前端接入真实 API 端到端通过，无回归、无控制台错误，权限边界正确。
