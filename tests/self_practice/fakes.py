@@ -135,13 +135,14 @@ def make_video(
     doc: str = "课程文档内容" * 500,
     summary: str = "知识点摘要",
     chapter_id: str = "ch1",
+    sort: int = 1,
 ) -> VideoContent:
     return VideoContent(
         video_id=video_id,
         course_id="c1",
         chapter_id=chapter_id,
         title=f"视频{video_id}",
-        sort=1,
+        sort=sort,
         duration_seconds=duration,
         course_document=doc,
         summary=summary,

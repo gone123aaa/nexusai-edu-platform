@@ -68,6 +68,32 @@ def select_completed(videos: list[VideoContent], threshold: float) -> list[Video
     return [v for v in videos if v.progress >= threshold]
 
 
+def sort_videos_by_sort(videos: list[VideoContent]) -> list[VideoContent]:
+    """按 sort 稳定升序排序（SRS FR-010 区间选择的基准顺序）。
+
+    sort 由外部系统提供，可能出现跳号（如 1、3、5），只用于确定相对先后，
+    不假设相邻元素的 sort 差值必须为 1。
+    """
+    return sorted(videos, key=lambda v: v.sort)
+
+
+def is_contiguous_selection(ordered_ids: list[str], selected_ids: list[str]) -> bool:
+    """所选 id 在有序基准 id 列表中的下标是否连续（FR-010 区间连续）。
+
+    判定基于 ordered_ids 的**下标**而非 sort 数值，因此外部 sort 跳号不影响结果：
+    「选第 1 和第 3 个、跳过第 2 个」判为不连续，「选 sort=1 与 sort=5 且中间无其它
+    视频」判为连续。
+
+    - 只统计能匹配到基准的 selected id；不存在/未学完的 id 由上层按既有逻辑过滤；
+    - 下标去重后 max-min+1 == 个数 即连续；空集与单元素视为连续（空集由上层空校验拦截）。
+    """
+    position = {vid: i for i, vid in enumerate(ordered_ids)}
+    picked = {position[vid] for vid in selected_ids if vid in position}
+    if len(picked) <= 1:
+        return True
+    return max(picked) - min(picked) + 1 == len(picked)
+
+
 def split_shortfall(reusable: int, target: int) -> int:
     """复用题不足时返回需新生成的缺口数，下限为 0（D-09）。"""
     return max(0, target - reusable)

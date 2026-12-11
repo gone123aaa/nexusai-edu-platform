@@ -1,0 +1,88 @@
+{
+  "datasetVersion": "self-practice-grading-v1",
+  "generatedAt": "2026-12-11T07:23:22.175223+00:00",
+  "sourceRevision": "04be15b",
+  "llmProvider": "qwen",
+  "model": "qwen-flash",
+  "promptPath": "contexts/exam_grading/infrastructure/prompts/grading_prompt.py",
+  "promptSha256": "7bc83807ec8878364d07fd524f19d8711f13201d56a0b9888db0ff8b06f104a0",
+  "runs": 3,
+  "callCount": 18,
+  "metrics": {
+    "sampleCount": 18,
+    "validCount": 18,
+    "validRate": 1.0,
+    "bandOkCount": 15,
+    "bandOkRate": 0.8333,
+    "gradedMatchCount": 18,
+    "gradedMatchRate": 1.0,
+    "correctnessMatchCount": 12,
+    "correctnessMatchRate": 0.8,
+    "consistencyApplicableCount": 6,
+    "consistencyOkCount": 6,
+    "consistencyOkRate": 1.0,
+    "failureCount": 3,
+    "failureRate": 0.1667,
+    "failureCategoryCounts": {
+      "correctness_mismatch": 3,
+      "out_of_band": 3
+    },
+    "meanLatencyMs": 589.7889
+  },
+  "consistency": {
+    "gr-001": {
+      "scores": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "range": 0.0,
+      "consistent": true
+    },
+    "gr-002": {
+      "scores": [
+        0.33,
+        0.2,
+        0.25
+      ],
+      "range": 0.13,
+      "consistent": true
+    },
+    "gr-003": {
+      "scores": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "range": 0.0,
+      "consistent": true
+    },
+    "gr-004": {
+      "scores": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "range": 0.0,
+      "consistent": true
+    },
+    "gr-005": {
+      "scores": [
+        0.2,
+        0.25,
+        0.3
+      ],
+      "range": 0.1,
+      "consistent": true
+    },
+    "gr-006": {
+      "scores": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "range": 0.0,
+      "consistent": true
+    }
+  }
+}

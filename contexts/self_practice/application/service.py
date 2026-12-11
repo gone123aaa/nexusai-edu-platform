@@ -44,9 +44,11 @@ from contexts.self_practice.domain.ports import (
 from contexts.self_practice.domain.rules import (
     check_duration,
     count_chars,
+    is_contiguous_selection,
     merge_document,
     remaining_quota,
     select_completed,
+    sort_videos_by_sort,
     split_shortfall,
     summarize_score,
 )
@@ -99,7 +101,8 @@ class PracticeService:
         """列出某课程已学完视频；未购课程 40300。"""
         course = self._require_purchased(token, course_id)
         videos = self._videos.list_videos(token, course_id)
-        completed = select_completed(videos, self._threshold)
+        # 按 sort 排序，保证前端勾选顺序与 start() 的连续性判定基准一致（FR-010）。
+        completed = sort_videos_by_sort(select_completed(videos, self._threshold))
         return AvailableVideosResult(
             course_title=course.title,
             videos=[
@@ -128,6 +131,15 @@ class PracticeService:
         by_id = {v.video_id: v for v in all_videos}
         selected = [by_id[vid] for vid in video_ids if vid in by_id]
         completed = select_completed(selected, self._threshold)
+
+        # SRS FR-010：以「课程全部已学完视频」按 sort 排序后的列表为基准（与前端
+        # available-videos 勾选来源一致），所选 videoIds 的下标必须连续，不允许
+        # 「选第 1 和第 3 个跳过第 2 个」。sort 外部跳号不影响（按下标而非数值判定）。
+        # 不可用 completed（用户所选子集）作基准——那样下标恒从 0 连续，校验失效。
+        available_completed = select_completed(all_videos, self._threshold)
+        ordered_available_ids = [v.video_id for v in sort_videos_by_sort(available_completed)]
+        if not is_contiguous_selection(ordered_available_ids, video_ids):
+            raise BadRequestError("所选知识点必须连续，不能跨知识点选择")
 
         selected_seconds = sum(v.duration_seconds for v in completed)
         duration = check_duration(selected_seconds, self._min_minutes, self._max_minutes)

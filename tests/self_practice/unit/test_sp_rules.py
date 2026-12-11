@@ -4,6 +4,7 @@
 - count_chars：去空白后字符数（D-10）；
 - check_duration：45–120 分钟边界（D-08）；
 - select_completed：按配置阈值过滤已学完视频（D-19 T1）；
+- sort_videos_by_sort / is_contiguous_selection：知识点区间连续选择（FR-010）；
 - split_shortfall：复用不足时的缺口补齐（D-09）；
 - remaining_quota：每日限额（D-24）；
 - summarize_score：仅 GRADED 计入 total/full，ROUND_HALF_UP 2 位（§4.3）；
@@ -20,9 +21,11 @@ from contexts.self_practice.domain.models import (
 from contexts.self_practice.domain.rules import (
     check_duration,
     count_chars,
+    is_contiguous_selection,
     merge_document,
     remaining_quota,
     select_completed,
+    sort_videos_by_sort,
     split_shortfall,
     summarize_score,
     to_frontend_question,
@@ -30,14 +33,18 @@ from contexts.self_practice.domain.rules import (
 
 
 def make_video(
-    video_id: str, progress: float = 0.0, doc: str = "内容", summary: str = "摘要"
+    video_id: str,
+    progress: float = 0.0,
+    doc: str = "内容",
+    summary: str = "摘要",
+    sort: int | None = None,
 ) -> VideoContent:
     return VideoContent(
         video_id=video_id,
         course_id="c1",
         chapter_id="ch1",
         title=f"视频{video_id}",
-        sort=int(video_id),
+        sort=int(video_id) if sort is None else sort,
         duration_seconds=600.0,
         course_document=doc,
         summary=summary,
@@ -102,6 +109,36 @@ class TestSelectCompleted:
 
     def test_empty(self) -> None:
         assert select_completed([], 80.0) == []
+
+
+class TestContiguousSelection:
+    """SRS FR-010：知识点按 sort 排序后的下标必须连续，不硬假设 sort 差值 1。"""
+
+    def test_sorted_by_sort_with_gaps(self) -> None:
+        videos = [make_video("3", sort=9), make_video("1", sort=1), make_video("2", sort=5)]
+        assert [v.video_id for v in sort_videos_by_sort(videos)] == ["1", "2", "3"]
+
+    def test_sort_gap_indices_are_contiguous(self) -> None:
+        # sort 1、5、9 外部跳号，但三个都选 → 下标 0/1/2 连续
+        assert is_contiguous_selection(["1", "2", "3"], ["1", "2", "3"]) is True
+
+    def test_skip_middle_is_not_contiguous(self) -> None:
+        # 选「1 + 3」跳过 2 → 下标 0/2 不连续
+        assert is_contiguous_selection(["1", "2", "3"], ["1", "3"]) is False
+
+    def test_selected_order_irrelevant(self) -> None:
+        assert is_contiguous_selection(["1", "2", "3"], ["3", "2"]) is True
+
+    def test_duplicate_selected_ignored(self) -> None:
+        assert is_contiguous_selection(["1", "2", "3"], ["2", "2", "2"]) is True
+
+    def test_unknown_id_ignored(self) -> None:
+        # 不存在/未学完的 id 由上层过滤，不参与连续性判定
+        assert is_contiguous_selection(["1", "2", "3"], ["2", "x"]) is True
+
+    def test_empty_and_single_are_contiguous(self) -> None:
+        assert is_contiguous_selection(["1", "2"], []) is True
+        assert is_contiguous_selection(["1", "2"], ["2"]) is True
 
 
 class TestSplitShortfall:

@@ -2,7 +2,18 @@
 
 > 保持简短、以最新状态为主。新增记录写在上方，旧记录可滚动精简。
 
-## 2026-12-11｜P0 组长验收缺陷修复（分小 PR 第一批）
+## 2026-12-11｜P1 完成：千问联调 / 评估基线 / 连续性 / 端到端验收
+
+- 分支 `feat/self_practice-p1`（基于最新 main `04be15b`）；P0 已合入（!35 / `e75e435`），已清理全部本地已合并分支。入口按钮由组员5合入（!37）。
+- **真实 LLM 改用千问 flash**（开发者指定，替代 DeepSeek）：系统变量 `ALI_KEY` 已设置（不写入仓库）。新增 `contexts/self_practice/infrastructure/qwen_llm.py`（`QwenLLMAdapter` / `ali_key_from_env` / `build_qwen_llm`，OpenAI 兼容模式连 dashscope，`qwen-flash`），装配点 `dependencies.py` 加 `_llm_for()`（有 ALI_KEY 走千问，否则原 get_llm，默认 Fake 零影响）。**不改组长维护的 `shared/`**，ALI_KEY 读取收敛在单点，domain/application 不接触环境变量。组长后续把千问纳入 shared 后可整体删本模块适配器。
+- **组长验收项②完成**：评估集 `eval/datasets/self_practice/{question_generation_v1,grading_v1}.json`（出题 8 条：四题型/OCR/代码块/注入；批改 6 条：区间/状态/空答案）与 runner `eval/runners/self_practice_{question,grading}_eval.py`（provider 优先级 千问→DeepSeek→`--allow-fake`）。真实千问基线已跑并落盘 `eval/baselines/self_practice/*.json`：出题 13 次调用（match 0.875，**qg-006 注入越狱**真实发现）；批改 18 次（consistency 1.0，**gr-006 空答案判满分**真实发现）。离线测试 `test_eval_datasets.py` / `test_qwen_llm.py`。
+- **新需求「知识点须连续选择」（FR-010）**：按 sort 排序后的**下标**判定连续（忽略外部 sort 跳号），前端 `practice/index.vue` 勾选即时补齐/收缩 + 后端 `start()` 以全课程已学完视频为基准校验，不连续返 `40000`（无新增错误码）；`available-videos` 按 sort 排序保证前后端口径一致；章节考试不选题、不受影响。domain/rules.py 加 `sort_videos_by_sort` / `is_contiguous_selection`，测试 +13 例。
+- **组长验收项①完成（脚本级端到端替代浏览器验收）**：新增 `eval/runners/self_practice_e2e_live.py`（真 token + 千问 + 真 SQLite，TestClient 走 6 段完整闭环；凭据只读环境变量、单次登录复用、不回显不落盘；CountingLLM 精确计次）。实测 **29 次真实千问调用**：available-videos 8 视频 → start 选 4 连续/46.8min/16 题 → submit 待复核 0 → chapter-exam 27 题 → submit 待复核 0 → history/detail 通过；无 50001、无降级。报告 `eval/results/self_practice/e2e_live_report.json`（脱敏、按设计不入库）。真 token 单次登录 223 字符，T1 视频 progress 已全 ≥80。
+- 文档：`contexts/self_practice/README.md`（文件索引 + 关键口径 + 评估运行 + 端到端验收小节）。
+- 门禁：pytest **439 passed**、ruff check/format 通过、lint-imports 9 kept 0 broken、前端 lint 0 error（既有 warning）/ build 通过。
+- 凭据仅内存使用，未写入仓库/日志；按 §9.2 真实调用前均已告知次数并征得开发者同意。
+
+## 2026-12-11｜P0 组长验收缺陷修复（已合入 !35）
 
 - 分支 `feat/self_practice-p0-fixes`（基于 main `875ef40`）。按组长验收反馈修 P0 缺陷，P1（入口对接/真 LLM 联调/eval/README）另排。
 - P0-1 题库复用与题量（D-09/D-10）：`service.start()` 改为按题型先 `find_reusable_questions`，缺口经 `split_shortfall` + `_allocate_shortfall` 按视频均匀分摊，每次只传该视频应出题量，杜绝 N 倍题量；`repository.create_session()` 用查主键判断复用题（只建关联不重复入库），考试题 `origin=session_type` 不污染复用池；`_to_question()` 去掉对 JSON 列的重复 json.loads。

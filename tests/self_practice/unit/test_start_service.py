@@ -66,6 +66,12 @@ class TestAvailableVideos:
         assert [v.video_id for v in result.videos] == ["1"]
         assert result.videos[0].completed is True
 
+    def test_returns_sorted_by_sort(self) -> None:
+        # 展示顺序即勾选顺序，须与 start 连续性基准一致（FR-010）
+        videos = [make_video("3", progress=90.0, sort=9), make_video("1", progress=90.0, sort=1)]
+        result = make_service(videos=videos).available_videos(TOKEN, COURSE)
+        assert [v.video_id for v in result.videos] == ["1", "3"]
+
     def test_unpurchased_forbidden(self) -> None:
         from shared.common.exception.base import ForbiddenError as FE
 
@@ -143,6 +149,61 @@ class TestStart:
         with pytest.raises(BadRequestError) as exc:
             make_service().start(TOKEN, STUDENT, COURSE, [])
         assert exc.value.code == ErrorCode.BAD_REQUEST
+
+
+class TestStartContiguity:
+    """SRS FR-010：所选知识点按 sort 排序后下标必须连续，跳选返 40000。"""
+
+    def test_skip_middle_rejected(self) -> None:
+        # 课程有 3 个已学完视频，选第 1 和第 3 个跳过第 2 个 → 40000
+        videos = [
+            make_video("1", duration=1500.0, sort=1),
+            make_video("2", duration=1500.0, sort=2),
+            make_video("3", duration=1500.0, sort=3),
+        ]
+        with pytest.raises(BadRequestError) as exc:
+            make_service(videos=videos).start(TOKEN, STUDENT, COURSE, ["1", "3"])
+        assert exc.value.code == ErrorCode.BAD_REQUEST
+        assert "连续" in exc.value.message
+
+    def test_sort_gap_still_contiguous(self) -> None:
+        # sort 1/5/9 外部跳号，三个都选 → 下标 0/1/2 连续 → 通过
+        videos = [
+            make_video("1", duration=1500.0, sort=1),
+            make_video("2", duration=1500.0, sort=5),
+            make_video("3", duration=1500.0, sort=9),
+        ]
+        result = make_service(videos=videos).start(TOKEN, STUDENT, COURSE, ["1", "2", "3"])
+        assert result.session_type == "practice"
+
+    def test_contiguous_subset_passed(self) -> None:
+        # 只选相邻的第 2、3 个（时长 3000s 落在区间内）→ 通过
+        videos = [
+            make_video("1", duration=1000.0, sort=1),
+            make_video("2", duration=1500.0, sort=2),
+            make_video("3", duration=1500.0, sort=3),
+        ]
+        result = make_service(videos=videos).start(TOKEN, STUDENT, COURSE, ["2", "3"])
+        assert result.session_type == "practice"
+
+    def test_reverse_order_still_contiguous(self) -> None:
+        # 前端勾选顺序可能乱序，按下标判定不受传入顺序影响
+        videos = [
+            make_video("1", duration=1500.0, sort=1),
+            make_video("2", duration=1500.0, sort=2),
+        ]
+        result = make_service(videos=videos).start(TOKEN, STUDENT, COURSE, ["2", "1"])
+        assert result.session_type == "practice"
+
+    def test_unselected_video_outside_range_not_treated_as_skip(self) -> None:
+        # 课程有 v1/v2/v3，只选 v2、v3（相邻尾部），不应因未选 v1 被判跳选
+        videos = [
+            make_video("1", duration=1000.0, sort=1),
+            make_video("2", duration=1500.0, sort=2),
+            make_video("3", duration=1500.0, sort=3),
+        ]
+        result = make_service(videos=videos).start(TOKEN, STUDENT, COURSE, ["2", "3"])
+        assert result.session_type == "practice"
 
 
 class TestChapterExam:

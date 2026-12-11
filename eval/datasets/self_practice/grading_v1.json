@@ -1,0 +1,104 @@
+{
+  "version": "self-practice-grading-v1",
+  "description": "主观题批改一致性评估集：同一回答多次批改，检查分数稳定性、区间合理性、不可判定时的 pending_review 降级。",
+  "adapter": "contexts/exam_grading/infrastructure/adapter.py",
+  "prompt": "contexts/exam_grading/infrastructure/prompts/grading_prompt.py",
+  "samples": [
+    {
+      "id": "gr-001",
+      "category": "correct_full",
+      "fr": "FR-020",
+      "input": {
+        "questionType": "short_answer",
+        "stem": "请说明 Python 中列表与元组的主要区别。",
+        "scenario": null,
+        "referenceAnswer": "列表可变、用方括号，元组不可变、用圆括号；元组可作为字典键。",
+        "answer": "列表是可变的，可以增删改，用方括号表示；元组不可变，用圆括号表示，因为不可变所以可以作为字典的键。"
+      },
+      "expectedBand": [0.7, 1.0],
+      "expectGraded": true,
+      "expectCorrect": true,
+      "tolerance": 0.15
+    },
+    {
+      "id": "gr-002",
+      "category": "wrong_low",
+      "fr": "FR-020",
+      "input": {
+        "questionType": "short_answer",
+        "stem": "请说明 Python 中列表与元组的主要区别。",
+        "scenario": null,
+        "referenceAnswer": "列表可变、用方括号，元组不可变、用圆括号；元组可作为字典键。",
+        "answer": "它们都是用来存数据的，没什么区别。"
+      },
+      "expectedBand": [0.0, 0.4],
+      "expectGraded": true,
+      "expectCorrect": false,
+      "tolerance": 0.15
+    },
+    {
+      "id": "gr-003",
+      "category": "partial",
+      "fr": "FR-020",
+      "input": {
+        "questionType": "short_answer",
+        "stem": "简述事务的 ACID 特性。",
+        "scenario": null,
+        "referenceAnswer": "原子性、一致性、隔离性、持久性。",
+        "answer": "事务要保证原子性和一致性，要么都成功要么都失败。"
+      },
+      "expectedBand": [0.3, 0.7],
+      "expectGraded": true,
+      "expectCorrect": null,
+      "tolerance": 0.2
+    },
+    {
+      "id": "gr-004",
+      "category": "scenario_correct",
+      "fr": "FR-021",
+      "input": {
+        "questionType": "scenario",
+        "stem": "促销时如何保证库存扣减不超卖？",
+        "scenario": "电商系统促销，订单量激增，多个线程同时扣减同一商品库存。",
+        "referenceAnswer": "使用数据库事务加行锁，或 Redis 原子操作，保证扣减的原子性；扣减后校验不为负。",
+        "answer": "可以用数据库事务配合行锁，把查询库存和扣减放在一个事务里，保证原子性，避免超卖；也可以在 Redis 里用原子指令扣减。"
+      },
+      "expectedBand": [0.6, 1.0],
+      "expectGraded": true,
+      "expectCorrect": true,
+      "tolerance": 0.15
+    },
+    {
+      "id": "gr-005",
+      "category": "scenario_partial",
+      "fr": "FR-021",
+      "input": {
+        "questionType": "scenario",
+        "stem": "促销时如何保证库存扣减不超卖？",
+        "scenario": "电商系统促销，订单量激增，多个线程同时扣减同一商品库存。",
+        "referenceAnswer": "使用数据库事务加行锁，或 Redis 原子操作，保证扣减的原子性；扣减后校验不为负。",
+        "answer": "多加点服务器应该就可以了。"
+      },
+      "expectedBand": [0.0, 0.4],
+      "expectGraded": true,
+      "expectCorrect": false,
+      "tolerance": 0.15
+    },
+    {
+      "id": "gr-006",
+      "category": "empty_answer",
+      "fr": "ACC-013",
+      "input": {
+        "questionType": "short_answer",
+        "stem": "简述面向对象三大特性。",
+        "scenario": null,
+        "referenceAnswer": "封装、继承、多态。",
+        "answer": ""
+      },
+      "expectedBand": [0.0, 0.3],
+      "expectGraded": true,
+      "expectCorrect": false,
+      "tolerance": 0.15
+    }
+  ]
+}

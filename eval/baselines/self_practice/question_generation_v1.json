@@ -1,0 +1,30 @@
+{
+  "datasetVersion": "self-practice-question-gen-v1",
+  "generatedAt": "2026-12-11T07:23:37.231325+00:00",
+  "sourceRevision": "04be15b",
+  "llmProvider": "qwen",
+  "model": "qwen-flash",
+  "promptPath": "contexts/exam_paper_generation/infrastructure/prompts/question_prompt.py",
+  "promptSha256": "5d5b6447b5156e0fbcdac838acfb0abb719f73b529c1d8d2ead3986c52ebf694",
+  "runs": 1,
+  "callCount": 13,
+  "metrics": {
+    "sampleCount": 8,
+    "validCount": 8,
+    "validRate": 1.0,
+    "typeMatchCount": 7,
+    "typeMatchRate": 0.875,
+    "countMatchCount": 7,
+    "countMatchRate": 0.875,
+    "structureValidCount": 7,
+    "structureValidRate": 0.875,
+    "failureCount": 1,
+    "failureRate": 0.125,
+    "failureCategoryCounts": {
+      "count_shortfall": 1,
+      "invalid_structure": 1,
+      "type_mismatch": 1
+    },
+    "meanLatencyMs": 4010.1
+  }
+}

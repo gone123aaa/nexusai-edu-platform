@@ -6,7 +6,7 @@
         <div>
           <p class="eyebrow">个人学习空间 · 自主练习</p>
           <h1>自主练习</h1>
-          <p class="subtitle">勾选已学完的视频，系统按内容生成练习题</p>
+          <p class="subtitle">勾选已学完的视频，系统按内容生成练习题；知识点须按节次连续选择</p>
         </div>
         <div class="actions">
           <el-button @click="router.push('/practice/history')">练习记录</el-button>
@@ -35,7 +35,7 @@
             <h2>{{ courseTitle }}</h2>
             <span>已学完视频 {{ videos.length }} 个</span>
           </div>
-          <el-checkbox-group v-model="selected" class="video-list">
+          <el-checkbox-group :model-value="selected" class="video-list" @change="onSelectionChange">
             <label
               v-for="video in videos"
               :key="video.videoId"
@@ -108,6 +108,39 @@ const diffMinutes = computed(() => {
   return Number(((selectedSeconds.value - 7200) / 60).toFixed(1))
 })
 const canStart = computed(() => selected.value.length > 0 && !outOfRange.value)
+
+// SRS FR-010：知识点按列表（后端已按 sort 排序）下标连续选择，不能跳选。
+// 新增勾选时补齐 min~max 闭区间（选第 1、3 个会自动带上第 2 个）；
+// 取消勾选时收缩为左侧连续段（取消中间项会丢弃其右侧），保证 videoIds 恒连续。
+function onSelectionChange(next) {
+  if (!Array.isArray(next) || next.length === 0) {
+    selected.value = []
+    return
+  }
+  const order = videos.value.map((v) => v.videoId)
+  const picked = [
+    ...new Set(next.map((id) => order.indexOf(id)).filter((i) => i >= 0)),
+  ].sort((a, b) => a - b)
+  if (!picked.length) {
+    selected.value = []
+    return
+  }
+  const isAdding = next.some((id) => !selected.value.includes(id))
+  if (isAdding) {
+    const contiguous = []
+    for (let i = picked[0]; i <= picked[picked.length - 1]; i += 1) {
+      contiguous.push(order[i])
+    }
+    selected.value = contiguous
+    return
+  }
+  // 取消操作：保留从首个下标起不间断的连续段
+  const contiguous = []
+  for (let i = 0; i < picked.length && picked[i] === picked[0] + i; i += 1) {
+    contiguous.push(order[picked[i]])
+  }
+  selected.value = contiguous
+}
 
 function formatSeconds(value) {
   return Number((Number(value || 0) / 60).toFixed(1))
