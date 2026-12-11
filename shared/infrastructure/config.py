@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./storage/mbz.db"
     cors_origins: str = "http://localhost:5173"
 
+    # Memory / Cache (D-34: in_memory for dev/test, redis for multi-worker prod)
+    memory_backend: str = "in_memory"
+    redis_url: str = "redis://localhost:6379/0"
+
     # LLM
     llm_provider: str = "fake"
     deepseek_api_key: str = ""
