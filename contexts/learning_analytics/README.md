@@ -17,9 +17,16 @@
 | `contexts/learning_analytics/domain/ports.py` | 端口契约：学习进度、练习记录、薄弱点归因 | `StudyProgressPort`、`PracticeRecordReader`、`AttributionPort`、`AttributionRequest` |
 | `contexts/learning_analytics/domain/rules.py` | 确定性统计纯函数与阈值常量 | `is_counted_answer`、`calculate_accuracy`、`calculate_overall_accuracy`、`calculate_subjective_average`、`count_completed_videos`、`find_last_active_at`、`build_mastery_trend`、`find_weak_points`、`resolve_course_titles`、`fallback_attribution` |
 | `contexts/learning_analytics/application/analytics_service.py` | 学情总览用例编排：校验身份、读 mbz 与本地作答、调 domain 统计、逐项归因兜底 | `AnalyticsService.get_student_overview`、`AnalyticsService._build_weak_point`、`_collect_wrong_stems` |
+| `contexts/learning_analytics/infrastructure/repositories.py` | SQLAlchemy 只读仓储：按学员读已提交会话的作答，映射为 `GradedAnswer`（题干取 `practice_question.content["stem"]`） | `SqlAlchemyPracticeRecordReader.list_submitted_answers` |
+| `contexts/learning_analytics/infrastructure/mbz_adapter.py` | mbz 学习进度适配器：已购课程 / 视频进度查询与翻页，id 转字符串 | `MbzStudyProgressAdapter.list_purchased_courses`、`list_videos` |
+| `contexts/learning_analytics/infrastructure/attribution_adapter.py` | LLM 薄弱点归因适配器：JSON 结构校验、失败重试一次、解析围栏 JSON | `LlmAttributionAdapter.attribute`、`build_user_prompt` |
+| `contexts/learning_analytics/infrastructure/prompts/weak_point_attribution.md` | 薄弱点归因提示词（数据 / 指令边界、JSON 输出、100 字上限） | — |
 | `tests/learning_analytics/unit/test_rules.py` | domain 统计规则单测（含边界：空数据、pending_review、时区跨日、排序、并列、原始比值阈值、空 courseId） | — |
 | `tests/learning_analytics/unit/test_analytics_service.py` | 应用服务编排测试（Fake 端口：组装、40300、mbz 失败、归因逐项兜底、题干去重截断、阈值注入） | — |
 | `tests/learning_analytics/unit/test_models.py` | 领域模型不可变性与默认值 | — |
+| `tests/learning_analytics/unit/test_mbz_adapter.py` | mbz 适配器测试（Fake `MbzClient`：路径、token、翻页、字段容错、异常透传） | — |
+| `tests/learning_analytics/unit/test_attribution_adapter.py` | 归因适配器测试（Stub LLM：合法 / 围栏 JSON、重试、超长、LLM 不可用、prompt 文件） | — |
+| `tests/learning_analytics/integration/test_practice_record_reader.py` | 只读仓储集成测试（临时 SQLite：会话过滤、字段映射、排序、脏数据跳过） | — |
 | `docs/contracts/api/analytics.md` | 学情 API 契约（草案 v0.1，待组长冻结） | — |
 | `docs/progress/member4.md` | 本人进度、已确认决策、测试结果、下一步 | — |
 | `contexts/learning_analytics/README.md` | 本索引（原 `开发文档.md`） | — |
@@ -29,7 +36,7 @@
 - `domain` 不导入 FastAPI / SQLAlchemy / LLM SDK / application / interface。
 - `domain` 只依赖标准库与 `shared`：`shared.common.util.date_util`（`CHINA_TZ`）、`shared.common.constants.question_types`（`QuestionType`）。
 - 题型一律使用 `QuestionType` / `SUBJECTIVE_QUESTION_TYPES`，从 `shared.common.constants.question_types` 导入，不手写题型字符串（D-13）。
-- application 在 P2 补齐（`analytics_service.py`）；infrastructure / interface 在 P3–P4 补齐，新增文件后同步本表。
+- application 在 P2 补齐（`analytics_service.py`）；infrastructure 在 P3 补齐（`repositories.py` / `mbz_adapter.py` / `attribution_adapter.py`）；interface 的 schemas / dependencies / routes 在 P4 补齐，新增文件后同步本表。
 
 ## 常用命令
 
