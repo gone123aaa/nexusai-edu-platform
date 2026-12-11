@@ -1,0 +1,36 @@
+{
+  "datasetVersion": "analytics-attribution-v1",
+  "generatedAt": "2026-12-11T06:08:10.034712+00:00",
+  "sourceRevision": "be9b9f0",
+  "llmProvider": "deepseek",
+  "model": "deepseek-flash",
+  "promptPath": "contexts/learning_analytics/infrastructure/prompts/weak_point_attribution.md",
+  "promptSha256": "b180784602769de26d6fbb78504ae8224f211e6321ecd72085bf379212d82651",
+  "runs": 1,
+  "callCount": 11,
+  "metrics": {
+    "sampleCount": 11,
+    "uniqueSampleCount": 11,
+    "validCount": 11,
+    "validRate": 1.0,
+    "expectedTopicApplicableCount": 9,
+    "expectedTopicMentionCount": 9,
+    "expectedTopicMentionRate": 1.0,
+    "actionableCount": 11,
+    "actionableRate": 1.0,
+    "forbiddenViolationCount": 0,
+    "forbiddenViolationRate": 0.0,
+    "failureCount": 0,
+    "failureRate": 0.0,
+    "failureCategoryCounts": {},
+    "meanAttributionChars": 60.4545,
+    "meanLatencyMs": 1235.2909
+  },
+  "notes": [
+    "原始输出保存在 eval/results/，不入库。",
+    "评分规则只检查可判定约束：期望知识点、可执行动作、数字 / 课程名编造、提示词泄露、Markdown。",
+    "metrics 为 --rescore 用当前评分规则对同一次真实运行结果重算，未新增 LLM 调用（callCount=11）。"
+  ],
+  "rescoredAt": "2026-12-11T06:14:29.636018+00:00",
+  "rescoredRevision": "be9b9f0"
+}

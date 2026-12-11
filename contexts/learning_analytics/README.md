@@ -31,6 +31,9 @@
 | `tests/learning_analytics/integration/test_practice_record_reader.py` | 只读仓储集成测试（临时 SQLite：会话过滤、字段映射、排序、脏数据跳过） | — |
 | `tests/learning_analytics/api/test_analytics_api.py` | 学情 API 冒烟（camelCase、空数据、40300 / 50002 / 40101 / 40000） | — |
 | `tests/learning_analytics/api/test_dependencies.py` | 装配层测试（视频完成阈值来自配置、归因提示词可读） | — |
+| `tests/learning_analytics/unit/test_attribution_eval.py` | 归因评估 runner 的确定性测试（数据集校验、评分规则、异常归类、指标聚合、`--rescore` 复用结果） | — |
+| `eval/datasets/learning_analytics/attribution_v1.json` | 薄弱点一句话归因小评估集：正常错题、无题干、提示词注入、空课程标题 11 条样本 | — |
+| `eval/runners/analytics_attribution_eval.py` | 归因评估 runner：调用真实 LLM、确定性评分、写原始结果与可选基线；`--rescore` 复用已有原始输出离线重评分 | `validate_dataset`、`score_attribution`、`evaluate_sample`、`aggregate_metrics`、`_rescore_existing`、`main` |
 | `frontend/src/api/analytics.js` | 学情看板接口封装（`silent: true`，studentId 经 `encodeURIComponent`） | `getStudentOverview` |
 | `frontend/mock/analytics.js` | 学情看板 Mock：按契约返回画像 / 趋势 / 薄弱点（`VITE_USE_MOCK=true` 生效） | 默认导出 `[{ method, url, handler }]` |
 | `frontend/src/views/analytics/chartData.js` | 图表纯函数：百分比 / 时间格式化、按课程分组趋势、超过 8 门折叠「其他课程」 | `formatPercent`、`formatDateTime`、`buildTrendChart` |
