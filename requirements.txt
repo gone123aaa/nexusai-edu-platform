@@ -12,6 +12,9 @@ sqlalchemy>=2.0,<3.0
 alembic>=1.13,<2.0
 pymysql>=1.1,<2.0
 
+# 短期记忆与缓存（见决策 D-34）
+redis>=5.0
+
 # LLM 与可观测性
 langchain-openai>=0.2
 structlog>=24.1
