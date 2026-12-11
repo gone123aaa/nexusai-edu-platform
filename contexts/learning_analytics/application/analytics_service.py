@@ -68,7 +68,7 @@ class AnalyticsService:
             record_reader: 本地练习记录只读端口。
             attribution: 薄弱点归因端口。
             progress_threshold: 视频完成阈值，由装配层从配置读取
-                （`video_completed_progress_threshold`，默认 0.8）。
+                （`video_completed_progress_threshold`，默认 80.0，0–100 刻度）。
         """
         self._study_progress = study_progress
         self._record_reader = record_reader

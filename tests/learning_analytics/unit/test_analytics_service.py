@@ -136,7 +136,7 @@ def make_service(
     responses: dict[str, str] | None = None,
     errors: dict[str, Exception] | None = None,
     study_error: Exception | None = None,
-    progress_threshold: float = 0.8,
+    progress_threshold: float = 80.0,
 ) -> tuple[AnalyticsService, FakeStudyProgress, FakeRecordReader, FakeAttribution]:
     """组装被测服务与三个 Fake，方便断言调用情况。"""
     study = FakeStudyProgress(courses, videos_by_course, study_error)
@@ -156,10 +156,10 @@ class TestOverviewAssembly:
         ]
         videos = {
             "c1": [
-                VideoProgress(video_id="v1", course_id="c1", title="一", progress=0.8),
-                VideoProgress(video_id="v2", course_id="c1", title="二", progress=0.79),
+                VideoProgress(video_id="v1", course_id="c1", title="一", progress=80.0),
+                VideoProgress(video_id="v2", course_id="c1", title="二", progress=79.0),
             ],
-            "c2": [VideoProgress(video_id="v3", course_id="c2", title="三", progress=1.0)],
+            "c2": [VideoProgress(video_id="v3", course_id="c2", title="三", progress=100.0)],
         }
         answers = [
             make_answer(answer_id="a1", course_id="c1", is_correct=True),
@@ -226,9 +226,9 @@ class TestOverviewAssembly:
 
     def test_video_threshold_comes_from_constructor(self):
         courses = [PurchasedCourse(course_id="c1", title="课程一")]
-        videos = {"c1": [VideoProgress(video_id="v1", course_id="c1", title="一", progress=0.6)]}
+        videos = {"c1": [VideoProgress(video_id="v1", course_id="c1", title="一", progress=60.0)]}
         service, _, _, _ = make_service(
-            courses=courses, videos_by_course=videos, progress_threshold=0.5
+            courses=courses, videos_by_course=videos, progress_threshold=50.0
         )
 
         overview = service.get_student_overview("s1", "s1", "tk")
