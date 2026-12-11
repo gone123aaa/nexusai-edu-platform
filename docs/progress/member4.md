@@ -4,8 +4,8 @@
 
 ## 当前状态
 
-**阶段：P1（已授权）— 契约草案 + domain**
-状态：**已完成，等开发者授权进入 P2**。契约草案、领域模型 / 端口 / 纯函数与 39 条 domain 单测全部通过；已按 D-13 改用 `shared.common.constants.question_types`。
+**阶段：P1 — 契约草案 + domain（冻结前修改已完成）**
+状态：**P1 完成并已按组长要求完成冻结前修改**：`开发文档.md` 重命名为 `README.md`；薄弱点改为先按原始比值判 `< 0.6` 再舍入；趋势 / 薄弱点过滤空 `courseId`；提取 `calculate_accuracy`；`grade_status` 改用 `GradeStatus` 枚举；契约 §4 引用改为 §5.7；端口 docstring 去掉 `SQLAlchemyError`。domain 单测 44 条通过。P2 已获组长许可，可继续推进。
 
 ## 已确认的决策
 
@@ -24,6 +24,11 @@
 | 文件归属 | 按 AGENTS.md §4.2 执行：`tests/learning_analytics/`、`docs/contracts/api/analytics.md`、`docs/progress/member4.md` 属本人可写；其余归属外文件只读 | 用户 2026-12-10 确认 |
 | 阶段状态 | P1 完成，暂不进入 P2，停在阶段边界等授权 | 用户 2026-12-10 确认 |
 | 合并节奏 | P1 暂不提 PR、不合并 main；待契约冻结并补齐 P2/P3 后跑 `scripts/check.ps1` 再提 PR，由组长 squash 合并 | 用户 2026-12-10 确认 |
+| 数据库模型 | 不新建 `shared/infrastructure/db/models/analytics.py`，学情只读 practice 三张表 | 组长统一回复 2026-12-11 |
+| 进度阈值 | 读取 `get_settings().video_completed_progress_threshold`（默认 0.8），不硬编码；先按 0–1 实现 | 组长统一回复 2026-12-11 |
+| 判分状态 | `shared` 暂无统一枚举，先在 domain 定义 `GradeStatus`；后续 shared 提供后切换 | 组长 2026-12-11「改用常量/枚举」 |
+| 前端请求 | 学情页只调自己后端，统一走 `src/utils/request/api.js`（自动带 `X-Mbz-Token`、处理 40101）；`mbz.js` 只用于外部系统 | 组长统一回复 2026-12-11 |
+| 页面视觉 | `docs/ui-baseline/` 暂无学情看板截图，延续 `yuejiao-theme.scss` 暖纸色系 | 组长统一回复 2026-12-11 |
 
 ## 本阶段改动的文件
 
@@ -31,7 +36,7 @@
 | --- | --- |
 | `docs/contracts/api/analytics.md` | 新建，契约草案 v0.1（待组长冻结） |
 | `docs/progress/member4.md` | 新建（本文件） |
-| `contexts/learning_analytics/开发文档.md` | 新建，模块文件索引 |
+| `contexts/learning_analytics/README.md` | 模块文件索引（原 `开发文档.md`，按组长要求重命名） |
 | `tests/learning_analytics/unit/*` | 新建，domain 单测（P1） |
 | `contexts/learning_analytics/domain/*` | 新建，domain 模型 / 端口 / 纯函数（P1） |
 
@@ -39,7 +44,8 @@
 
 - Python 3.11.9，仓库根目录 `.venv`（`.venv/Scripts/python.exe`），依赖已按 `requirements.txt` 安装。
 - 全量基线（P1 开始前）：`23 passed`。
-- P1 结束：`pytest tests/learning_analytics -q` → **39 passed**；全量 `pytest -q` → **65 passed**（已 rebase 到 `orign/main` 的 `7ecef76`）。
+- P1 结束：`pytest tests/learning_analytics -q` → **39 passed**；全量 `pytest -q` → **65 passed**（当时基线 `7ecef76`）。
+- 冻结前修改后（基线 `d5f5e7b`）：本模块 **44 passed**；全量 **70 passed**；`scripts/check.ps1` 全绿（ruff / pytest / lint-imports / 前端 lint / build）。
 - `ruff check` / `ruff format`：全部通过（只对本次改动文件执行）。
 - `lint-imports`：`9 kept, 0 broken`。
 - 复现命令（PowerShell / Git Bash 通用，中文 Windows 需要 `PYTHONUTF8=1`）：
@@ -57,13 +63,14 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q
 
 ## 未完成 / 风险
 
-- 契约未冻结：等待组长确认 §5.8 `progress` 取值范围（T1）与整体字段结构。
+- 契约待冻结：冻结前修改已完成并推送、提 PR，等待组长合并后正式冻结。
 - `progress` 当前按 0–1 解释；若 T1 实测为 0–100，只改 mbz 适配器换算。
 - 前端：组员 5 的 Vue 3 + Vite 骨架已在 main（Element Plus、Pinia、echarts 5.6）；`src/router/modules/analytics.js` 为占位、`mock/<模块>.js` 自动扫描、`src/utils/request/api.js` 与 `mbz.js` 就绪。`docs/ui-baseline/` 仍缺学情看板截图；`src/views/analytics/`、`src/api/analytics.js`、`mock/analytics.js` 待我实现（P5）。
-- 分支：已 rebase 到 main `65b5e48`，远端分支 `5ff345f`；远端名为 `orign`（不是 `origin`）。
+- 分支：已 rebase 到 main `d5f5e7b`；远端名为 `orign`（不是 `origin`）。`scripts/check.ps1` 内部固定用 `origin`，本机 fetch/变更文件检测会静默跳过，已在本轮说明。
 
-## 下一步（P2，待授权）
+## 下一步（P2，已获组长许可）
 
 1. `application/analytics_service.py`：编排「读 mbz → 读作答 → 统计 → 逐项归因 → 组装总览」。
 2. 测试用 Fake 端口 + 假仓储，覆盖 mbz 失败整体 50002、归因逐项兜底、空数据。
 3. 主观题题型集合已由 domain 直接引用 `shared.common.constants.question_types.SUBJECTIVE_QUESTION_TYPES`（D-13），装配层无需再传入。
+4. 进度阈值读取 `get_settings().video_completed_progress_threshold`（默认 0.8，不硬编码）。

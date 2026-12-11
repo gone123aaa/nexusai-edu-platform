@@ -86,7 +86,7 @@
 | `profile.subjectiveAverageScore` | float 0~1 或 null | 论述题（`short_answer`）与场景题（`scenario`）已评分项的 `score / fullScore` 均值 |
 | `profile.lastActiveAt` | ISO 8601 或 null | 最近作答时间，UTC，形如 `2026-12-10T03:20:00+00:00`；**只取作答时间**（D-31） |
 | `masteryTrend[].courseId` | string | 课程 id |
-| `masteryTrend[].courseTitle` | string | 课程标题；回退顺序见 §5.5，可能为空字符串 |
+| `masteryTrend[].courseTitle` | string | 课程标题；回退顺序见 §5.7，可能为空字符串 |
 | `masteryTrend[].date` | `YYYY-MM-DD` | 作答时间转中国时区后的自然日 |
 | `masteryTrend[].accuracy` | float 0~1 | 该课程该日的正确率 |
 | `masteryTrend[].gradedAnswerCount` | int > 0 | 该趋势点的分母样本数，便于前端判断可靠性 |

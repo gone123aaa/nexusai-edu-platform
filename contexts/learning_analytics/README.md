@@ -1,4 +1,4 @@
-# learning_analytics 开发文档
+# learning_analytics 模块说明（README）
 
 > 本文件是学情分析模块的文件索引。新增文件必须在下表补一行；重读文件前先查这里。
 > 负责人：组员 4。归属外的文件只读，不修改。
@@ -13,14 +13,14 @@
 | --- | --- | --- |
 | `contexts/learning_analytics/__init__.py` | 上下文包标记 | — |
 | `contexts/learning_analytics/interface/routes.py` | 学情路由（Day 1 预接线，仅空路由） | `router` |
-| `contexts/learning_analytics/domain/models.py` | 领域数据模型：已购课程、视频进度、作答记录、画像、趋势点、薄弱点、总览 | `PurchasedCourse`、`VideoProgress`、`GradedAnswer`（`question_type: QuestionType`）、`LearningProfile`、`MasteryPoint`、`WeakPoint`、`AnalyticsOverview`、`WeakPointCourse` |
+| `contexts/learning_analytics/domain/models.py` | 领域数据模型：判分状态、已购课程、视频进度、作答记录、画像、趋势点、薄弱点、总览 | `GradeStatus`、`PurchasedCourse`、`VideoProgress`、`GradedAnswer`（`question_type: QuestionType`）、`LearningProfile`、`MasteryPoint`、`WeakPoint`、`AnalyticsOverview`、`WeakPointCourse` |
 | `contexts/learning_analytics/domain/ports.py` | 端口契约：学习进度、练习记录、薄弱点归因 | `StudyProgressPort`、`PracticeRecordReader`、`AttributionPort`、`AttributionRequest` |
-| `contexts/learning_analytics/domain/rules.py` | 确定性统计纯函数与阈值常量 | `is_counted_answer`、`calculate_overall_accuracy`、`calculate_subjective_average`、`count_completed_videos`、`find_last_active_at`、`build_mastery_trend`、`find_weak_points`、`resolve_course_titles`、`fallback_attribution` |
-| `tests/learning_analytics/unit/test_rules.py` | domain 统计规则单测（含边界：空数据、pending_review、时区跨日、排序、并列） | — |
+| `contexts/learning_analytics/domain/rules.py` | 确定性统计纯函数与阈值常量 | `is_counted_answer`、`calculate_accuracy`、`calculate_overall_accuracy`、`calculate_subjective_average`、`count_completed_videos`、`find_last_active_at`、`build_mastery_trend`、`find_weak_points`、`resolve_course_titles`、`fallback_attribution` |
+| `tests/learning_analytics/unit/test_rules.py` | domain 统计规则单测（含边界：空数据、pending_review、时区跨日、排序、并列、原始比值阈值、空 courseId） | — |
 | `tests/learning_analytics/unit/test_models.py` | 领域模型不可变性与默认值 | — |
 | `docs/contracts/api/analytics.md` | 学情 API 契约（草案 v0.1，待组长冻结） | — |
 | `docs/progress/member4.md` | 本人进度、已确认决策、测试结果、下一步 | — |
-| `contexts/learning_analytics/开发文档.md` | 本索引 | — |
+| `contexts/learning_analytics/README.md` | 本索引（原 `开发文档.md`） | — |
 
 ## 分层与依赖
 

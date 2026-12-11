@@ -11,8 +11,21 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 
 from shared.common.constants.question_types import QuestionType
+
+
+class GradeStatus(StrEnum):
+    """作答判分状态（`practice_answer.grade_status`）的取值。
+
+    `shared` 暂没有统一的判分状态常量（只有 `practice.py` 里的裸字符串），
+    这里在 domain 内定义，避免业务代码散落 `"graded"` / `"pending_review"`。
+    若组长后续在 `shared` 提供统一枚举，再把导入切过去。
+    """
+
+    GRADED = "graded"
+    PENDING_REVIEW = "pending_review"
 
 
 @dataclass(frozen=True)
@@ -57,7 +70,8 @@ class GradedAnswer:
         course_title: 会话上记录的课程标题，可能为空。
         question_type: 题型，取自 `shared.common.constants.question_types.QuestionType`
             （D-13 唯一来源，模块内不手写题型字符串）。
-        grade_status: 判分状态，`graded` 或 `pending_review`。
+        grade_status: 判分状态，取 `GradeStatus` 的值（`graded` / `pending_review`）；
+            数据库读出的是字符串，因此按 `str` 接收，比较时用 `GradeStatus`。
         is_correct: 是否正确；未判定时为 None。
         score: 得分；未评分时为 None。
         full_score: 该题满分。

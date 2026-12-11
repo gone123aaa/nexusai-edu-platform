@@ -8,13 +8,17 @@
 
 from datetime import UTC, datetime
 
+import pytest
+
 from contexts.learning_analytics.domain.models import (
     GradedAnswer,
+    GradeStatus,
     PurchasedCourse,
     VideoProgress,
 )
 from contexts.learning_analytics.domain.rules import (
     build_mastery_trend,
+    calculate_accuracy,
     calculate_overall_accuracy,
     calculate_subjective_average,
     count_completed_videos,
@@ -35,7 +39,7 @@ def make_answer(
     course_id: str = "c1",
     course_title: str = "课程一",
     question_type: QuestionType = QuestionType.MULTI_CHOICE,
-    grade_status: str = "graded",
+    grade_status: str = GradeStatus.GRADED,
     is_correct: bool | None = True,
     score: float | None = None,
     full_score: float = 1.0,
@@ -63,11 +67,25 @@ class TestIsCountedAnswer:
         assert is_counted_answer(make_answer(is_correct=False)) is True
 
     def test_pending_review_is_excluded(self):
-        answer = make_answer(grade_status="pending_review", is_correct=None)
+        answer = make_answer(grade_status=GradeStatus.PENDING_REVIEW, is_correct=None)
         assert is_counted_answer(answer) is False
 
     def test_graded_but_null_is_correct_is_excluded(self):
         assert is_counted_answer(make_answer(is_correct=None)) is False
+
+
+class TestCalculateAccuracy:
+    def test_returns_raw_ratio_without_rounding(self):
+        answers = [
+            make_answer(answer_id="a1", is_correct=True),
+            make_answer(answer_id="a2", is_correct=False),
+            make_answer(answer_id="a3", is_correct=False),
+        ]
+        assert calculate_accuracy(answers) == 1 / 3
+
+    def test_empty_list_raises_value_error(self):
+        with pytest.raises(ValueError):
+            calculate_accuracy([])
 
 
 class TestOverallAccuracy:
@@ -75,7 +93,7 @@ class TestOverallAccuracy:
         assert calculate_overall_accuracy([]) is None
 
     def test_only_pending_review_returns_none(self):
-        answers = [make_answer(grade_status="pending_review", is_correct=None)]
+        answers = [make_answer(grade_status=GradeStatus.PENDING_REVIEW, is_correct=None)]
         assert calculate_overall_accuracy(answers) is None
 
     def test_counts_graded_answers_and_rounds_to_four_decimals(self):
@@ -92,7 +110,7 @@ class TestOverallAccuracy:
     def test_pending_review_not_in_denominator(self):
         answers = [
             make_answer(answer_id="a1", is_correct=True),
-            make_answer(answer_id="a2", grade_status="pending_review", is_correct=None),
+            make_answer(answer_id="a2", grade_status=GradeStatus.PENDING_REVIEW, is_correct=None),
         ]
         assert calculate_overall_accuracy(answers) == 1.0
 
@@ -118,7 +136,7 @@ class TestSubjectiveAverage:
             make_answer(
                 answer_id="a2",
                 question_type=QuestionType.SCENARIO,
-                grade_status="pending_review",
+                grade_status=GradeStatus.PENDING_REVIEW,
                 is_correct=None,
                 score=None,
             ),
@@ -169,7 +187,7 @@ class TestLastActiveAt:
             make_answer(answer_id="a1", answered_at=datetime(2026, 12, 8, 1, 0, tzinfo=UTC)),
             make_answer(
                 answer_id="a2",
-                grade_status="pending_review",
+                grade_status=GradeStatus.PENDING_REVIEW,
                 is_correct=None,
                 answered_at=datetime(2026, 12, 9, 3, 0, tzinfo=UTC),
             ),
@@ -263,7 +281,7 @@ class TestMasteryTrend:
     def test_excludes_pending_review_answers(self):
         answers = [
             make_answer(answer_id="a1", is_correct=True),
-            make_answer(answer_id="a2", grade_status="pending_review", is_correct=None),
+            make_answer(answer_id="a2", grade_status=GradeStatus.PENDING_REVIEW, is_correct=None),
         ]
         points = build_mastery_trend(answers, {})
         assert [(p.graded_answer_count, p.accuracy) for p in points] == [(1, 1.0)]
@@ -274,6 +292,14 @@ class TestMasteryTrend:
 
     def test_missing_title_falls_back_to_empty_string(self):
         assert build_mastery_trend([make_answer()], {})[0].course_title == ""
+
+    def test_skips_answers_without_course_id(self):
+        answers = [
+            make_answer(answer_id="a1", course_id="c1", is_correct=True),
+            make_answer(answer_id="a2", course_id="", is_correct=False),
+        ]
+        points = build_mastery_trend(answers, {})
+        assert [(p.course_id, p.graded_answer_count) for p in points] == [("c1", 1)]
 
 
 class TestWeakPoints:
@@ -317,10 +343,28 @@ class TestWeakPoints:
         answers = [
             make_answer(answer_id="a1", course_id="c1", is_correct=False),
             make_answer(
-                answer_id="a2", course_id="c1", grade_status="pending_review", is_correct=None
+                answer_id="a2",
+                course_id="c1",
+                grade_status=GradeStatus.PENDING_REVIEW,
+                is_correct=None,
             ),
         ]
         assert [(w.course_id, w.accuracy) for w in find_weak_points(answers)] == [("c1", 0.0)]
+
+    def test_threshold_uses_raw_ratio_before_rounding(self):
+        # 23999/40000 = 0.599975：原始值严格小于 0.6，应计入；舍入后展示 0.6。
+        answers = [
+            make_answer(answer_id=f"a{i}", course_id="c1", is_correct=i < 23999)
+            for i in range(40000)
+        ]
+        assert [(w.course_id, w.accuracy) for w in find_weak_points(answers)] == [("c1", 0.6)]
+
+    def test_skips_answers_without_course_id(self):
+        answers = [
+            make_answer(answer_id="a1", course_id="c1", is_correct=True),
+            make_answer(answer_id="a2", course_id="", is_correct=False),
+        ]
+        assert find_weak_points(answers) == []
 
 
 class TestFallbackAttribution:

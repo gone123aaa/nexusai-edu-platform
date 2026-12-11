@@ -4,10 +4,10 @@
 方便单测覆盖边界（AGENTS.md §7「确定性代码兜底 LLM」）。
 
 口径（见 `docs/contracts/api/analytics.md` §5）：
-- 只统计已判分（grade_status == "graded"）且 `is_correct` 非空的作答；
+- 只统计已判分（`GradeStatus.GRADED`）且 `is_correct` 非空的作答；
 - 主观题均分按 `score / full_score` 计算；
 - 趋势按课程 × 中国时区自然日聚合；
-- 薄弱点严格 `< 60%`，升序取前 3。
+- 薄弱点严格 `< 60%`（用未舍入的原始比值判断），升序取前 3。
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 
 from contexts.learning_analytics.domain.models import (
     GradedAnswer,
+    GradeStatus,
     MasteryPoint,
     PurchasedCourse,
     VideoProgress,
@@ -70,7 +71,27 @@ def is_counted_answer(answer: GradedAnswer) -> bool:
 
     主观题只要已判分且 `is_correct` 非空，同样计入。
     """
-    return answer.grade_status == "graded" and answer.is_correct is not None
+    return answer.grade_status == GradeStatus.GRADED and answer.is_correct is not None
+
+
+def calculate_accuracy(answers: Sequence[GradedAnswer]) -> float:
+    """计算一组作答的原始正确率（未四舍五入）。
+
+    Args:
+        answers: 待计算的一组作答，必须非空。
+
+    Returns:
+        `is_correct 为 True 的条数 / 总条数`，0–1。
+
+    Raises:
+        ValueError: 传入空列表。
+
+    上层按需再用 `_round_ratio` 输出；薄弱点阈值判断必须用这里的原始比值，
+    避免「四舍五入后刚好 0.6」被误判进薄弱点（FR-024 要求严格小于 60%）。
+    """
+    if not answers:
+        raise ValueError("calculate_accuracy 需要至少一条作答")
+    return sum(1 for answer in answers if answer.is_correct) / len(answers)
 
 
 def calculate_overall_accuracy(answers: Sequence[GradedAnswer]) -> float | None:
@@ -86,8 +107,7 @@ def calculate_overall_accuracy(answers: Sequence[GradedAnswer]) -> float | None:
     counted = [answer for answer in answers if is_counted_answer(answer)]
     if not counted:
         return None
-    correct_count = sum(1 for answer in counted if answer.is_correct)
-    return _round_ratio(correct_count / len(counted))
+    return _round_ratio(calculate_accuracy(counted))
 
 
 def calculate_subjective_average(answers: Sequence[GradedAnswer]) -> float | None:
@@ -106,7 +126,7 @@ def calculate_subjective_average(answers: Sequence[GradedAnswer]) -> float | Non
         answer.score / answer.full_score
         for answer in answers
         if answer.question_type in SUBJECTIVE_QUESTION_TYPES
-        and answer.grade_status == "graded"
+        and answer.grade_status == GradeStatus.GRADED
         and answer.score is not None
         and answer.full_score > 0
     ]
@@ -195,11 +215,12 @@ def build_mastery_trend(
         趋势点列表，按 `date` 升序、同日按 `courseId` 升序；无数据时返回空列表。
 
     日期取每条作答的 `answered_at` 转中国时区后的自然日，而不是会话提交时间，
-    这样跨零点的作答会落到用户实际所在的自然日。
+    这样跨零点的作答会落到用户实际所在的自然日。没有 `course_id` 的脏数据无法
+    归属到课程，直接跳过。
     """
     groups: dict[tuple[str, str], list[GradedAnswer]] = defaultdict(list)
     for answer in answers:
-        if not is_counted_answer(answer):
+        if not answer.course_id or not is_counted_answer(answer):
             continue
         china_date = _as_utc(answer.answered_at).astimezone(CHINA_TZ).date().isoformat()
         groups[(china_date, answer.course_id)].append(answer)
@@ -209,7 +230,7 @@ def build_mastery_trend(
             course_id=course_id,
             course_title=course_titles.get(course_id, ""),
             date=china_date,
-            accuracy=_round_ratio(sum(1 for answer in group if answer.is_correct) / len(group)),
+            accuracy=_round_ratio(calculate_accuracy(group)),
             graded_answer_count=len(group),
         )
         for (china_date, course_id), group in groups.items()
@@ -229,17 +250,21 @@ def find_weak_points(answers: Sequence[GradedAnswer]) -> list[WeakPointCourse]:
         最多 3 条；没有薄弱课程时返回空列表。
 
     SRS 未要求最小样本数，因此单条作答也能形成薄弱点。
+    阈值判断使用未舍入的原始比值：例如原始值 0.59995 四舍五入后是 0.6，
+    但仍严格小于 60%，应当计入。没有 `course_id` 的脏数据直接跳过。
     """
     per_course: dict[str, list[GradedAnswer]] = defaultdict(list)
     for answer in answers:
-        if is_counted_answer(answer):
+        if answer.course_id and is_counted_answer(answer):
             per_course[answer.course_id].append(answer)
 
     candidates: list[WeakPointCourse] = []
     for course_id, group in per_course.items():
-        accuracy = _round_ratio(sum(1 for answer in group if answer.is_correct) / len(group))
-        if accuracy < WEAK_POINT_THRESHOLD:
-            candidates.append(WeakPointCourse(course_id=course_id, accuracy=accuracy))
+        raw_accuracy = calculate_accuracy(group)
+        if raw_accuracy < WEAK_POINT_THRESHOLD:
+            candidates.append(
+                WeakPointCourse(course_id=course_id, accuracy=_round_ratio(raw_accuracy))
+            )
 
     candidates.sort(key=lambda item: (item.accuracy, item.course_id))
     return candidates[:WEAK_POINT_LIMIT]

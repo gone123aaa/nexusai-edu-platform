@@ -68,9 +68,6 @@ class PracticeRecordReader(Protocol):
 
         Returns:
             作答列表，按 `answered_at` 升序；没有记录时返回空列表。
-
-        Raises:
-            SQLAlchemyError: 数据库读取失败（由上层转换为 50000）。
         """
         ...
 
