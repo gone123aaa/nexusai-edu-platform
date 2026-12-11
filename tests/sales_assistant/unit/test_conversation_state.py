@@ -39,9 +39,16 @@ def test_apply_child_hint_when_parent_is_known(tree: SubjectTree) -> None:
     assert selection.child_title == "大模型算法开发岗"
 
 
-def test_child_hint_is_ignored_without_parent(tree: SubjectTree) -> None:
+def test_child_hint_resolves_unique_parent(tree: SubjectTree) -> None:
     state = rules.apply_hints(tree, ConversationState("c1"), None, "大模型算法开发岗")
-    assert state.child_id is None
+
+    assert (state.parent_id, state.child_id) == ("1", "12")
+    assert rules.next_step(state) is DirectionStep.READY
+
+
+def test_unknown_child_hint_is_ignored(tree: SubjectTree) -> None:
+    state = rules.apply_hints(tree, ConversationState("c1"), None, "不存在的岗位")
+    assert (state.parent_id, state.child_id) == (None, None)
 
 
 def test_changing_parent_clears_child(tree: SubjectTree) -> None:

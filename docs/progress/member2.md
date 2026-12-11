@@ -64,7 +64,12 @@
 - `eval/runners/sales_assistant_intent_eval.py`：加载数据集 → 分类 → 意图/严格槽位准确率、LLM 调用计数、prompt/dataset 哈希、commit；原始结果写 `eval/results/`（不入库）；`--save-baseline` 在 fake LLM 下拒绝。
 - Fake 干跑（`--limit 5`）：机制通过，`intentAccuracy=1.0`（前 5 条都是 direction_guide）、`strictHintAccuracy=0.0`、`llmCalls=10`——只验证 runner，不代表质量。
 - **真实基线（2026-12-11，qwen3.8-flash / DashScope 兼容接口）**：21 条样本、21 次调用、**intentAccuracy 18/21 = 0.8571**、strictHintAccuracy 1.0；基线 `eval/baselines/sales_assistant/intent_v1.json`。3 条失败均为「方向 vs 课程」标签歧义（003/004/021），服务层下一步动作相同（追问二级），未据此调 prompt。
-- `tests/sales_assistant/unit/test_eval_dataset.py`：2 个数据集结构校验。
+- **动作维度（在 v1 历史结果上重算验证，未改 v1 基线）**：`actionAccuracy 19/21 = 0.9048`；失败 005/007 均为槽位 grounding（模型把二级岗位推断成 `parentHint`、或 `childHint` 少「岗」），不是路由错误；结论进入 v2 设计。
+- **槽位 grounding 修复（2026-12-11）**：分类器注入 `subjectOptions` + prompt 要求逐字复制；真实重跑 21 次（另 1 次无效运行因 runner 漏传 tree port，已丢弃）。结果：007 的 `childHint` 已精确，005/007 动作变 `courses`，003/006/008 转通过；**v1 基线与数据集保持主干版本不动**。
+- **v2 按组长裁决复评（2026-12-11）**：新增 `intent_v2`（点名一级/二级 → `course_intro`；直报二级岗位动作 `courses`）；prompt 明确边界；`apply_hints` 支持二级岗位全局解析父级。真实评估 21 次（批准额度内）：**intent 20/21 = 95.24%、action 21/21 = 100%、strict 1.0**；v1 数据集与基线保留不动。剩余 021（已选一级问课程）模型仍判 `direction_guide`，但动作 `ask_child` 正确，无用户可见差异。
+- **v2 相关改动**：`domain/rules.py` 新增 `find_child_anywhere` 并扩展 `apply_hints`；`intent.md` 明确方向边界；`tests/.../test_conversation_state.py`、`test_chat_service.py` 覆盖二级岗位直达课程。
+- 同时修复：`course_intro` 带槽位时应用层原先不合并 hints，会重复追问一级；现统一 `apply_hints`（新增测试）。
+- `tests/sales_assistant/unit/test_eval_dataset.py`：v1/v2 数据集结构校验 + v2 裁决断言（5 个）。
 
 ### 交付文档（本轮新增）
 
@@ -73,7 +78,7 @@
 
 ## 运行的测试（真实结果）
 
-- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 405 / lint-imports 9-0 / frontend lint / frontend build）
+- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 450 / lint-imports 9-0 / frontend lint / frontend build）
 - `node --test frontend/tests/sseParser.test.mjs` → **9 passed**（零依赖；注意 check.ps1 目前还未包含这一步）
 - SSE 解析器 Node 冒烟（临时脚本，9 个用例，未入库）：整帧/任意字符切分/CRLF 跨读/中文多字节字节级切分/注释与未知事件/多行 data/EOF 截断/非法 JSON/终止后停止 —— **全部通过**
 - `npm run lint` → 0 error（仅存量 `SvgIcon` 的 v-html warning）
@@ -81,9 +86,9 @@
 
 ## 下一步
 
-1. 评估维度补充：增加「期望下一步动作」（ask_parent / ask_child / courses / faq / lead）指标，避免等价意图标签误判。
-2. 若后续改 prompt / 模型，用同一数据集对照 `eval/baselines/sales_assistant/intent_v1.json`，检查退化。
-3. 按 PR / 联调反馈修复。
+1. 开 PR（v2 基线 + 规则/提示词改动），按组长要求先 `git rebase origin/main`。
+2. 合并后真实 `/#/chat` 浏览器联调：先跑 `scripts/sales_build_faq_index.py`，走多轮分类 / FAQ / 留资，去 `/admin.html` 核对线索展示。
+3. 若后续改 prompt / 模型，用同一 v2 数据集对照 `eval/baselines/sales_assistant/intent_v2.json`，检查退化。
 
 ## 复现与环境备注
 

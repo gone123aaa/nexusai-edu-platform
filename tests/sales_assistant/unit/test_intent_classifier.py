@@ -3,9 +3,25 @@ import json
 import pytest
 
 from contexts.sales_assistant.domain.models import ConversationState, Intent
+from contexts.sales_assistant.domain.rules import parse_subject_tree
 from contexts.sales_assistant.infrastructure.intent_classifier import LlmIntentClassifier
 from shared.common.exception.base import LLMUnavailableError
 from shared.infrastructure.llm.fake import FakeLLMAdapter
+
+
+class _TreePort:
+    def load(self):
+        return parse_subject_tree(
+            {
+                "subjects": [
+                    {
+                        "id": "1",
+                        "title": "人工智能",
+                        "children": [{"id": "11", "title": "大模型应用开发岗"}],
+                    }
+                ]
+            }
+        )
 
 
 def test_classify_parses_json_and_returns_hints() -> None:
@@ -25,6 +41,18 @@ def test_classify_parses_json_and_returns_hints() -> None:
     assert "意图分类器" in messages[0]["content"]
     assert messages[1]["role"] == "user"
     assert "人工智能有哪些课" in messages[1]["content"]
+
+
+def test_classify_includes_canonical_subject_options() -> None:
+    llm = FakeLLMAdapter([json.dumps({"intent": "course_intro", "parentHint": "人工智能"})])
+    classifier = LlmIntentClassifier(llm, tree_port=_TreePort())
+
+    classifier.classify("人工智能有哪些课", ConversationState("c1"))
+
+    payload = json.loads(llm.calls[0][1]["content"])
+    assert payload["subjectOptions"][0]["parent"] == "人工智能"
+    assert payload["subjectOptions"][0]["children"] == ["大模型应用开发岗"]
+    assert "逐字复制" in llm.calls[0][0]["content"]
 
 
 def test_classify_retries_once_after_invalid_json() -> None:

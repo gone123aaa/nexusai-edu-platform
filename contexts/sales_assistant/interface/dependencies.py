@@ -54,7 +54,7 @@ def get_sales_chat_service() -> SalesChatService:
     session_factory = get_session_factory(settings)
     return SalesChatService(
         tree_port=get_subject_tree_port(),
-        classifier=LlmIntentClassifier(llm),
+        classifier=LlmIntentClassifier(llm, tree_port=get_subject_tree_port()),
         catalog=MbzCourseCatalog(MbzClient.from_settings(settings)),
         faq_retriever=JsonFaqIndexRetriever(_FAQ_INDEX_PATH, get_embeddings(settings)),
         reply_generator=LlmReplyGenerator(llm),

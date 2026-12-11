@@ -278,6 +278,35 @@ def test_course_intro_without_selection_asks_direction_and_skips_catalog() -> No
     assert harness.replier.calls == []
 
 
+def test_course_intro_with_parent_hint_asks_child_without_catalog() -> None:
+    harness = Harness(decision=IntentDecision(Intent.COURSE_INTRO, parent_hint="人工智能"))
+    events = harness.run("人工智能有哪些课")
+
+    done = events[-1]
+    assert done.intent is Intent.DIRECTION_GUIDE
+    assert "大模型应用开发岗" in events[0].text
+    assert harness.catalog.calls == []
+    assert harness.state.state.parent_id == "1"
+
+
+def test_course_intro_with_child_hint_goes_straight_to_courses() -> None:
+    courses = [CourseCard("c1", "示例课程", 88, "课程简介")]
+    harness = Harness(
+        decision=IntentDecision(Intent.COURSE_INTRO, child_hint="大模型应用开发岗"),
+        courses=courses,
+        replier=FakeReplier(["推荐"]),
+    )
+    events = harness.run("大模型应用开发岗学什么")
+
+    done = events[-1]
+    assert done.intent is Intent.COURSE_INTRO
+    assert done.subject is not None
+    assert done.subject.parent_title == "人工智能"
+    assert done.subject.child_title == "大模型应用开发岗"
+    assert done.courses == tuple(courses)
+    assert harness.catalog.calls[0].child_id == "11"
+
+
 def test_no_matching_courses_uses_fixed_fallback_without_llm() -> None:
     state = ConversationState("c1", parent_id="1", child_id="11")
     harness = Harness(decision=IntentDecision(Intent.COURSE_INTRO), state=state)

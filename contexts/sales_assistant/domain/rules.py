@@ -133,6 +133,24 @@ def find_child(root: SubjectNode, key: str) -> SubjectNode | None:
     return None
 
 
+def find_child_anywhere(tree: SubjectTree, key: str) -> tuple[SubjectNode, SubjectNode] | None:
+    """Find a unique (root, child) by id/title across the whole tree.
+
+    Used when the classifier names a second-level position without its parent;
+    duplicated titles are treated as ambiguous and ignored.
+    """
+    normalized = (key or "").strip()
+    if not normalized:
+        return None
+    matches = [
+        (root, child)
+        for root in tree.roots
+        for child in root.children
+        if child.id == normalized or child.title == normalized
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
 def apply_hints(
     tree: SubjectTree,
     state: ConversationState,
@@ -142,7 +160,8 @@ def apply_hints(
     """Fold classifier slot hints into the conversation state.
 
     Unknown hints are ignored (ask again), never guessed. Changing the parent
-    clears the previously selected child.
+    clears the previously selected child. A child hint may name a unique
+    second-level position directly; its parent is then inferred.
     """
     parent_id = state.parent_id
     child_id = state.child_id
@@ -153,12 +172,16 @@ def apply_hints(
             parent_id = root.id
             child_id = None
 
-    if child_hint and parent_id:
-        parent = _root_by_id(tree, parent_id)
-        if parent is not None:
-            child = find_child(parent, child_hint)
-            if child is not None:
-                child_id = child.id
+    if child_hint:
+        parent = _root_by_id(tree, parent_id) if parent_id else None
+        child = find_child(parent, child_hint) if parent is not None else None
+        if child is not None:
+            child_id = child.id
+        else:
+            found = find_child_anywhere(tree, child_hint)
+            if found is not None:
+                parent, child = found
+                parent_id, child_id = parent.id, child.id
 
     return replace(state, parent_id=parent_id, child_id=child_id)
 

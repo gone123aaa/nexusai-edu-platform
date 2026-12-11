@@ -12,6 +12,7 @@ from contexts.sales_assistant.domain.models import (
     Intent,
     IntentDecision,
 )
+from contexts.sales_assistant.domain.ports import SubjectTreePort
 from shared.infrastructure.llm.port import LLMPort
 from shared.infrastructure.observability.logging import get_logger
 
@@ -29,18 +30,33 @@ class _IntentPayload(BaseModel):
 class LlmIntentClassifier:
     """Classify one message; invalid JSON is retried once, then degraded."""
 
-    def __init__(self, llm: LLMPort, prompt_path: Path | None = None) -> None:
+    def __init__(
+        self,
+        llm: LLMPort,
+        prompt_path: Path | None = None,
+        tree_port: SubjectTreePort | None = None,
+    ) -> None:
         self._llm = llm
         self._prompt = (prompt_path or _PROMPT_PATH).read_text(encoding="utf-8")
+        self._tree_port = tree_port
         self._logger = get_logger("sales_assistant.intent")
 
     def classify(self, message: str, state: ConversationState) -> IntentDecision:
-        context = {
+        context: dict[str, object] = {
             "message": message,
             "recentMessages": list(state.recent_user_messages[-3:]),
             "parentHint": state.parent_id,
             "childHint": state.child_id,
         }
+        if self._tree_port is not None:
+            tree = self._tree_port.load()
+            context["subjectOptions"] = [
+                {
+                    "parent": root.title,
+                    "children": [child.title for child in root.children],
+                }
+                for root in tree.roots
+            ]
         messages = [
             {"role": "system", "content": self._prompt},
             {"role": "user", "content": json.dumps(context, ensure_ascii=False)},

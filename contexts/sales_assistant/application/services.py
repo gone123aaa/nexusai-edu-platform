@@ -127,8 +127,10 @@ class SalesChatService:
         state = remember_user_message(state, normalized)
         tree = self._tree_port.load()
 
-        if decision.intent is Intent.DIRECTION_GUIDE:
-            state = apply_hints(tree, state, decision.parent_hint, decision.child_hint)
+        # The classifier may return slot hints with any intent (e.g. course_intro
+        # for "人工智能有哪些课"); fold them in so we ask for the missing level
+        # instead of repeating the parent question.
+        state = apply_hints(tree, state, decision.parent_hint, decision.child_hint)
 
         routed_intent = decision.intent
         if routed_intent is Intent.DIRECTION_GUIDE and next_step(state) is DirectionStep.READY:

@@ -1,0 +1,35 @@
+{
+  "mode": "live",
+  "dataset": "intent_v2.jsonl",
+  "samples": 21,
+  "intentCorrect": 20,
+  "intentAccuracy": 0.9524,
+  "actionCorrect": 21,
+  "actionAccuracy": 1.0,
+  "strictHintSamples": 1,
+  "strictHintAccuracy": 1.0,
+  "llmCalls": 21,
+  "provider": "deepseek",
+  "model": "qwen3.8-flash",
+  "promptSha256": "e0d7c1bfad409339",
+  "datasetId": "9f7430a6a636a7c8",
+  "commit": "c340e1e",
+  "failures": [
+    {
+      "id": "sales-intent-021",
+      "fr": "FR-002",
+      "acc": "ACC-002",
+      "expectedIntent": "course_intro",
+      "actualIntent": "direction_guide",
+      "expectedAction": "ask_child",
+      "actualAction": "ask_child",
+      "parentHint": null,
+      "childHint": null,
+      "intentOk": false,
+      "actionOk": true,
+      "strictHints": false,
+      "hintOk": null,
+      "passed": false
+    }
+  ]
+}
