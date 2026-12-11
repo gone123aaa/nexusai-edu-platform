@@ -23,6 +23,7 @@
 - `frontend/src/views/chat/components/ChatPanel.vue`：纯展示；props `messages/loading/error/placeholder/disabled/emptyText`，emits `send/retry/stop/source-click`；溯源渲染 `title/snippet/score`。
 - `frontend/src/views/chat/index.vue`：双标签容器（游客默认营销、登录默认答疑，`?tab=` 可覆盖；`import.meta.glob` 自动接入 `sales/`、`teaching/` 子页面，缺文件时占位）。
 - `frontend/src/router/modules/chat.js`：`/chat` 路由（公开，`meta.title = AI 助手`）。
+- `frontend/tests/sseParser.test.mjs`：用 Node 内置 `node:test` + `node:assert/strict` 固化 SSE 解析器 9 个用例（零依赖，未引入 vitest）。
 
 ### FAQ 知识库（本轮新增）
 
@@ -33,6 +34,7 @@
 ## 运行的测试（真实结果）
 
 - `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 276 / lint-imports 9-0 / frontend lint / frontend build）
+- `node --test frontend/tests/sseParser.test.mjs` → **9 passed**（零依赖；注意 check.ps1 目前还未包含这一步）
 - SSE 解析器 Node 冒烟（临时脚本，9 个用例，未入库）：整帧/任意字符切分/CRLF 跨读/中文多字节字节级切分/注释与未知事件/多行 data/EOF 截断/非法 JSON/终止后停止 —— **全部通过**
 - `npm run lint` → 0 error（仅存量 `SvgIcon` 的 v-html warning）
 - `npm run build` → 成功
