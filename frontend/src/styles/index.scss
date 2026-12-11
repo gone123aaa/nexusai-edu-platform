@@ -6,6 +6,8 @@
 
 body {
   height: 100%;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
   -moz-osx-font-smoothing: grayscale;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -17,7 +19,18 @@ label {
 
 html {
   height: 100%;
+  overflow-x: hidden;
   box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+  input,
+  textarea,
+  select,
+  .el-input__inner,
+  .el-textarea__inner {
+    font-size: 16px !important;
+  }
 }
 
 #app {

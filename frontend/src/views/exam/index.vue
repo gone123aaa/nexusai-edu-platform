@@ -218,8 +218,10 @@ h1 { margin: 0; font-size: clamp(28px, 3.2vw, 40px); font-weight: 400; letter-sp
 }
 .exam-rules { margin: 0; padding-left: 18px; color: var(--claude-muted); font-size: 13px; line-height: 1.9; }
 @media (max-width: 640px) {
-  .exam-page { width: calc(100% - 28px); padding: 28px 0 48px; }
-  .yj-heading { align-items: flex-start; flex-direction: column; }
-  .course-picker { grid-template-columns: minmax(0, 1fr); }
+  .exam-page { width: calc(100% - 24px); padding: 20px 0 48px; }
+  .yj-heading { align-items: flex-start; flex-direction: column; margin-bottom: 18px; }
+  .panel { padding: 16px 14px; margin-bottom: 14px; }
+  .course-picker { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .panel .el-button--primary { width: 100%; min-height: 42px; }
 }
 </style>

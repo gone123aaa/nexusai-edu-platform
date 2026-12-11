@@ -47,15 +47,15 @@ const teachingView = teachingModules['./teaching/index.vue']
   border-radius: 14px;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .chat-page {
-    width: calc(100% - 20px);
-    padding: 12px 0 16px;
+    width: 100%;
+    padding: 0;
   }
 
   .chat-stage {
-    height: calc(100vh - 116px);
-    min-height: 420px;
+    height: calc(100dvh - 94px);
+    min-height: 0;
   }
 }
 </style>

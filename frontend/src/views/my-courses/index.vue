@@ -305,12 +305,22 @@ h1 { margin: 0; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; line-heig
   .course-card { grid-template-columns: 280px minmax(0, 1fr); gap: 28px; }
 }
 @media (max-width: 760px) {
-  .my-courses-page { width: calc(100% - 32px); padding: 32px 0 56px; }
+  .my-courses-page { width: calc(100% - 28px); padding: 24px 0 48px; }
   .learning-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
-  .course-card { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 28px 0; }
+  .course-card { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 24px 0; }
+  .course-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 18px;
+  }
+  .course-actions > .el-button {
+    margin: 0;
+    width: 100%;
+    min-height: 40px;
+  }
 }
 @media (max-width: 480px) {
-  .metrics { gap: 10px 20px; }
-  .course-actions > .el-button { padding-right: 12px; padding-left: 12px; }
+  .metrics { gap: 10px 16px; }
 }
 </style>

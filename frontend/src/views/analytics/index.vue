@@ -614,18 +614,26 @@ th {
 }
 @media (max-width: 640px) {
   .analytics-page {
-    padding: 24px 16px 48px;
+    padding: 18px 14px 48px;
   }
   .analytics-heading {
     align-items: flex-start;
     flex-direction: column;
-    padding: 22px 20px;
+    gap: 12px;
+    padding: 18px 16px;
+  }
+  .actions {
+    width: 100%;
+  }
+  .actions .el-button {
+    flex: 1;
+    min-height: 38px;
   }
   .metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .trend-chart {
-    height: 260px;
+    height: 240px;
   }
 }
 </style>
