@@ -24,6 +24,7 @@
 - `frontend/src/views/chat/index.vue`：双标签容器（游客默认营销、登录默认答疑，`?tab=` 可覆盖；`import.meta.glob` 自动接入 `sales/`、`teaching/` 子页面，缺文件时占位）。
 - `frontend/src/router/modules/chat.js`：`/chat` 路由（公开，`meta.title = AI 助手`）。
 - `frontend/tests/sseParser.test.mjs`：用 Node 内置 `node:test` + `node:assert/strict` 固化 SSE 解析器 9 个用例（零依赖，未引入 vitest）。
+- `frontend/src/views/chat/sales/index.vue`：营销标签页，接 `POST /api/v1/sales/chat` SSE；会话级 `conversationId`、消息状态、停止/重试、FAQ 溯源弹窗；构建产物 `sales-*.js` 已生成（容器自动接入）。
 
 ### FAQ 知识库（本轮新增）
 
@@ -67,9 +68,9 @@
 
 ## 下一步
 
-1. 前端：`views/chat/sales/` 营销页（先 mock 后真接口），接入 `/chat` 容器。
-2. 联调前先跑 `python scripts/sales_build_faq_index.py` 生成 `storage/sales_faq_index.json`（已生成，gitignored）。
-3. 后端端到端已就绪，可按用户要求**一起提一个 PR**。
+1. 前后端端到端已就绪，按用户要求**一起提一个 PR**（分支累计 5 个提交）。
+2. 合并后本地联调：`uvicorn api.main:app --port 8008` + `npm run dev`，从「我的课程」进 `/chat` 走营销对话。
+3. 后续：评估集（意图识别与多轮引导）、真实 DeepSeek 联调（需开发者同意调用次数）。
 
 ## 复现与环境备注
 
