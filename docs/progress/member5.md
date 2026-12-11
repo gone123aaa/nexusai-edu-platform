@@ -95,3 +95,10 @@
 - **测试**：`tests/admin_console/` 17 个新测试（domain 规则 / 仓储脱敏与来源隔离 / 用例编排 / API 端到端含三角色登录 + 越权矩阵 + 10 接口）；用 conftest 临时 SQLite 注入种子账号（明文密码 Admin@123456 / Teacher@123456 / Sales@123456 由开发者提供，运行时 bcrypt 哈希）。
 - **门禁**：`scripts/check.ps1` **CHECK PASSED** —— ruff / format / pytest **96 passed**（含全组测试）/ lint-imports **9 kept / 0 broken**（组长修复的 `api 只依赖 interface` 契约已生效）/ 前端 lint（1 既有 warning）+ build 全绿。全程未改 `pyproject.toml`、`data/seed/` 等组长归属文件。
 - **下一步**：push 分支 + 给 PR 链接；阶段 4 `admin.html` 接真实 API（待排期）。导航入口问题已回复组长：学情看板/练习/AI 助手放「我的课程」内嵌入口，顶部导航保持 4 项不动（避免破坏视觉基准）。
+
+## 8. 门户迁移视觉验收完成 + frontend-legacy 删除（2026-12-11）
+
+- **验收方式**：D-01 要求"新旧页面截图逐一对比，必须用浏览器截图核对"。启动新旧两套工程（新 Vite `127.0.0.1:5173`、旧 Vue2 `127.0.0.1:8081`，旧工程用 `NODE_OPTIONS=--openssl-legacy-provider` 兼容 Node 22），用 Edge headless + CDP 注入 `gj_token` cookie 实现登录态截图（学员账号 17696761346 / 基准学员「0923-季星成」，开发者提供）。
+- **桌面 1440×900**：6 页全部逐一对比——首页、登录、所有课程、我的课程、个人中心、404，布局/颜色/字号/间距与基准一致 ✅。课程封面显示兜底图标是外部图床在 headless 环境加载不到（新旧源码 `el-image`+error 兜底逐行相同），非代码问题。
+- **移动端 390×844**：旧工程原本无移动基准，本次补截 6 页存入 `docs/ui-baseline/mobile-*-390x844.png`（共 15 张基准：9 桌面 + 6 移动）。新旧 6 页逐一对比一致 ✅。两处分类标签差异（课程页分类数、我的课程子分类 pill）均在开启 `VITE_USE_MOCK=true` 后恢复一致——根因是 D-20 接口空窗期（`GET /api/v1/sales/subjects` 未合并 + mock 默认关），非迁移缺陷，接口就绪后关 mock 即可。
+- **结论**：迁移验收通过（D-01）；按 D-02 删除 `frontend-legacy/`（含旧 node_modules 未入库）。验收截图/脚本存 `.workbuddy/verify/`（git 本地忽略），未污染仓库。
