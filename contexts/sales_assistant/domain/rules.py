@@ -269,6 +269,28 @@ def to_course_card(
     )
 
 
+def direction_prompt(tree: SubjectTree, state: ConversationState) -> str:
+    """Deterministic question for the current classification step (no LLM)."""
+    if next_step(state) is DirectionStep.ASK_CHILD:
+        parent = _root_by_id(tree, state.parent_id or "")
+        if parent is not None:
+            titles = "、".join(child.title for child in parent.children)
+            return f"「{parent.title}」下有几个方向：{titles}。你想了解哪一个？"
+    titles = "、".join(root.title for root in tree.roots)
+    return f"你好！我可以帮你了解课程方向。你想学哪一块：{titles}？"
+
+
+def remember_user_message(
+    state: ConversationState, message: str, *, limit: int = 6
+) -> ConversationState:
+    """Keep a short rolling window of user messages for the intent classifier."""
+    text = (message or "").strip()
+    if not text or limit <= 0:
+        return state
+    recent = (*state.recent_user_messages, text)[-limit:]
+    return replace(state, recent_user_messages=recent)
+
+
 def _root_by_id(tree: SubjectTree, root_id: str) -> SubjectNode | None:
     for root in tree.roots:
         if root.id == root_id:

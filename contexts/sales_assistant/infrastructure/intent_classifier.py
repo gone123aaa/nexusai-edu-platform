@@ -1,0 +1,73 @@
+"""LLM-backed intent classifier with schema validation and one retry (D-29 / ACC-012)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from contexts.sales_assistant.domain.models import (
+    ConversationState,
+    Intent,
+    IntentDecision,
+)
+from shared.infrastructure.llm.port import LLMPort
+from shared.infrastructure.observability.logging import get_logger
+
+_PROMPT_PATH = Path(__file__).parent / "prompts" / "intent.md"
+
+
+class _IntentPayload(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    intent: Intent
+    parent_hint: str | None = Field(default=None, alias="parentHint")
+    child_hint: str | None = Field(default=None, alias="childHint")
+
+
+class LlmIntentClassifier:
+    """Classify one message; invalid JSON is retried once, then degraded."""
+
+    def __init__(self, llm: LLMPort, prompt_path: Path | None = None) -> None:
+        self._llm = llm
+        self._prompt = (prompt_path or _PROMPT_PATH).read_text(encoding="utf-8")
+        self._logger = get_logger("sales_assistant.intent")
+
+    def classify(self, message: str, state: ConversationState) -> IntentDecision:
+        context = {
+            "message": message,
+            "recentMessages": list(state.recent_user_messages[-3:]),
+            "parentHint": state.parent_id,
+            "childHint": state.child_id,
+        }
+        messages = [
+            {"role": "system", "content": self._prompt},
+            {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
+        ]
+        for attempt in range(2):
+            result = self._llm.chat(
+                messages,
+                temperature=0.0,
+                response_format={"type": "json_object"},
+            )
+            try:
+                payload = _IntentPayload.model_validate_json(result.content)
+            except ValidationError as exc:
+                if attempt == 0:
+                    continue
+                self._logger.warning("sales.intent_parse_failed", error=str(exc)[:200])
+                return IntentDecision(Intent.DIRECTION_GUIDE)
+            return IntentDecision(
+                intent=payload.intent,
+                parent_hint=_clean(payload.parent_hint),
+                child_hint=_clean(payload.child_hint),
+            )
+        return IntentDecision(Intent.DIRECTION_GUIDE)
+
+
+def _clean(value: str | None) -> str | None:
+    if value is None:
+        return None
+    text = value.strip()
+    return text or None

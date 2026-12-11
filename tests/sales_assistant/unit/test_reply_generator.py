@@ -1,0 +1,64 @@
+from contexts.sales_assistant.domain.models import (
+    ChatFacts,
+    ConversationState,
+    CourseCard,
+    FaqHit,
+    Intent,
+)
+from contexts.sales_assistant.infrastructure.reply_generator import LlmReplyGenerator
+from shared.infrastructure.llm.fake import FakeLLMAdapter
+
+
+def test_course_intro_prompt_contains_courses_but_no_price_or_lesson_num() -> None:
+    llm = FakeLLMAdapter(["推荐回答"])
+    generator = LlmReplyGenerator(llm)
+    facts = ChatFacts(
+        intent=Intent.COURSE_INTRO,
+        message="有哪些课程",
+        state=ConversationState("c1"),
+        courses=(CourseCard("c1", "示例课程", 88, "课程简介"),),
+    )
+
+    chunks = list(generator.stream_reply(facts))
+
+    assert chunks == list("推荐回答")
+    system_prompt = llm.calls[0][0]["content"]
+    user_payload = llm.calls[0][1]["content"]
+    assert "示例课程" in user_payload
+    assert "88" in user_payload
+    assert "price" not in user_payload
+    assert "lessonNum" not in user_payload
+    assert "不要提价格" in system_prompt
+
+
+def test_faq_prompt_uses_only_retrieved_snippets() -> None:
+    llm = FakeLLMAdapter(["回答"])
+    generator = LlmReplyGenerator(llm)
+    facts = ChatFacts(
+        intent=Intent.ENROLLMENT_FAQ,
+        message="怎么报名",
+        state=ConversationState("c1"),
+        faq_hits=(FaqHit("faq-enroll-01", "怎么报名？", "报名分三步。", 0.9),),
+    )
+
+    list(generator.stream_reply(facts))
+
+    system_prompt = llm.calls[0][0]["content"]
+    user_payload = llm.calls[0][1]["content"]
+    assert "报名分三步。" in user_payload
+    assert "FAQ 片段" in system_prompt
+    assert "不要编造" in system_prompt
+
+
+def test_unknown_intent_falls_back_to_generic_prompt() -> None:
+    llm = FakeLLMAdapter(["回答"])
+    generator = LlmReplyGenerator(llm)
+    facts = ChatFacts(
+        intent=Intent.LEAD_CAPTURE,
+        message="我想报名",
+        state=ConversationState("c1"),
+    )
+
+    list(generator.stream_reply(facts))
+
+    assert "营销助手" in llm.calls[0][0]["content"]
