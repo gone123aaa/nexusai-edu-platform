@@ -1,0 +1,52 @@
+{
+  "dataset": "intent_v1.jsonl",
+  "samples": 21,
+  "intentCorrect": 18,
+  "intentAccuracy": 0.8571,
+  "strictHintSamples": 1,
+  "strictHintAccuracy": 1.0,
+  "llmCalls": 21,
+  "provider": "deepseek",
+  "model": "qwen3.8-flash",
+  "promptSha256": "689689a8c5868f81",
+  "datasetId": "b50bca9c9dc6691d",
+  "commit": "832ad83",
+  "failures": [
+    {
+      "id": "sales-intent-003",
+      "fr": "FR-001",
+      "acc": "ACC-001",
+      "expectedIntent": "direction_guide",
+      "actualIntent": "course_intro",
+      "parentHint": "人工智能",
+      "childHint": null,
+      "intentOk": false,
+      "strictHints": false,
+      "hintOk": null
+    },
+    {
+      "id": "sales-intent-004",
+      "fr": "FR-001",
+      "acc": "ACC-001",
+      "expectedIntent": "direction_guide",
+      "actualIntent": "course_intro",
+      "parentHint": "人工智能",
+      "childHint": null,
+      "intentOk": false,
+      "strictHints": true,
+      "hintOk": true
+    },
+    {
+      "id": "sales-intent-021",
+      "fr": "FR-002",
+      "acc": "ACC-002",
+      "expectedIntent": "course_intro",
+      "actualIntent": "direction_guide",
+      "parentHint": null,
+      "childHint": null,
+      "intentOk": false,
+      "strictHints": false,
+      "hintOk": null
+    }
+  ]
+}

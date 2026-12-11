@@ -58,9 +58,22 @@
 - `interface/dependencies.py`：装配 LLM / MbzClient / embeddings / session factory / Memory / 各适配器。
 - `tests/.../test_intent_classifier.py`（5）+ `test_reply_generator.py`（3）+ `integration/test_chat_api.py`（9）。
 
+### 评估（本轮新增）
+
+- `eval/datasets/sales_assistant/intent_v1.jsonl` + `README.md`：21 条样本，覆盖 5 类意图、槽位、提示词注入、多轮状态；字段含 FR/ACC/expected/forbidden/notes。
+- `eval/runners/sales_assistant_intent_eval.py`：加载数据集 → 分类 → 意图/严格槽位准确率、LLM 调用计数、prompt/dataset 哈希、commit；原始结果写 `eval/results/`（不入库）；`--save-baseline` 在 fake LLM 下拒绝。
+- Fake 干跑（`--limit 5`）：机制通过，`intentAccuracy=1.0`（前 5 条都是 direction_guide）、`strictHintAccuracy=0.0`、`llmCalls=10`——只验证 runner，不代表质量。
+- **真实基线（2026-12-11，qwen3.8-flash / DashScope 兼容接口）**：21 条样本、21 次调用、**intentAccuracy 18/21 = 0.8571**、strictHintAccuracy 1.0；基线 `eval/baselines/sales_assistant/intent_v1.json`。3 条失败均为「方向 vs 课程」标签歧义（003/004/021），服务层下一步动作相同（追问二级），未据此调 prompt。
+- `tests/sales_assistant/unit/test_eval_dataset.py`：2 个数据集结构校验。
+
+### 交付文档（本轮新增）
+
+- `contexts/sales_assistant/README.md`：职责、目录、关键流程、配置、离线任务、测试命令、已知限制。
+- `docs/lessons/sales_assistant.md`：3 条开发期经验（SSE CRLF 跨读、pytest 测试重名、Fake LLM 降级）。
+
 ## 运行的测试（真实结果）
 
-- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 372 / lint-imports 9-0 / frontend lint / frontend build）
+- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 405 / lint-imports 9-0 / frontend lint / frontend build）
 - `node --test frontend/tests/sseParser.test.mjs` → **9 passed**（零依赖；注意 check.ps1 目前还未包含这一步）
 - SSE 解析器 Node 冒烟（临时脚本，9 个用例，未入库）：整帧/任意字符切分/CRLF 跨读/中文多字节字节级切分/注释与未知事件/多行 data/EOF 截断/非法 JSON/终止后停止 —— **全部通过**
 - `npm run lint` → 0 error（仅存量 `SvgIcon` 的 v-html warning）
@@ -68,9 +81,9 @@
 
 ## 下一步
 
-1. 前后端端到端已就绪，按用户要求**一起提一个 PR**（分支累计 5 个提交）。
-2. 合并后本地联调：`uvicorn api.main:app --port 8008` + `npm run dev`，从「我的课程」进 `/chat` 走营销对话。
-3. 后续：评估集（意图识别与多轮引导）、真实 DeepSeek 联调（需开发者同意调用次数）。
+1. 评估维度补充：增加「期望下一步动作」（ask_parent / ask_child / courses / faq / lead）指标，避免等价意图标签误判。
+2. 若后续改 prompt / 模型，用同一数据集对照 `eval/baselines/sales_assistant/intent_v1.json`，检查退化。
+3. 按 PR / 联调反馈修复。
 
 ## 复现与环境备注
 
