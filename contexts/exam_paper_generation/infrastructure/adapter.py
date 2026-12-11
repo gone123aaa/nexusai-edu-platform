@@ -1,0 +1,191 @@
+"""出题生产者：实现 QuestionGenerationPort（无 REST API，仅 domain + infrastructure）。"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from typing import Any
+
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
+
+from contexts.exam_paper_generation.domain.counting_rules import (
+    plan_chapter_exam_counts,
+    validate_code_fill,
+)
+from contexts.exam_paper_generation.domain.counting_rules import (
+    plan_counts as plan_counts_rule,
+)
+from contexts.exam_paper_generation.infrastructure.prompts.question_prompt import build_messages
+from contexts.self_practice.domain.ports import (
+    Question,
+    QuestionCounts,
+    QuestionType,
+    VideoContent,
+)
+from shared.common.exception.base import LLMUnavailableError
+from shared.common.util.json_util import extract_json_block
+from shared.infrastructure.llm.port import LLMPort
+
+_logger = logging.getLogger(__name__)
+
+
+class _RawQuestion(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    type: str
+    stem: str
+    options: list[str] = Field(default_factory=list)
+    scenario: str | None = None
+    code: str | None = None
+    reference_answer: list[int] | list[str] | str = Field(
+        validation_alias=AliasChoices("referenceAnswer", "reference_answer")
+    )
+    explanation: str = ""
+
+
+class QuestionGenerationAdapter:
+    """用 LLMPort 出题；按 D-13 题型映射，Pydantic 校验失败重试一次后丢弃。"""
+
+    def __init__(self, llm: LLMPort) -> None:
+        self._llm = llm
+
+    def plan_counts(self, content_chars: int) -> QuestionCounts:
+        return plan_counts_rule(content_chars)
+
+    def generate_by_video(self, video: VideoContent, counts: QuestionCounts) -> list[Question]:
+        document = "\n".join(part for part in (video.title, video.course_document) if part.strip())
+        return self._generate(document, counts, video_id=video.video_id)
+
+    def generate_from_document(self, document: str, counts: QuestionCounts) -> list[Question]:
+        return self._generate(document, counts, video_id=None)
+
+    def generate_chapter_exam(self, videos: list[VideoContent]) -> list[Question]:
+        document = "\n".join(
+            f"视频标题：{video.title}\n知识点摘要：{video.summary}" for video in videos
+        )
+        return self._generate(document, plan_chapter_exam_counts(), video_id=None)
+
+    def _generate(
+        self, document: str, counts: QuestionCounts, *, video_id: str | None
+    ) -> list[Question]:
+        questions: list[Question] = []
+        for qtype, count in (
+            (QuestionType.MULTI_CHOICE, counts.multi_choice),
+            (QuestionType.SHORT_ANSWER, counts.short_answer),
+            (QuestionType.SCENARIO, counts.scenario),
+            (QuestionType.CODE_FILL, counts.code_fill),
+        ):
+            if count <= 0:
+                continue
+            valid = self._generate_type(document, qtype, count, video_id=video_id)
+            if not valid:
+                _logger.warning("出题校验失败后仍无有效题目：type=%s", qtype.value)
+            questions.extend(valid)
+        return questions
+
+    def _generate_type(
+        self, document: str, qtype: QuestionType, count: int, *, video_id: str | None
+    ) -> list[Question]:
+        messages = build_messages(document, _one_type_counts(qtype, count))
+        for attempt in range(2):
+            try:
+                result = self._llm.chat(messages)
+            except LLMUnavailableError:
+                raise
+            payload = extract_json_block(result.content)
+            candidates = payload.get("questions") if isinstance(payload, dict) else None
+            if not isinstance(candidates, list):
+                candidates = payload if isinstance(payload, list) else []
+            questions = []
+            for item in candidates:
+                question = self._validate_item(item, qtype, video_id=video_id)
+                if question is not None:
+                    questions.append(question)
+                if len(questions) >= count:
+                    break
+            if questions:
+                return questions[:count]
+            if attempt == 0:
+                messages = messages + [
+                    {
+                        "role": "user",
+                        "content": "上次结果未通过结构校验，请严格按要求只返回合法 JSON。",
+                    }
+                ]
+        return []
+
+    @staticmethod
+    def _validate_item(item: Any, qtype: QuestionType, *, video_id: str | None) -> Question | None:
+        if not isinstance(item, dict):
+            return None
+        try:
+            raw = _RawQuestion.model_validate(item)
+        except (ValidationError, ValueError):
+            return None
+        if raw.type != qtype.value or not raw.stem.strip() or not raw.explanation.strip():
+            return None
+        if not _fields_valid(raw, qtype):
+            return None
+        return Question(
+            question_id=str(uuid.uuid4()),
+            video_id=video_id,
+            type=qtype,
+            stem=raw.stem.strip(),
+            options=list(raw.options),
+            scenario=raw.scenario,
+            code=raw.code,
+            reference_answer=raw.reference_answer,
+            explanation=raw.explanation.strip(),
+        )
+
+
+def _one_type_counts(qtype: QuestionType, count: int) -> QuestionCounts:
+    return QuestionCounts(
+        multi_choice=count if qtype is QuestionType.MULTI_CHOICE else 0,
+        short_answer=count if qtype is QuestionType.SHORT_ANSWER else 0,
+        scenario=count if qtype is QuestionType.SCENARIO else 0,
+        code_fill=count if qtype is QuestionType.CODE_FILL else 0,
+    )
+
+
+def _fields_valid(raw: _RawQuestion, qtype: QuestionType) -> bool:
+    if qtype is QuestionType.MULTI_CHOICE:
+        options = raw.options
+        if len(options) != 4 or len(set(options)) != 4 or any(not o.strip() for o in options):
+            return False
+        answer = raw.reference_answer
+        return (
+            isinstance(answer, list)
+            and all(isinstance(i, int) and not isinstance(i, bool) for i in answer)
+            and 1 <= len(answer) <= 4
+            and len(set(answer)) == len(answer)
+            and all(0 <= i < 4 for i in answer)
+        )
+    if qtype is QuestionType.SHORT_ANSWER:
+        return (
+            not raw.options
+            and raw.scenario is None
+            and raw.code is None
+            and isinstance(raw.reference_answer, str)
+            and bool(raw.reference_answer.strip())
+        )
+    if qtype is QuestionType.SCENARIO:
+        return (
+            not raw.options
+            and isinstance(raw.scenario, str)
+            and bool(raw.scenario.strip())
+            and raw.code is None
+            and isinstance(raw.reference_answer, str)
+            and bool(raw.reference_answer.strip())
+        )
+    if qtype is QuestionType.CODE_FILL:
+        if (
+            not raw.options
+            and raw.scenario is not None
+            or not isinstance(raw.code, str)
+            or not isinstance(raw.reference_answer, list)
+            or not all(isinstance(answer, str) for answer in raw.reference_answer)
+        ):
+            return False
+        return validate_code_fill(raw.code, list(raw.reference_answer))
+    return False

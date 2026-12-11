@@ -2,6 +2,22 @@
 
 > 保持简短、以最新状态为主。新增记录写在上方，旧记录可滚动精简。
 
+## 2026-12-11｜P4 infrastructure + interface（TDD，后端门禁全绿）
+
+- PR P2/P3 已合并；从最新 `origin/main` 新建 `feat/self_practice-infra-interface`，未 rebase 冲突。
+- infrastructure：
+  - `self_practice/infrastructure/mbz_adapter.py`：视频列表/已购课程适配器，调用 `MbzClient`，大整数 id 按字符串转换，token 不落库不记日志。
+  - `self_practice/infrastructure/repository.py`：SQLAlchemy 仓储实现全部 8 个端口方法，覆盖 UTC 时间、题目 JSON、session/question/answer 三表事务写入、随机复用 active 练习题。
+  - `exam_paper_generation/infrastructure/adapter.py` + prompts：实现 `QuestionGenerationPort`，按 D-13 映射题型，Pydantic 校验失败重试一次后丢弃，代码填空走 AST 校验。
+  - `exam_grading/infrastructure/adapter.py` + prompts：实现 `GradingPort`，客观题确定性判分，主观题走 `LLMPort`，异常一律 pending_review。
+- interface：
+  - `schemas.py`：请求/响应 Pydantic，camelCase alias（D-24），application DTO → JSON 响应。
+  - `dependencies.py`：唯一装配点（D-23），只在 interface 导入两个生产者 infrastructure；配置从 `Settings` 注入，不硬编码阈值。
+  - `routes.py`：6 个接口全部实现；`/history` 在 `/{practice_id}` 前注册，避免路径冲突。
+- 测试：新增 39 个 P4 测试（外部适配器/仓储/两个生产者适配器/6 接口冒烟）；相关子集 100 passed，全量 pytest **281 passed**。
+- 门禁：ruff / format / pytest / lint-imports（9 kept） / 前端 lint 全 PASS；前端 build 被 WorkBuddy safe-delete 策略拦截（清理 `frontend/dist/static` 需批准确认），非代码失败，按要求未重试。
+- 未提交、未推送；等待开发者检查后决定 commit / PR。
+
 ## 2026-12-11｜P3 Day3 application 编排层（TDD，已通过门禁）
 
 - 分支 `feat/self_practice-domain`（沿用 P2 分支）；组长已合并 P2 放行 P3。
