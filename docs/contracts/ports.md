@@ -92,13 +92,17 @@ class PurchasedCourse:
 class PracticeSession:
     practice_id: str
     student_id: str
-    course_id: str
+    course_id: str                      # 非空；组员4 按此字段关联会话取课程（跨组确认）
     course_title: str
     chapter_id: str | None
     video_ids: list[str]
     session_type: str                   # practice / chapter_exam
     status: str                         # in_progress / submitted
     started_at: datetime
+    submitted_at: datetime | None       # 未提交为 None
+    total_score: float | None           # 未提交为 None；仅计 GRADED 题（§4.3）
+    full_score: float | None            # 未提交为 None；GRADED 题数 × 1.0
+    pending_review_count: int           # 待复核题数，默认 0；不计入 total/full
 
 @dataclass(frozen=True)
 class GradedAnswer:
@@ -111,10 +115,12 @@ class PracticeSummary:
     practice_id: str
     session_type: str
     course_title: str
+    status: str                         # in_progress / submitted；list_history 仅返回 submitted
     started_at: datetime
     submitted_at: datetime | None
     total_score: float | None
     full_score: float | None
+    pending_review_count: int           # 待复核题数（与 PracticeSession 一致）
 ```
 
 ## 3. 端口签名
@@ -168,6 +174,12 @@ class PracticeRepository(Protocol):
     def get_session(self, practice_id: str) -> PracticeSession | None:
         """按主键取会话。"""
 
+    def get_questions(self, practice_id: str) -> list[Question]:
+        """按会话取全部题目（含答案/解析字段），按题目关联顺序返回；供 /submit 判分与回顾详情。"""
+
+    def get_answers(self, practice_id: str) -> list[GradedAnswer]:
+        """按会话取已提交的作答及判分结果；仅 submitted 会话有数据，回顾详情用。"""
+
     def save_submission(
         self, practice_id: str, results: list[GradedAnswer], total: float, full: float
     ) -> None:
@@ -209,7 +221,7 @@ class PracticeRepository(Protocol):
 
 - **单题满分 `full_score = 1.0`**（含全部四种题型）。
 - **不定项**：考生所选下标集合与正确下标集合完全一致得 1.0，否则 0.0（顺序无关）。
-- **代码填空**：`score = round(答对空数 / 总空数, 2)`，采用四舍五入（`ROUND_HALF_UP`），保留 2 位小数。
+- **代码填空**：`score = round(答对空数 / 总空数, 2)`，采用四舍五入（`ROUND_HALF_UP`），保留 2 位小数；`is_correct = (答对空数 == 总空数)`，即**仅全部空位答对才为 `True`，部分答对为 `False` 但仍按答对比例给分**（避免部分正确被误标为完全正确）。
 - **主观题（论述 / 场景）**：LLM 给出 `score ∈ [0, 1]`（2 位小数）与 `is_correct`；`is_correct = score >= 0.6`（阈值 0.6 为本模块自定，记入 `docs/progress/member1.md`）。
 - **待复核题**：`status = PENDING_REVIEW`、`is_correct = None`、`score = None`；**不计入** `totalScore` 与 `fullScore`，并在会话上单独累计 `pending_review_count`。
 - **汇总**：`totalScore = Σ 各 GRADED 题 score`；`fullScore = GRADED 题数 × 1.0`（不含待复核题），均保留 2 位小数。
@@ -217,14 +229,15 @@ class PracticeRepository(Protocol):
 ### 4.4 异常约定
 
 - **出题失败**（单题 schema 校验失败 / 重试验尽）：该题丢弃并记结构化日志（不含密钥、token），其余题照常返回；在响应 `warnings` 中给出「视频 X 出题失败，可稍后重试」（ACC-012）。**不得**用占位题凑数。
-- **LLM 不可用**：`LLMPort` 抛 `LLMUnavailableError` → 接口级错误 `50001`，不伪装成「无题目」。批改场景下单题不可用则仅该题转 `PENDING_REVIEW`，不阻塞其他题（ACC-013）。
+- **LLM 不可用（出题场景）**：`LLMPort` 抛 `LLMUnavailableError` → 接口级错误 `50001`（`/start`、`/chapter-exam`），不伪装成「无题目」。
+- **LLM 不可用（批改场景）**：`/submit` 中 `grade()` 捕获 `LLMUnavailableError`，受影响的主观题转 `PENDING_REVIEW`（`is_correct=None`、`score=None`），**不返回 `50001`**、不阻塞其他题（ACC-013；architecture.md §5.3）。客观题仍确定性判分。
 - **批改异常**：`grade()` 内部捕获所有解析/LLM 异常，返回 `GradeResult(status=PENDING_REVIEW, is_correct=None, score=None, feedback="待人工复核")`，**不抛异常**、不把异常写成 `is_correct = False`。
 - **降级顺序**：先在已有结果上追加标注，不得用占位文案覆盖已拿到的有效结果。
 
-## 5. 待组长确认的开放项（不阻塞本模块启动）
+## 5. 配置项与已拍板事项（不阻塞本模块启动）
 
-| 项 | 本模块临时取值 | 依据 |
+| 项 | 口径 | 依据 |
 | --- | --- | --- |
-| 「已学完」阈值 `VIDEO_COMPLETED_PROGRESS_THRESHOLD` | 先用配置占位符，判定逻辑写成纯函数 `select_completed(videos, threshold)`；联调用 Fake 数据 | D-19 T1，等真实进度 |
-| 业务错误码 40010 / 40011 / 40012 的专用异常类 | 暂用 `BadRequestError(code=...)`，不改 `shared/common/exception/base.py`（组长所有） | member1.md §1 |
-| 主观题 `is_correct` 阈值 0.6、金额/分值精度 2 位小数 | 本模块自定，已记入 `docs/progress/member1.md` | AGENTS.md §2 已批准范围内小细节 |
+| 「已学完」阈值 | 读 `get_settings().video_completed_progress_threshold`（默认 `0.8`，`0–1` 刻度，不硬编码）；判定写成纯函数 `select_completed(videos, threshold)`；联调用 Fake 数据 | D-19 T1，组长拍板 2026-12-11 |
+| 业务错误码 40010 / 40011 / 40012 | 用 `BadRequestError("...", code=ErrorCode.PRACTICE_DURATION_OUT_OF_RANGE / VIDEO_CONTENT_MISSING / EXAM_NO_CONTENT)`，不新增异常类 | 组长拍板 2026-12-11 |
+| 主观题 `is_correct` 阈值 0.6、分值精度 2 位小数 | 本模块自定，已记入 `docs/progress/member1.md` | AGENTS.md §2 已批准范围内小细节 |
