@@ -31,9 +31,15 @@
 - `data/faq/faq.md`：17 个问答条目（报名 / 学习 / 方向 / 服务 / 价格政策），只写通用说明，不写真实价格与就业承诺（D-28）。
 - `tests/sales_assistant/unit/test_faq_chunking.py`：9 个用例，含真实 FAQ 文件的 ID 唯一性、非空、长度 ≤400 校验。
 
+### 应用层（本轮新增）
+
+- `contexts/sales_assistant/application/services.py`：`SalesChatService.prepare(conversationId, message)` 完成「分类 → 路由 → 课程/FAQ/留资前置处理」，返回 `PreparedChat`；`PreparedChat.events()` 流式产出 `ChatDelta` / `ChatDone`，**流结束后**才写 user + assistant 两条记录（D-29），失败不留半轮。
+- 路由覆盖：多轮分类引导（一级 → 二级 → 就绪）、无匹配课程固定话术（ACC-014）、FAQ 阈值与 `sources`、FAQ 低置信度固定话术、留资抽取（手机号/微信号）/ VIP 标记 / 无联系方式追问、`done` 元数据（intent / subject / options / courses / sources / leadCaptured）。
+- `tests/sales_assistant/unit/test_chat_service.py`：12 个用例（Fake 分类器/树/课程/FAQ/回复/线索/VIP/日志/状态）。
+
 ## 运行的测试（真实结果）
 
-- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 276 / lint-imports 9-0 / frontend lint / frontend build）
+- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 338 / lint-imports 9-0 / frontend lint / frontend build）
 - `node --test frontend/tests/sseParser.test.mjs` → **9 passed**（零依赖；注意 check.ps1 目前还未包含这一步）
 - SSE 解析器 Node 冒烟（临时脚本，9 个用例，未入库）：整帧/任意字符切分/CRLF 跨读/中文多字节字节级切分/注释与未知事件/多行 data/EOF 截断/非法 JSON/终止后停止 —— **全部通过**
 - `npm run lint` → 0 error（仅存量 `SvgIcon` 的 v-html warning）
@@ -41,10 +47,9 @@
 
 ## 下一步
 
-1. 阶段 3：`SalesChatService` 编排（注入 Fake 端口，TDD）——多轮分类引导、FAQ 阈值、留资去重、同事务成对写。
-2. 阶段 4：infrastructure（Mbz 课程适配器、本地 JSON FAQ 索引、`lead` / `conversation_message` 仓储、状态、VIP 标记）+ interface（`POST /api/v1/sales/chat` SSE）。
-3. 前端：`views/chat/sales/` 营销页（先 mock 后真接口）。
-4. 跨模块待办：「我的课程」入口按钮（组员 5）；前端 `vitest`（待组长）。
+1. 阶段 4：infrastructure（Mbz 课程适配器、本地 JSON FAQ 索引、`lead` / `conversation_message` 仓储、`MemoryPort` 状态、VIP 标记）+ interface（`POST /api/v1/sales/chat` SSE）。
+2. 前端：`views/chat/sales/` 营销页（先 mock 后真接口）。
+3. 跨模块待办：「我的课程」入口按钮（组员 5 已加）；前端 `vitest` 不引入，已用 `node:test` 固化解析器用例。
 
 ## 复现与环境备注
 
