@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { buildTrendChart, formatDateTime, formatPercent } from './chartData.js'
+import { buildTrendChart, formatDateTime, formatPercent, truncateLabel } from './chartData.js'
 
 test('formatPercent: 比率转百分比，空值与非法值显示占位符', () => {
   assert.equal(formatPercent(0.6667), '66.7%')
@@ -18,6 +18,15 @@ test('formatDateTime: 非法或空时间显示占位符，合法时间输出本�
   assert.equal(formatDateTime(null), '—')
   assert.equal(formatDateTime('not-a-time'), '—')
   assert.match(formatDateTime('2026-12-10T03:20:00+00:00'), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+})
+
+test('truncateLabel: 长课程名截断并加省略号，短名与空值保持原样', () => {
+  assert.equal(truncateLabel('第五模块: Transformer热身赛'), '第五模块: Tr…')
+  assert.equal(truncateLabel('Python基础'), 'Python基础')
+  assert.equal(truncateLabel('Python 基础'), 'Python 基…')
+  assert.equal(truncateLabel('短名'), '短名')
+  assert.equal(truncateLabel(null), '')
+  assert.equal(truncateLabel(0), '0')
 })
 
 test('buildTrendChart: 按日期升序、按课程分组，缺失日期留空', () => {

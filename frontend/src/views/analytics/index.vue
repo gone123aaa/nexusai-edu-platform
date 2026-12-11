@@ -19,8 +19,13 @@
         <el-button type="primary" @click="loadOverview">重新加载</el-button>
       </div>
 
-      <div v-else v-loading="loading" class="dashboard" :aria-busy="loading">
-        <div v-if="!loading && !hasAnyData" class="result-state empty">
+      <div v-else v-loading="loading && !!profile" class="dashboard" :aria-busy="loading">
+        <!-- 首次加载尚无数据时只显示加载提示，避免把「还没查到」渲染成 0 或「暂无」。 -->
+        <div v-if="loading && !profile" class="result-state loading" role="status">
+          <p>正在加载学情数据…</p>
+        </div>
+
+        <div v-else-if="!loading && !hasAnyData" class="result-state empty">
           <el-icon class="state-icon"><DataAnalysis /></el-icon>
           <p>还没有学情数据</p>
           <p class="state-hint">完成自主练习或章节考试后，这里会生成学习画像、掌握度趋势与薄弱点。</p>
@@ -141,7 +146,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import SiteHeader from '@/components/SiteHeader.vue'
 import { getStudentOverview } from '@/api/analytics'
 import { useUserStore } from '@/stores/user'
-import { buildTrendChart, formatDateTime, formatPercent } from './chartData'
+import { buildTrendChart, formatDateTime, formatPercent, truncateLabel } from './chartData'
 
 echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
 
@@ -242,7 +247,7 @@ function buildOption(model) {
     animationDuration: 300,
     grid: {
       left: 8,
-      right: showEndLabel ? 96 : 24,
+      right: showEndLabel ? 112 : 24,
       top: showLegend ? 46 : 16,
       bottom: 8,
       containLabel: true
@@ -298,7 +303,14 @@ function buildOption(model) {
         itemStyle: { color, borderColor: '#FFFFFF', borderWidth: 2 },
         endLabel:
           showEndLabel && !item.isOther
-            ? { show: true, formatter: '{a}', color: '#3B3935', fontSize: 12, distance: 8 }
+            ? {
+                show: true,
+                // 课程名可能很长，截断后完整名称仍可在 tooltip 中查看。
+                formatter: () => truncateLabel(item.name),
+                color: '#3B3935',
+                fontSize: 12,
+                distance: 8
+              }
             : { show: false },
         emphasis: { focus: 'series' }
       }

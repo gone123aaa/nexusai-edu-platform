@@ -10,6 +10,13 @@ export function formatPercent(value, digits = 1) {
   return `${(number * 100).toFixed(digits)}%`
 }
 
+/** 截断过长的系列名，避免折线尾标签被画布边缘裁切；完整名称仍保留在 tooltip 中。 */
+export function truncateLabel(name, maxLength = 8) {
+  const text = String(name ?? '')
+  if (text.length <= maxLength) return text
+  return `${text.slice(0, maxLength)}…`
+}
+
 /** 把 UTC ISO 时间格式化为浏览器本地时间（国内即 UTC+8），无值返回「—」。 */
 export function formatDateTime(iso) {
   if (!iso) return '—'
