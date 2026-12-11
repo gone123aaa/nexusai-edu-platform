@@ -353,7 +353,8 @@ onBeforeUnmount(() => abort())
 .teaching-chat {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
-  min-height: min(760px, calc(100vh - 190px));
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
   border: 1px solid var(--claude-border);
   border-radius: 10px;
@@ -363,6 +364,7 @@ onBeforeUnmount(() => abort())
 .history {
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex-direction: column;
   border-right: 1px solid var(--claude-border);
   background: var(--claude-surface);
@@ -501,6 +503,7 @@ onBeforeUnmount(() => abort())
 .chat-main {
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex-direction: column;
   background: var(--claude-card);
 }
@@ -512,6 +515,7 @@ onBeforeUnmount(() => abort())
 .chat-panel {
   flex: 1;
   min-height: 0;
+  height: 100%;
 }
 
 .source-detail h3 {
@@ -560,11 +564,13 @@ onBeforeUnmount(() => abort())
 @media (max-width: 760px) {
   .teaching-chat {
     grid-template-columns: minmax(0, 1fr);
-    min-height: 680px;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+    overflow-y: auto;
   }
 
   .history {
-    max-height: 220px;
+    max-height: 160px;
     border-right: 0;
     border-bottom: 1px solid var(--claude-border);
   }
