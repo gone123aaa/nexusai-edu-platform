@@ -277,6 +277,23 @@
   1. `GET /api/v1/admin/leads` 与 `PATCH /api/v1/admin/leads/{leadId}/follow` 面向已鉴权的 `admin` / `sales` 角色**直接返回完整 `contactValue`**（不做手机号脱敏）。
   2. 权限与日志安全红线不变：仅 `admin` / `sales` 角色可访问线索接口（`teacher` 与未登录用户返回 `40300` / `40100`）；后端日志中依然严禁记录完整手机号或微信号。
 
+### D-33 营销助手与智能助教短期记忆与追问规范（已确认，2026-12-11）
+
+- **背景**：当前两个对话 Agent 均只把单轮当前问题送入检索与生成，访客/学员追问（「它和刚才说的有什么区别」「第一门课适合零基础吗」「再举个例子」）时无法理解上下文，且代词问句易导致向量检索掉下阈值。
+- **结论**：
+  1. **不改已冻结的 API 契约与表结构**：继续复用前端传入的 `conversationId`。
+  2. **统一短期记忆窗口**：每个会话保留最近 **4–6 轮**（8–12 条 `user/assistant` 消息），单条截断 ≤ 500 字、总历史 ≤ 2000 字，TTL 默认 2 小时；缓存统一走 `shared/infrastructure/memory/port.py` 的 `MemoryPort`（JSON 可序列化结构）。
+  3. **智能助教（组员 3）**：从 `ConversationLogRepository`（或 `MemoryPort` 缓存）拉取最近对话历史；**非首轮追问先执行轻量 Query Rewrite（`temperature=0`）补全指代再做向量检索**，首轮跳过改写；改写异常时降级使用原问句；生成阶段将历史窗口拼入 `_build_messages()`，仍严格遵守「只依据课件片段回答、不编造」。
+  4. **营销助手（组员 2）**：扩展 `ConversationState`，新增双边 `recent_turns`（含 `user + assistant`）与 `last_courses`（上一轮推荐课摘要）；意图分类、FAQ 追问改写与 `LlmReplyGenerator` 均注入近期对话窗口，仍严格遵守「只依据 `ChatFacts`、不编造价格与承诺」。
+
+### D-34 上线并发中间件选型：一期引入 Redis，暂不上 RabbitMQ（已确认，2026-12-11）
+
+- **背景**：上线后多账号并发提问与 AI 出题（35–60 秒）需要解决多 Worker 状态共享与防重入问题，评估是否引入 Redis 与 RabbitMQ。
+- **结论**：
+  1. **一期引入 Redis 7**：`shared/infrastructure/memory/` 提供 `RedisMemoryStore` 实现 `MemoryPort`，通过配置 `MEMORY_BACKEND=in_memory|redis` 与 `REDIS_URL` 切换（开发与自动化测试默认 `in_memory`）。统一承载多 Worker 共享的短期记忆、学员身份缓存与后续出题防重锁。
+  2. **一期不引入 RabbitMQ**：单台 ECS 上 RabbitMQ 内存与运维成本过高；一期通过 **MySQL 8 + Redis 7 + uvicorn 多 Worker + Nginx（`proxy_read_timeout 180s`、`proxy_buffering off`）** 应对并发。
+  3. **二期演进预留**：若后续出现高并发考试排队需求，复用已有 Redis 配合轻量异步队列（如 ARQ）将出题接口演进为异步任务轮询，不另增重型 MQ。
+
 ---
 
 ## 附录 A　外部课程系统接口实测（2026-12-10）
