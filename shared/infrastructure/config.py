@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     practice_max_minutes: int = 120
     practice_daily_limit: int = 2
     exam_daily_limit: int = 1
-    video_completed_progress_threshold: float = 0.8
+    video_completed_progress_threshold: float = 80.0
     generation_timeout_seconds: int = 90
 
     # Admin auth
