@@ -2,6 +2,18 @@
 
 > 保持简短、以最新状态为主。新增记录写在上方，旧记录可滚动精简。
 
+## 2026-12-11｜P3 Day3 application 编排层（TDD，已通过门禁）
+
+- 分支 `feat/self_practice-domain`（沿用 P2 分支）；组长已合并 P2 放行 P3。
+- TDD：先写注入 Fake 端口的失败单测再实现。新增 25 个编排测试（`tests/self_practice/unit/test_start_service.py`、`test_submit_service.py`），Fake 在 `tests/self_practice/fakes.py`。
+- `application/service.py`：`PracticeService` 编排 6 用例（available_videos / start / chapter_exam / submit / history / detail），构造注入 5 端口 + 配置（时长边界/每日限额/阈值），不硬编码。
+- 编排顺序：start = 限额→已购→过滤已学完→时长→内容→出题→落库；chapter-exam = 限额→已购→读 summary→过滤空→固定出题（不复用）。
+- submit：`_grade_one` 把 LLMUnavailableError / 任意批改异常降级为 `pending_review`（is_correct=None、score=None、feedback「待人工复核」），不抛 50001（ACC-013）；summarize_score 仅 GRADED 计入 total/full。
+- `application/dtos.py`：application↔interface 边界 DTO（无框架依赖），题型用 D-13 前端枚举。
+- 修正 2 处测试问题：Fake 的 status 应为 `GradeStatus.GRADED` 枚举（非字符串，否则 summarize 用 `is` 判定失效）；LLM 不可用测试 Fake 应抛 `LLMUnavailableError`。
+- 门禁 CHECK PASSED：ruff / format / pytest **182 passed** / lint-imports 9 kept / 前端全绿。
+- **未写 infrastructure/interface**；停在 P3 阶段边界等授权进 P4。
+
 ## 2026-12-11｜全员同步（main 10e604b）对齐确认
 
 - 已 `git fetch origin --prune`：无新提交，`origin/main` = `10e604b`；本分支 `feat/self_practice-domain` 已基于它（behind 0 / ahead 1），无需再 rebase。
