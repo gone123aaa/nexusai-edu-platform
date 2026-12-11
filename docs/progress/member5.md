@@ -102,3 +102,13 @@
 - **桌面 1440×900**：6 页全部逐一对比——首页、登录、所有课程、我的课程、个人中心、404，布局/颜色/字号/间距与基准一致 ✅。课程封面显示兜底图标是外部图床在 headless 环境加载不到（新旧源码 `el-image`+error 兜底逐行相同），非代码问题。
 - **移动端 390×844**：旧工程原本无移动基准，本次补截 6 页存入 `docs/ui-baseline/mobile-*-390x844.png`（共 15 张基准：9 桌面 + 6 移动）。新旧 6 页逐一对比一致 ✅。两处分类标签差异（课程页分类数、我的课程子分类 pill）均在开启 `VITE_USE_MOCK=true` 后恢复一致——根因是 D-20 接口空窗期（`GET /api/v1/sales/subjects` 未合并 + mock 默认关），非迁移缺陷，接口就绪后关 mock 即可。
 - **结论**：迁移验收通过（D-01）；按 D-02 删除 `frontend-legacy/`（含旧 node_modules 未入库）。验收截图/脚本存 `.workbuddy/verify/`（git 本地忽略），未污染仓库。
+
+## 9. 阶段 4 后台管理端前端接入真实 API（2026-12-11）
+
+- **分支**：`feat/admin-console-frontend`（基于最新 `origin/main` `dd3714e`，AI 入口提交 `c6ff81b` 已随其 PR 合入 main；阶段 4 提交 `67a8015` 落在 main 顶端，ahead 1 / behind 0）。
+- **鉴权隔离**：`src/admin/utils/auth.js` 用独立 cookie key `admin_token`（前台学员为 `gj_token`，互不覆盖）；`src/admin/api/request.js` 为独立 axios 实例（`/api/v1/admin`、`Authorization: Bearer`、`code===0`、`40100` 清 token 跳登录、`40300` 无权限提示）。
+- **状态与路由**：`stores/admin.js`（FR-025 角色矩阵 admin 全模块 / teacher 课程+题目+会话 / sales 线索+会话，后端 `require_roles` 兜底）；`router/index.js` 加鉴权守卫（先 fetchMe 再放行、按 module 拦截越权）；`Login.vue` 调登录 + `Dashboard.vue` 侧边栏角色菜单/顶栏/退出 + `Profile.vue` 账号信息。
+- **业务页**：`Courses.vue`（FR-026 只读，price 数字）、`Questions.vue`（FR-027 列表/详情/上下架）、`Leads.vue`（FR-028 列表筛选/跟进状态，手机号后端已脱敏）、`Conversations.vue`（FR-029 列表/详情，sources 按公共字段 title/snippet/score 渲染）。
+- **题型常量**：新增 `src/constants/questionTypes.js`，与后端 D-13 `QuestionType` 四值严格对齐。
+- **门禁**（最新 main 基线上复跑）：`scripts/check.ps1` **CHECK PASSED** —— ruff PASS、pytest **267 passed**、lint-imports **9 kept / 0 broken**、frontend lint PASS（1 既有 warning：SvgIcon v-html）、frontend build PASS（双入口 + 全部 admin 模块产物）。
+- **下一步**：开发者在 Gitee 建 PR 合入 main；后台界面端到端联调需 8008 后端 + 种子账号（admin/teacher/sales）就绪。
