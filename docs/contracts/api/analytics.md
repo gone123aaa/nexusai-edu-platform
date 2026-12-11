@@ -146,8 +146,9 @@
 
 ### 5.8 视频完成判定
 
-- `progress >= VIDEO_COMPLETED_PROGRESS_THRESHOLD`（默认 0.8）。
-- `progress` 的取值范围（0–1 或 0–100）待 T1 实测确认；当前实现按 0–1 处理，确定后只调整 mbz 适配器的换算，不改变本契约的阈值语义。
+- 外部 mbz 的 `progress` 取值为 **0–100**（T1 实测确认）。
+- `progress >= VIDEO_COMPLETED_PROGRESS_THRESHOLD`（默认 **80.0**）视为已完成，闭区间。
+- 阈值从 `get_settings().video_completed_progress_threshold` 读取，不硬编码；判定由 domain 纯函数 `count_completed_videos(videos, threshold)` 完成。
 
 ## 6. 错误码
 

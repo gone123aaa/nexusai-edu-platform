@@ -49,7 +49,7 @@ class VideoProgress:
         video_id: 视频 id（外部 id，字符串）。
         course_id: 所属课程 id。
         title: 视频标题。
-        progress: 学习进度，0–1（取值范围待 T1 实测确认，见契约 §5.8）。
+        progress: 学习进度，0–100（外部 mbz 口径，T1 实测确认，见契约 §5.8）。
     """
 
     video_id: str

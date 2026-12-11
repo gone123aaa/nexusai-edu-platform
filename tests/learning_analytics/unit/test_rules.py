@@ -160,15 +160,16 @@ class TestSubjectiveAverage:
 
 class TestCompletedVideos:
     def test_empty_list_is_zero(self):
-        assert count_completed_videos([], 0.8) == 0
+        assert count_completed_videos([], 80.0) == 0
 
     def test_threshold_is_inclusive(self):
+        # 外部进度为 0–100 刻度，正好 80 算已完成，79 不算。
         videos = [
-            VideoProgress(video_id="v1", course_id="c1", title="一", progress=0.8),
-            VideoProgress(video_id="v2", course_id="c1", title="二", progress=0.79),
-            VideoProgress(video_id="v3", course_id="c2", title="三", progress=1.0),
+            VideoProgress(video_id="v1", course_id="c1", title="一", progress=80.0),
+            VideoProgress(video_id="v2", course_id="c1", title="二", progress=79.0),
+            VideoProgress(video_id="v3", course_id="c2", title="三", progress=100.0),
         ]
-        assert count_completed_videos(videos, 0.8) == 2
+        assert count_completed_videos(videos, 80.0) == 2
 
 
 class TestLastActiveAt:

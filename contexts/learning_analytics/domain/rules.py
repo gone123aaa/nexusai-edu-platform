@@ -140,10 +140,13 @@ def count_completed_videos(videos: Sequence[VideoProgress], threshold: float) ->
 
     Args:
         videos: 已购课程下的全部视频。
-        threshold: 完成阈值（`VIDEO_COMPLETED_PROGRESS_THRESHOLD`，默认 0.8）。
+        threshold: 完成阈值，与外部进度同刻度（默认 80.0）。
 
     Returns:
-        进度 `>= threshold` 的视频数；阈值取闭区间，正好 0.8 算已完成。
+        进度 `>= threshold` 的视频数；阈值取闭区间，正好 80 算已完成。
+
+    外部 mbz 的 `progress` 是 0–100 刻度（契约 §5.8），因此阈值默认
+    80.0，而不是 0–1 刻度下的 0.8。
     """
     return sum(1 for video in videos if video.progress >= threshold)
 
