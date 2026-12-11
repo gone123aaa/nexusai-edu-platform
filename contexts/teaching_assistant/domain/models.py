@@ -1,0 +1,104 @@
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+
+
+@dataclass(frozen=True, slots=True)
+class MarkdownSection:
+    """A heading-delimited Markdown section with source metadata."""
+
+    heading_path: tuple[str, ...]
+    text: str
+    char_start: int
+    video_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentChunk:
+    """A deterministic knowledge-base chunk ready for index construction."""
+
+    chunk_id: str
+    doc_name: str
+    heading_path: tuple[str, ...]
+    video_id: str | None
+    text: str
+    char_start: int
+
+
+@dataclass(frozen=True, slots=True)
+class RetrievedChunk:
+    """A document chunk returned by the retriever with a relevance score."""
+
+    chunk: DocumentChunk
+    score: float
+
+
+@dataclass(frozen=True, slots=True)
+class SourceItem:
+    """A source returned in the public teaching SSE contract."""
+
+    title: str
+    snippet: str
+    score: float
+    doc_name: str
+    heading_path: tuple[str, ...]
+    chunk_id: str
+    video_id: str | None
+
+    def to_mapping(self) -> dict[str, Any]:
+        return {
+            "title": self.title,
+            "snippet": self.snippet,
+            "score": self.score,
+            "docName": self.doc_name,
+            "headingPath": list(self.heading_path),
+            "chunkId": self.chunk_id,
+            "videoId": self.video_id,
+        }
+
+
+class MessageRole(StrEnum):
+    USER = "user"
+    ASSISTANT = "assistant"
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationMessage:
+    """A teaching conversation message ready for persistence."""
+
+    message_id: str
+    conversation_id: str
+    student_id: str
+    role: MessageRole
+    message: str
+    sources: tuple[SourceItem, ...]
+    created_at: datetime
+    source: str = "teaching"
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationSummary:
+    conversation_id: str
+    title: str
+    last_message: str
+    message_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationSummaryPage:
+    items: tuple[ConversationSummary, ...]
+    page: int
+    page_size: int
+    total: int
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationMessagesPage:
+    conversation_id: str
+    items: tuple[ConversationMessage, ...]
+    page: int
+    page_size: int
+    total: int
