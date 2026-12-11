@@ -25,7 +25,8 @@ from shared.infrastructure.db.session import get_session_factory
 from shared.infrastructure.embeddings import get_embeddings
 from shared.infrastructure.external.mbz_client import MbzClient
 from shared.infrastructure.llm.factory import get_llm
-from shared.infrastructure.memory.in_memory import InMemoryStore
+from shared.infrastructure.memory.port import MemoryPort
+from shared.infrastructure.memory.redis_store import create_memory_store
 
 _FAQ_INDEX_PATH = Path(__file__).resolve().parents[3] / "storage" / "sales_faq_index.json"
 
@@ -41,9 +42,9 @@ def get_subject_tree_service() -> SubjectTreeService:
 
 
 @lru_cache(maxsize=1)
-def get_memory_store() -> InMemoryStore:
-    """Shared in-process store for conversation state (sales only)."""
-    return InMemoryStore()
+def get_memory_store() -> MemoryPort:
+    """Shared state backend: in_memory for dev/tests, Redis in production (D-34)."""
+    return create_memory_store(get_settings())
 
 
 @lru_cache(maxsize=1)

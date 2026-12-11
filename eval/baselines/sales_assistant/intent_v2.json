@@ -11,9 +11,9 @@
   "llmCalls": 21,
   "provider": "deepseek",
   "model": "qwen3.8-flash",
-  "promptSha256": "e0d7c1bfad409339",
+  "promptSha256": "614d067d95179d8c",
   "datasetId": "9f7430a6a636a7c8",
-  "commit": "c340e1e",
+  "commit": "a75bba4",
   "failures": [
     {
       "id": "sales-intent-021",

@@ -1,0 +1,36 @@
+{
+  "mode": "live",
+  "dataset": "multi_turn_v1.jsonl",
+  "scenarios": 4,
+  "turns": 11,
+  "intentCorrect": 11,
+  "intentAccuracy": 1.0,
+  "actionCorrect": 11,
+  "actionAccuracy": 1.0,
+  "queryChecked": 4,
+  "queryCorrect": 3,
+  "queryAccuracy": 0.75,
+  "llmCalls": 11,
+  "provider": "deepseek",
+  "model": "qwen3.8-flash",
+  "promptSha256": "614d067d95179d8c",
+  "datasetId": "0bc788e1623e8a8c",
+  "commit": "a75bba4",
+  "failures": [
+    {
+      "scenario": "sales-mt-002",
+      "turn": 3,
+      "message": "第一门课难吗",
+      "expectedIntent": "study_faq",
+      "actualIntent": "study_faq",
+      "expectedAction": "faq_answer",
+      "actualAction": "faq_answer",
+      "expectedQueryContains": "前端开发",
+      "rewrittenQuery": null,
+      "intentOk": true,
+      "actionOk": true,
+      "queryOk": false,
+      "passed": false
+    }
+  ]
+}

@@ -24,6 +24,14 @@ interface/       schemas、dependencies（装配点）、routes（SSE）
 3. `PreparedChat.events()`：流式 `delta`；**全部成功后才**写 user + assistant 两条记录，再发 `done`；流中失败只发 `error`。
 4. 留资：确定性抽取手机号 / 微信号 → `lead` 去重 upsert → VIP 报到（日志 + `vip_reported` 标记）。
 
+## 短期记忆与多轮追问（D-33 / D-34）
+
+- `ConversationState.recent_turns`：最近 6 轮（12 条）user / assistant，单条 ≤500 字，总历史 ≤2000 字；状态以 JSON dict 存 `MemoryPort`，TTL 2h。
+- `ConversationState.last_courses`：上一轮真实推荐的课程卡片（最多 5 门、简介 ≤120 字），支持「第一门课适合零基础吗」这类指代追问。
+- 分类器上下文带 `recentTurns` / `lastCourses`，指代追问时输出 `rewrittenQuery`；FAQ 检索优先使用改写后的 query。
+- 回复生成器把双边历史拼进 messages；`previousCourses` 只用于指代消解，**不能**当作课程 / FAQ 事实。
+- 状态通过 `create_memory_store()` 装配（`MEMORY_BACKEND=in_memory|redis`，D-34），业务代码只依赖 `MemoryPort`。
+
 ## 配置（`.env`，组长维护）
 
 | 变量 | 作用 |

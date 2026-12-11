@@ -2,7 +2,12 @@ import json
 
 import pytest
 
-from contexts.sales_assistant.domain.models import ConversationState, Intent
+from contexts.sales_assistant.domain.models import (
+    ChatTurn,
+    ConversationState,
+    CourseCard,
+    Intent,
+)
 from contexts.sales_assistant.domain.rules import parse_subject_tree
 from contexts.sales_assistant.infrastructure.intent_classifier import LlmIntentClassifier
 from shared.common.exception.base import LLMUnavailableError
@@ -53,6 +58,28 @@ def test_classify_includes_canonical_subject_options() -> None:
     assert payload["subjectOptions"][0]["parent"] == "人工智能"
     assert payload["subjectOptions"][0]["children"] == ["大模型应用开发岗"]
     assert "逐字复制" in llm.calls[0][0]["content"]
+
+
+def test_classify_parses_rewritten_query_and_includes_history() -> None:
+    llm = FakeLLMAdapter(
+        [json.dumps({"intent": "study_faq", "rewrittenQuery": "示例课程 零基础 适合吗"})]
+    )
+    classifier = LlmIntentClassifier(llm, tree_port=_TreePort())
+    state = ConversationState(
+        "c1",
+        recent_turns=(
+            ChatTurn("user", "有哪些课"),
+            ChatTurn("assistant", "推荐示例课程"),
+        ),
+        last_courses=(CourseCard("c1", "示例课程", 60, "简介"),),
+    )
+
+    decision = classifier.classify("第一门适合零基础吗", state)
+
+    assert decision.rewritten_query == "示例课程 零基础 适合吗"
+    payload = json.loads(llm.calls[0][1]["content"])
+    assert payload["recentTurns"][0] == {"role": "user", "text": "有哪些课"}
+    assert payload["lastCourses"] == ["示例课程"]
 
 
 def test_classify_retries_once_after_invalid_json() -> None:

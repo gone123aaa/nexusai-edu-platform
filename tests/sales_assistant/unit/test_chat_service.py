@@ -401,6 +401,36 @@ def test_empty_message_is_rejected() -> None:
     assert harness.log.calls == []
 
 
+def test_faq_search_uses_rewritten_query_for_follow_up() -> None:
+    harness = Harness(
+        decision=IntentDecision(Intent.STUDY_FAQ, rewritten_query="示例课程 零基础"),
+        faq_hits=[FaqHit("faq-1", "零基础", "可以学。", 0.9)],
+        replier=FakeReplier(["可以学"]),
+    )
+
+    events = harness.run("第一门适合零基础吗")
+
+    assert harness.faq.calls[0][0] == "示例课程 零基础"
+    assert events[-1].sources[0].faq_id == "faq-1"
+
+
+def test_course_turn_remembers_last_courses_and_assistant_turn() -> None:
+    courses = [CourseCard("c1", "示例课程", 88, "简介")]
+    harness = Harness(
+        decision=IntentDecision(
+            Intent.DIRECTION_GUIDE, parent_hint="人工智能", child_hint="大模型应用开发岗"
+        ),
+        courses=courses,
+        replier=FakeReplier(["推荐这门课"]),
+    )
+
+    harness.run("人工智能 大模型应用开发岗")
+
+    assert harness.state.state.last_courses == tuple(courses)
+    assert harness.state.state.recent_turns[-1].role == "assistant"
+    assert harness.state.state.recent_turns[-1].text == "推荐这门课"
+
+
 def test_reply_failure_does_not_write_conversation_log() -> None:
     state = ConversationState("c1", parent_id="1", child_id="11")
     harness = Harness(

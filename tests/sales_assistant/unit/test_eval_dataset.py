@@ -58,3 +58,18 @@ def test_v2_follows_leader_rulings() -> None:
     assert samples["sales-intent-004"]["expected"]["intent"] == "course_intro"
     assert samples["sales-intent-005"]["expected"]["action"] == "courses"
     assert samples["sales-intent-007"]["expected"]["action"] == "courses"
+
+
+def test_multi_turn_dataset_is_well_formed() -> None:
+    scenarios = _load(DATASET_DIR / "multi_turn_v1.jsonl")
+
+    assert len(scenarios) >= 4
+    for scenario in scenarios:
+        assert len(scenario["turns"]) >= 2
+        for turn in scenario["turns"]:
+            assert turn["message"].strip()
+            assert turn["expectedIntent"] in {intent.value for intent in Intent}
+            assert turn["expectedAction"] in ALLOWED_ACTIONS
+            if "expectedQueryContains" in turn:
+                assert isinstance(turn["expectedQueryContains"], str)
+                assert turn["expectedQueryContains"].strip()

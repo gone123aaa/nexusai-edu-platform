@@ -25,6 +25,7 @@ class _IntentPayload(BaseModel):
     intent: Intent
     parent_hint: str | None = Field(default=None, alias="parentHint")
     child_hint: str | None = Field(default=None, alias="childHint")
+    rewritten_query: str | None = Field(default=None, alias="rewrittenQuery")
 
 
 class LlmIntentClassifier:
@@ -44,7 +45,8 @@ class LlmIntentClassifier:
     def classify(self, message: str, state: ConversationState) -> IntentDecision:
         context: dict[str, object] = {
             "message": message,
-            "recentMessages": list(state.recent_user_messages[-3:]),
+            "recentTurns": [{"role": turn.role, "text": turn.text} for turn in state.recent_turns],
+            "lastCourses": [course.title for course in state.last_courses],
             "parentHint": state.parent_id,
             "childHint": state.child_id,
         }
@@ -78,6 +80,7 @@ class LlmIntentClassifier:
                 intent=payload.intent,
                 parent_hint=_clean(payload.parent_hint),
                 child_hint=_clean(payload.child_hint),
+                rewritten_query=_clean(payload.rewritten_query),
             )
         return IntentDecision(Intent.DIRECTION_GUIDE)
 

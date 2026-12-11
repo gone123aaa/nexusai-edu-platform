@@ -38,6 +38,8 @@ from contexts.sales_assistant.domain.rules import (
     fallback_text,
     has_invalid_phone_attempt,
     next_step,
+    remember_assistant_message,
+    remember_courses,
     remember_user_message,
     selection_for,
     validate_contact,
@@ -137,7 +139,14 @@ class SalesChatService:
         if routed_intent is Intent.DIRECTION_GUIDE and next_step(state) is DirectionStep.READY:
             routed_intent = Intent.COURSE_INTRO
 
-        plan = self._route(conversation_id, tree, state, normalized, routed_intent)
+        plan = self._route(
+            conversation_id,
+            tree,
+            state,
+            normalized,
+            routed_intent,
+            faq_query=decision.rewritten_query or None,
+        )
         state = replace(state, last_intent=plan.intent)
         self._state.save(state)
 
@@ -164,6 +173,8 @@ class SalesChatService:
         state: ConversationState,
         message: str,
         intent: Intent,
+        *,
+        faq_query: str | None = None,
     ) -> _Plan:
         if intent is Intent.DIRECTION_GUIDE:
             return _Plan(intent=intent, fixed_text=direction_prompt(tree, state))
@@ -194,9 +205,10 @@ class SalesChatService:
             )
 
         if intent in (Intent.ENROLLMENT_FAQ, Intent.STUDY_FAQ):
+            query = faq_query or message
             hits = tuple(
                 hit
-                for hit in self._faq.search(message, top_k=self._faq_top_k)
+                for hit in self._faq.search(query, top_k=self._faq_top_k)
                 if hit.score >= self._faq_score_threshold
             )
             if not hits:
@@ -265,6 +277,7 @@ class SalesChatService:
         intent: Intent,
         subject: SubjectSelection | None,
         sources: tuple[FaqHit, ...],
+        courses: tuple[CourseCard, ...],
     ) -> str:
         source_payload = [
             {
@@ -276,13 +289,19 @@ class SalesChatService:
             for hit in sources
         ]
         meta = {"intent": intent.value, "subject": _subject_meta(subject)}
-        return self._log.append_turn(
+        message_id = self._log.append_turn(
             conversation_id=conversation_id,
             user_message=user_message,
             assistant_message=assistant_message,
             sources=source_payload,
             meta=meta,
         )
+        state = self._state.load(conversation_id)
+        state = remember_assistant_message(state, assistant_message)
+        if courses:
+            state = remember_courses(state, courses)
+        self._state.save(state)
+        return message_id
 
 
 class PreparedChat:
@@ -340,6 +359,7 @@ class PreparedChat:
             intent=self._intent,
             subject=self._subject,
             sources=self._sources,
+            courses=self._courses,
         )
         yield ChatDone(
             message_id=message_id,

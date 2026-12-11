@@ -137,12 +137,22 @@ class StoredLead:
 
 
 @dataclass(frozen=True)
+class ChatTurn:
+    """One short-term memory turn: user or assistant (D-33)."""
+
+    role: str
+    text: str
+
+
+@dataclass(frozen=True)
 class ConversationState:
     conversation_id: str
     parent_id: str | None = None
     child_id: str | None = None
     last_intent: Intent | None = None
     recent_user_messages: tuple[str, ...] = field(default_factory=tuple)
+    recent_turns: tuple[ChatTurn, ...] = field(default_factory=tuple)
+    last_courses: tuple[CourseCard, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)
@@ -152,6 +162,7 @@ class IntentDecision:
     intent: Intent
     parent_hint: str | None = None
     child_hint: str | None = None
+    rewritten_query: str | None = None
 
 
 @dataclass(frozen=True)

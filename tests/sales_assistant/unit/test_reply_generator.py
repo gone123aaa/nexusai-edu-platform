@@ -1,5 +1,6 @@
 from contexts.sales_assistant.domain.models import (
     ChatFacts,
+    ChatTurn,
     ConversationState,
     CourseCard,
     FaqHit,
@@ -48,6 +49,37 @@ def test_faq_prompt_uses_only_retrieved_snippets() -> None:
     assert "报名分三步。" in user_payload
     assert "FAQ 片段" in system_prompt
     assert "不要编造" in system_prompt
+
+
+def test_reply_generator_includes_bilateral_history() -> None:
+    llm = FakeLLMAdapter(["回答"])
+    generator = LlmReplyGenerator(llm)
+    facts = ChatFacts(
+        intent=Intent.STUDY_FAQ,
+        message="第一门适合零基础吗",
+        state=ConversationState(
+            "c1",
+            recent_turns=(
+                ChatTurn("user", "有哪些课"),
+                ChatTurn("assistant", "推荐示例课程"),
+                ChatTurn("user", "第一门适合零基础吗"),
+            ),
+            last_courses=(CourseCard("c1", "示例课程", 60, "简介"),),
+        ),
+        faq_hits=(FaqHit("faq-1", "零基础", "可以。", 0.9),),
+    )
+
+    list(generator.stream_reply(facts))
+
+    messages = llm.calls[0]
+    assert [message["role"] for message in messages] == [
+        "system",
+        "user",
+        "assistant",
+        "user",
+    ]
+    assert messages[1]["content"] == "有哪些课"
+    assert "previousCourses" in messages[-1]["content"]
 
 
 def test_unknown_intent_falls_back_to_generic_prompt() -> None:

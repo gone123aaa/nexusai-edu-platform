@@ -34,13 +34,14 @@ class LlmReplyGenerator:
 
     def stream_reply(self, facts: ChatFacts) -> Iterator[str]:
         system_prompt = self._prompts.get(facts.intent, self._generic)
-        messages = [
-            {"role": "system", "content": system_prompt},
-            {
-                "role": "user",
-                "content": _facts_json(facts),
-            },
-        ]
+        history = list(facts.state.recent_turns)
+        # The latest user turn is the current message; it goes in the facts
+        # payload instead of being duplicated as a history message.
+        if history and history[-1].role == "user":
+            history = history[:-1]
+        messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+        messages.extend({"role": turn.role, "content": turn.text} for turn in history)
+        messages.append({"role": "user", "content": _facts_json(facts)})
         yield from self._llm.stream(messages, temperature=0.3)
 
 
@@ -64,6 +65,12 @@ def _facts_payload(facts: ChatFacts) -> dict[str, Any]:
             {"title": hit.title, "snippet": hit.snippet, "score": hit.score}
             for hit in facts.faq_hits
         ],
+        "previousCourses": [
+            {"title": course.title, "durationMinutes": course.duration_minutes}
+            for course in facts.state.last_courses
+        ]
+        if facts.intent in (Intent.ENROLLMENT_FAQ, Intent.STUDY_FAQ)
+        else [],
     }
 
 

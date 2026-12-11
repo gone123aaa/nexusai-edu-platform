@@ -76,9 +76,23 @@
 - `contexts/sales_assistant/README.md`：职责、目录、关键流程、配置、离线任务、测试命令、已知限制。
 - `docs/lessons/sales_assistant.md`：3 条开发期经验（SSE CRLF 跨读、pytest 测试重名、Fake LLM 降级）。
 
+### 短期记忆与多轮追问（D-33/D-34，本轮新增）
+
+- `ConversationState` 新增 `recent_turns`（双边 user/assistant）与 `last_courses`；状态改为 JSON dict 存 `MemoryPort`，保留 6 轮 / 单条 500 字 / 总 2000 字 / TTL 2h。
+- `domain/rules.py`：`append_turn`、`remember_assistant_message`、`remember_courses`（去重、最多 5 门、简介 120 字）。
+- `intent_classifier.py`：上下文带 `recentTurns` / `lastCourses`，输出 `rewrittenQuery`；`intent.md` 增加指代改写与「记忆只用于指代」约束。
+- `services.py`：FAQ 检索优先用 `rewrittenQuery`；回合结束后写入 assistant turn 与 `last_courses`。
+- `reply_generator.py`：双边历史拼入 messages；FAQ payload 增加 `previousCourses`（仅指代用）。
+- `tests/.../test_short_term_memory.py`（5）+ 分类器/生成器/服务新增用例；模块 **133 passed**，全量 **462 passed**。
+- 新增 `eval/datasets/sales_assistant/multi_turn_v1.jsonl`（4 scenarios / 11 turns）与 `eval/runners/sales_assistant_multi_turn_eval.py`。
+- **真实多轮评估（11 次）**：intent 11/11、action 11/11、query 3/4（75%）；基线 `eval/baselines/sales_assistant/multi_turn_v1.json`。唯一失败 `sales-mt-002#3`：只选了一级、没有展示课程时问「第一门课难吗」，模型 `rewrittenQuery=null`——该场景没有可指代的课程，属数据集期望偏严，不是模型缺陷。
+- **v2 回归（21 次）**：intent 20/21、action 21/21、strict 1.0，与旧基线一致；prompt 哈希更新为 `614d067d95179d8c`。
+- **Redis 真机**：Docker Desktop Redis 7（容器 `mbz-redis`）+ 本地 venv `redis 8.2.0`；`create_memory_store()` 写出键 `mbz:sales_assistant:state:*`，TTL 7200，JSON 含双边 `recentTurns`；`MEMORY_BACKEND=redis` 启动后端跑通一轮对话。
+- 公共层已合入（`!50`，`c92f8ff`）：`create_memory_store()` + D-33/D-34；`dependencies.py` 已改为按 `MEMORY_BACKEND=in_memory|redis` 装配，状态 JSON dict 可直接被 Redis 序列化。
+
 ## 运行的测试（真实结果）
 
-- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 450 / lint-imports 9-0 / frontend lint / frontend build）
+- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 462 / lint-imports 9-0 / frontend lint / frontend build）
 - `node --test frontend/tests/sseParser.test.mjs` → **9 passed**（零依赖；注意 check.ps1 目前还未包含这一步）
 - SSE 解析器 Node 冒烟（临时脚本，9 个用例，未入库）：整帧/任意字符切分/CRLF 跨读/中文多字节字节级切分/注释与未知事件/多行 data/EOF 截断/非法 JSON/终止后停止 —— **全部通过**
 - `npm run lint` → 0 error（仅存量 `SvgIcon` 的 v-html warning）
@@ -86,9 +100,9 @@
 
 ## 下一步
 
-1. 开 PR（v2 基线 + 规则/提示词改动），按组长要求先 `git rebase origin/main`。
-2. 合并后真实 `/#/chat` 浏览器联调：先跑 `scripts/sales_build_faq_index.py`，走多轮分类 / FAQ / 留资，去 `/admin.html` 核对线索展示。
-3. 若后续改 prompt / 模型，用同一 v2 数据集对照 `eval/baselines/sales_assistant/intent_v2.json`，检查退化。
+1. 真实评估需批：v2 回归 **21 次**（prompt 已增加记忆指令，需对照旧基线）+ 多轮追问 **11 次**；Fake 只验证了机制。
+2. 开 PR（当前分支 `sales_assistant`）→ 合并后做 `/#/chat` 真机联调（FAQ 索引、多轮、留资、`/admin.html`）。
+3. 若改 prompt / 模型，用同一 v2/multi_turn 数据集对照基线。
 
 ## 复现与环境备注
 

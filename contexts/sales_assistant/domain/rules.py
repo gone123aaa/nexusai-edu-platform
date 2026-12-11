@@ -9,6 +9,7 @@ import re
 from dataclasses import replace
 
 from contexts.sales_assistant.domain.models import (
+    ChatTurn,
     ContactCandidate,
     ContactType,
     ConversationState,
@@ -21,6 +22,14 @@ from contexts.sales_assistant.domain.models import (
     SubjectSelection,
     SubjectTree,
 )
+
+# Short-term memory limits (D-33): 6 rounds max, 500 chars per turn, 2000 chars total.
+MAX_TURNS = 12
+MAX_TURN_CHARS = 500
+MAX_HISTORY_CHARS = 2000
+MAX_USER_MESSAGES = 6
+MAX_COURSES = 5
+MAX_COURSE_DESCRIPTION = 120
 
 _PHONE_PATTERN = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
 _PHONE_FULL_PATTERN = re.compile(r"^1[3-9]\d{9}$")
@@ -314,14 +323,66 @@ def direction_prompt(tree: SubjectTree, state: ConversationState) -> str:
 
 
 def remember_user_message(
-    state: ConversationState, message: str, *, limit: int = 6
+    state: ConversationState, message: str, *, limit: int = MAX_USER_MESSAGES
 ) -> ConversationState:
-    """Keep a short rolling window of user messages for the intent classifier."""
-    text = (message or "").strip()
-    if not text or limit <= 0:
+    """Append a user turn to short-term memory (D-33)."""
+    updated = append_turn(state, "user", message)
+    if limit == MAX_USER_MESSAGES:
+        return updated
+    recent = updated.recent_user_messages[-limit:] if limit > 0 else ()
+    return replace(updated, recent_user_messages=recent)
+
+
+def remember_assistant_message(state: ConversationState, message: str) -> ConversationState:
+    """Append an assistant turn to short-term memory (D-33)."""
+    return append_turn(state, "assistant", message)
+
+
+def append_turn(state: ConversationState, role: str, text: str) -> ConversationState:
+    """Append one bilateral turn, enforcing the window and size limits."""
+    if role not in {"user", "assistant"}:
+        raise ValueError(f"不支持的 turn role: {role}")
+    normalized = _clip_text(text, MAX_TURN_CHARS)
+    if not normalized:
         return state
-    recent = (*state.recent_user_messages, text)[-limit:]
-    return replace(state, recent_user_messages=recent)
+    turns: tuple[ChatTurn, ...] = (*state.recent_turns, ChatTurn(role=role, text=normalized))
+    while len(turns) > MAX_TURNS or _history_chars(turns) > MAX_HISTORY_CHARS:
+        turns = turns[1:]
+        if not turns:
+            break
+    user_messages = tuple(turn.text for turn in turns if turn.role == "user")[-MAX_USER_MESSAGES:]
+    return replace(state, recent_turns=turns, recent_user_messages=user_messages)
+
+
+def remember_courses(
+    state: ConversationState, courses: tuple[CourseCard, ...] | list[CourseCard]
+) -> ConversationState:
+    """Remember the last recommended courses for follow-up reference resolution."""
+    selected: list[CourseCard] = []
+    seen: set[str] = set()
+    for course in courses:
+        if course.course_id in seen:
+            continue
+        seen.add(course.course_id)
+        selected.append(
+            replace(course, description=_clip_text(course.description, MAX_COURSE_DESCRIPTION))
+        )
+        if len(selected) >= MAX_COURSES:
+            break
+    if not selected:
+        return state
+    return replace(state, last_courses=tuple(selected))
+
+
+def _clip_text(text: str, limit: int) -> str:
+    normalized = (text or "").strip()
+    if len(normalized) <= limit:
+        return normalized
+    return normalized[: limit - 1].rstrip() + "…"
+
+
+def _history_chars(turns: tuple[ChatTurn, ...]) -> int:
+    return sum(len(turn.text) for turn in turns)
 
 
 def _root_by_id(tree: SubjectTree, root_id: str) -> SubjectNode | None:
