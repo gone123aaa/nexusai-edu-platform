@@ -21,20 +21,23 @@
 - `frontend/src/views/chat/components/sseParser.js`：纯 JS 增量 SSE 解析（CRLF 跨读取、多行 data、注释/id/retry 忽略、terminated 后停止、EOF 截断、非法 JSON 报 protocol）。
 - `frontend/src/views/chat/components/useChatStream.js`：`useChatStream({ url, headers, signal, onDelta, onDone, onError, onFinally })` → `{ start, abort, streaming }`；fetch + `TextDecoder(stream:true)`；错误统一 `{ kind, status?, code?, message, traceId? }`；40101 不跳转、由页面处理。
 - `frontend/src/views/chat/components/ChatPanel.vue`：纯展示；props `messages/loading/error/placeholder/disabled/emptyText`，emits `send/retry/stop/source-click`；溯源渲染 `title/snippet/score`。
+- `frontend/src/views/chat/index.vue`：双标签容器（游客默认营销、登录默认答疑，`?tab=` 可覆盖；`import.meta.glob` 自动接入 `sales/`、`teaching/` 子页面，缺文件时占位）。
+- `frontend/src/router/modules/chat.js`：`/chat` 路由（公开，`meta.title = AI 助手`）。
 
 ## 运行的测试（真实结果）
 
-- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 148 / lint-imports 9-0 / frontend lint / frontend build）
+- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 234 / lint-imports 9-0 / frontend lint / frontend build）
 - SSE 解析器 Node 冒烟（临时脚本，9 个用例，未入库）：整帧/任意字符切分/CRLF 跨读/中文多字节字节级切分/注释与未知事件/多行 data/EOF 截断/非法 JSON/终止后停止 —— **全部通过**
 - `npm run lint` → 0 error（仅存量 `SvgIcon` 的 v-html warning）
 - `npm run build` → 成功
 
 ## 下一步
 
-1. 本 PR 合并后通知组员 3：pull main 即可 import 两个组件。
-2. 阶段 2 剩余：`domain/faq_chunking.py` + `data/faq/faq.md`。
-3. 阶段 3：`SalesChatService` 编排（注入 Fake 端口）+ 多轮分类引导 + 留资。
-4. 前端：`views/chat/index.vue`（标签容器）+ `views/chat/sales/` 营销页。
+1. 本 PR 合并后通知组员 3：pull main 即可走 `/chat` 入口验收；`views/chat/teaching/index.vue` 合入后容器会自动接入。
+2. 「我的课程」里的 AI 助手入口按钮在组员 5 的 `views/my-courses/index.vue`，需他们加 `router.push('/chat')`（跨模块）。
+3. 阶段 2 剩余：`domain/faq_chunking.py` + `data/faq/faq.md`。
+4. 阶段 3：`SalesChatService` 编排（注入 Fake 端口）+ 多轮分类引导 + 留资。
+5. 前端：`views/chat/sales/` 营销页（先 mock）。
 
 ## 复现与环境备注
 
