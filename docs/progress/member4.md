@@ -4,8 +4,9 @@
 
 ## 当前状态
 
-**阶段：P1 — 契约草案 + domain（冻结前修改已完成）**
-状态：**P1 完成并已按组长要求完成冻结前修改**：`开发文档.md` 重命名为 `README.md`；薄弱点改为先按原始比值判 `< 0.6` 再舍入；趋势 / 薄弱点过滤空 `courseId`；提取 `calculate_accuracy`；`grade_status` 改用 `GradeStatus` 枚举；契约 §4 引用改为 §5.7；端口 docstring 去掉 `SQLAlchemyError`。domain 单测 44 条通过。P2 已获组长许可，可继续推进。
+**阶段：P2 — application 编排（P1 冻结前修改已完成）**
+状态：**P1 完成并已按组长要求完成冻结前修改**：`开发文档.md` 重命名为 `README.md`；薄弱点改为先按原始比值判 `< 0.6` 再舍入；趋势 / 薄弱点过滤空 `courseId`；提取 `calculate_accuracy`；`grade_status` 改用 `GradeStatus` 枚举；契约 §4 引用改为 §5.7；端口 docstring 去掉 `SQLAlchemyError`。
+**P2 已完成**：`application/analytics_service.py` 编排身份校验、mbz 读取、本地作答读取、统计、逐项归因兜底；Fake 端口测试覆盖 40300、mbz 整体失败、归因单项兜底、题干去重/截断/上限、阈值注入。本模块单测 **52 passed**。
 
 ## 已确认的决策
 
@@ -39,6 +40,8 @@
 | `contexts/learning_analytics/README.md` | 模块文件索引（原 `开发文档.md`，按组长要求重命名） |
 | `tests/learning_analytics/unit/*` | 新建，domain 单测（P1） |
 | `contexts/learning_analytics/domain/*` | 新建，domain 模型 / 端口 / 纯函数（P1） |
+| `contexts/learning_analytics/application/analytics_service.py` | 新建，学情总览用例编排（P2） |
+| `tests/learning_analytics/unit/test_analytics_service.py` | 新建，Fake 端口编排测试（P2） |
 
 ## 环境与基线
 
@@ -68,9 +71,9 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q
 - 前端：组员 5 的 Vue 3 + Vite 骨架已在 main（Element Plus、Pinia、echarts 5.6）；`src/router/modules/analytics.js` 为占位、`mock/<模块>.js` 自动扫描、`src/utils/request/api.js` 与 `mbz.js` 就绪。`docs/ui-baseline/` 仍缺学情看板截图；`src/views/analytics/`、`src/api/analytics.js`、`mock/analytics.js` 待我实现（P5）。
 - 分支：已 rebase 到 main `d5f5e7b`；远端名为 `orign`（不是 `origin`）。`scripts/check.ps1` 内部固定用 `origin`，本机 fetch/变更文件检测会静默跳过，已在本轮说明。
 
-## 下一步（P2，已获组长许可）
+## 下一步（P3，待开发者授权）
 
-1. `application/analytics_service.py`：编排「读 mbz → 读作答 → 统计 → 逐项归因 → 组装总览」。
-2. 测试用 Fake 端口 + 假仓储，覆盖 mbz 失败整体 50002、归因逐项兜底、空数据。
+1. `infrastructure/`：SQLite 只读仓储（`practice_session` / `practice_answer` / `practice_question`）、mbz 适配器（`shared` 的 `MbzClient`）、LLM 归因适配器 + prompt。
+2. 装配层读取 `get_settings().video_completed_progress_threshold`（默认 0.8），由 P4 的 `interface/dependencies.py` 传入 `AnalyticsService`。
 3. 主观题题型集合已由 domain 直接引用 `shared.common.constants.question_types.SUBJECTIVE_QUESTION_TYPES`（D-13），装配层无需再传入。
-4. 进度阈值读取 `get_settings().video_completed_progress_threshold`（默认 0.8，不硬编码）。
+4. P2 测试中的进度阈值由构造参数注入，未读配置；配置读取在 P4 接线时验证。

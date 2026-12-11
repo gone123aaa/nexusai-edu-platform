@@ -16,7 +16,9 @@
 | `contexts/learning_analytics/domain/models.py` | 领域数据模型：判分状态、已购课程、视频进度、作答记录、画像、趋势点、薄弱点、总览 | `GradeStatus`、`PurchasedCourse`、`VideoProgress`、`GradedAnswer`（`question_type: QuestionType`）、`LearningProfile`、`MasteryPoint`、`WeakPoint`、`AnalyticsOverview`、`WeakPointCourse` |
 | `contexts/learning_analytics/domain/ports.py` | 端口契约：学习进度、练习记录、薄弱点归因 | `StudyProgressPort`、`PracticeRecordReader`、`AttributionPort`、`AttributionRequest` |
 | `contexts/learning_analytics/domain/rules.py` | 确定性统计纯函数与阈值常量 | `is_counted_answer`、`calculate_accuracy`、`calculate_overall_accuracy`、`calculate_subjective_average`、`count_completed_videos`、`find_last_active_at`、`build_mastery_trend`、`find_weak_points`、`resolve_course_titles`、`fallback_attribution` |
+| `contexts/learning_analytics/application/analytics_service.py` | 学情总览用例编排：校验身份、读 mbz 与本地作答、调 domain 统计、逐项归因兜底 | `AnalyticsService.get_student_overview`、`AnalyticsService._build_weak_point`、`_collect_wrong_stems` |
 | `tests/learning_analytics/unit/test_rules.py` | domain 统计规则单测（含边界：空数据、pending_review、时区跨日、排序、并列、原始比值阈值、空 courseId） | — |
+| `tests/learning_analytics/unit/test_analytics_service.py` | 应用服务编排测试（Fake 端口：组装、40300、mbz 失败、归因逐项兜底、题干去重截断、阈值注入） | — |
 | `tests/learning_analytics/unit/test_models.py` | 领域模型不可变性与默认值 | — |
 | `docs/contracts/api/analytics.md` | 学情 API 契约（草案 v0.1，待组长冻结） | — |
 | `docs/progress/member4.md` | 本人进度、已确认决策、测试结果、下一步 | — |
@@ -27,7 +29,7 @@
 - `domain` 不导入 FastAPI / SQLAlchemy / LLM SDK / application / interface。
 - `domain` 只依赖标准库与 `shared`：`shared.common.util.date_util`（`CHINA_TZ`）、`shared.common.constants.question_types`（`QuestionType`）。
 - 题型一律使用 `QuestionType` / `SUBJECTIVE_QUESTION_TYPES`，从 `shared.common.constants.question_types` 导入，不手写题型字符串（D-13）。
-- application / infrastructure / interface 在 P2–P4 补齐，新增文件后同步本表。
+- application 在 P2 补齐（`analytics_service.py`）；infrastructure / interface 在 P3–P4 补齐，新增文件后同步本表。
 
 ## 常用命令
 
