@@ -24,20 +24,25 @@
 - `frontend/src/views/chat/index.vue`：双标签容器（游客默认营销、登录默认答疑，`?tab=` 可覆盖；`import.meta.glob` 自动接入 `sales/`、`teaching/` 子页面，缺文件时占位）。
 - `frontend/src/router/modules/chat.js`：`/chat` 路由（公开，`meta.title = AI 助手`）。
 
+### FAQ 知识库（本轮新增）
+
+- `contexts/sales_assistant/domain/faq_chunking.py`：`chunk_faq(markdown) -> tuple[FaqChunk, ...]`，按 `###` 切块、`<!-- faq-id: ... -->` 生成稳定 ID、重复 ID / 空内容报 `ValueError`、CRLF 归一、深层标题保留在正文。
+- `data/faq/faq.md`：17 个问答条目（报名 / 学习 / 方向 / 服务 / 价格政策），只写通用说明，不写真实价格与就业承诺（D-28）。
+- `tests/sales_assistant/unit/test_faq_chunking.py`：9 个用例，含真实 FAQ 文件的 ID 唯一性、非空、长度 ≤400 校验。
+
 ## 运行的测试（真实结果）
 
-- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 234 / lint-imports 9-0 / frontend lint / frontend build）
+- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 276 / lint-imports 9-0 / frontend lint / frontend build）
 - SSE 解析器 Node 冒烟（临时脚本，9 个用例，未入库）：整帧/任意字符切分/CRLF 跨读/中文多字节字节级切分/注释与未知事件/多行 data/EOF 截断/非法 JSON/终止后停止 —— **全部通过**
 - `npm run lint` → 0 error（仅存量 `SvgIcon` 的 v-html warning）
 - `npm run build` → 成功
 
 ## 下一步
 
-1. 本 PR 合并后通知组员 3：pull main 即可走 `/chat` 入口验收；`views/chat/teaching/index.vue` 合入后容器会自动接入。
-2. 「我的课程」里的 AI 助手入口按钮在组员 5 的 `views/my-courses/index.vue`，需他们加 `router.push('/chat')`（跨模块）。
-3. 阶段 2 剩余：`domain/faq_chunking.py` + `data/faq/faq.md`。
-4. 阶段 3：`SalesChatService` 编排（注入 Fake 端口）+ 多轮分类引导 + 留资。
-5. 前端：`views/chat/sales/` 营销页（先 mock）。
+1. 阶段 3：`SalesChatService` 编排（注入 Fake 端口，TDD）——多轮分类引导、FAQ 阈值、留资去重、同事务成对写。
+2. 阶段 4：infrastructure（Mbz 课程适配器、本地 JSON FAQ 索引、`lead` / `conversation_message` 仓储、状态、VIP 标记）+ interface（`POST /api/v1/sales/chat` SSE）。
+3. 前端：`views/chat/sales/` 营销页（先 mock 后真接口）。
+4. 跨模块待办：「我的课程」入口按钮（组员 5）；前端 `vitest`（待组长）。
 
 ## 复现与环境备注
 
