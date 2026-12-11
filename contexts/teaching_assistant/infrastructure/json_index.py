@@ -73,7 +73,7 @@ def build_json_index(
 ) -> None:
     """Rebuild the local teaching index atomically."""
 
-    vectors = embeddings.embed_documents([chunk.text for chunk in chunks])
+    vectors = embeddings.embed_documents([_embedding_text(chunk) for chunk in chunks])
     if len(vectors) != len(chunks):
         raise ValueError("embedding count does not match chunk count")
 
@@ -101,6 +101,12 @@ def build_json_index(
         encoding="utf-8",
     )
     temporary_path.replace(output_path)
+
+
+def _embedding_text(chunk: DocumentChunk) -> str:
+    """Keep heading context in the vector while preserving raw snippet text."""
+
+    return "\n".join((*chunk.heading_path, chunk.text))
 
 
 def _cosine_similarity(left: Sequence[float], right: Sequence[float]) -> float:

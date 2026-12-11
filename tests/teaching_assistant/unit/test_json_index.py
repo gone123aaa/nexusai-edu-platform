@@ -40,9 +40,9 @@ def test_json_index_builds_and_retrieves_by_cosine_similarity(tmp_path: Path) ->
     ]
     embeddings = _StubEmbeddings(
         {
-            "注意力": [1.0, 0.0],
-            "编码器": [0.8, 0.6],
-            "无关": [-1.0, 0.0],
+            "课程\na\n注意力": [1.0, 0.0],
+            "课程\nb\n编码器": [0.8, 0.6],
+            "课程\nc\n无关": [-1.0, 0.0],
             "注意力是什么": [1.0, 0.0],
         }
     )
