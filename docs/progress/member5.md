@@ -82,3 +82,16 @@
 - **D-29 聊天 SSE**：`api.js` 已保持常规 JSON 封装（`code==0`、`X-Mbz-Token`、`40101` 跳登录），SSE 流式由组员2在公共聊天组件用 fetch 实现；本模块无需改动。
 - **验证**：`npm.cmd run lint` PASS（0 errors，1 warning: SvgIcon v-html）；`npm.cmd run build` PASS（9.70s，双入口 + sales mock 打包）。
 - **待办**：D-20 改动与 admin.md 冻结尚在 `feat/frontend-skeleton` 分支工作区/已 commit 状态，待统一 push；PR 仍需开发者在 Gitee 网页创建。前端骨架 PR 合并是最高优先级（`AGENTS.md`/组长）：解除其他 4 人前端阻塞。`frontend-legacy/` 按 D-02 迁移验收后再删（`/my-courses`、`/ucenter` 仍未真实账号截图核对）。
+
+## 8. 阶段 3 后台管理端四层 TDD 实现（2026-12-11 10:00）
+
+- **分支**：`feat/admin-console-backend`（基于最新 `origin/main`，已 rebase 对齐组员 4 学情模块与组长种子/lint 修复；ahead 1 / behind 0）。前端骨架分支已由组长 squash 合入 main（`b4bf472`），前台阻塞已解除。
+- **四层落地**（`contexts/admin_console/`，全在组员 5 归属范围）：
+  - `domain/`：`models.py`（dataclass + AdminRole/ConversationSource/FollowStatus/QuestionStatus 枚举）、`rules.py`（角色菜单 + 会话 source 隔离纯函数）、`ports.py`（6 个 Protocol 端口）。不导入任何框架/SDK。
+  - `application/services.py`：5 个用例服务（Auth/Course/Question/Lead/Conversation），只依赖 domain 端口；题型校验复用 `QuestionType`（D-13）、role 来源隔离、手机号脱敏、错误码严格取自 `codes.py`。
+  - `infrastructure/`：`auth_adapter.py`（bcrypt + HS256 JWT）、`course_adapter.py`（`MbzClient` 只读调 `getFrontCourseList`，price 保持数字）、`repositories.py`（SQLAlchemy 查 4 张表，手机号 `mask_phone` 脱敏、sources JSON 原样透传、id 转字符串、时间 ISO 化）。
+  - `interface/`：`schemas.py`（camelCase Pydantic）、`dependencies.py`（组合根 + `require_roles` 角色守卫）、`routes.py`（FR-025~029 共 10 个接口，前缀 `/api/v1/admin`）。
+- **JWT secret**：`dependencies.py` 用 `settings.admin_jwt_secret`，空值给开发兜底常量（保证端到端可跑）；生产必须配置 `ADMIN_JWT_SECRET`。组长种子 `data/seed/admin_users.json`（admin/teacher/sales + bcrypt）已合入 main，本次不改（组长归属）。
+- **测试**：`tests/admin_console/` 17 个新测试（domain 规则 / 仓储脱敏与来源隔离 / 用例编排 / API 端到端含三角色登录 + 越权矩阵 + 10 接口）；用 conftest 临时 SQLite 注入种子账号（明文密码 Admin@123456 / Teacher@123456 / Sales@123456 由开发者提供，运行时 bcrypt 哈希）。
+- **门禁**：`scripts/check.ps1` **CHECK PASSED** —— ruff / format / pytest **96 passed**（含全组测试）/ lint-imports **9 kept / 0 broken**（组长修复的 `api 只依赖 interface` 契约已生效）/ 前端 lint（1 既有 warning）+ build 全绿。全程未改 `pyproject.toml`、`data/seed/` 等组长归属文件。
+- **下一步**：push 分支 + 给 PR 链接；阶段 4 `admin.html` 接真实 API（待排期）。导航入口问题已回复组长：学情看板/练习/AI 助手放「我的课程」内嵌入口，顶部导航保持 4 项不动（避免破坏视觉基准）。
