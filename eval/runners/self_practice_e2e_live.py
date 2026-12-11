@@ -1,10 +1,15 @@
-"""脚本级端到端验收：真 token + 千问 flash + 真 SQLite 覆盖浏览器验收等价路径。
+"""脚本级端到端验收：真 token + 真 SQLite 覆盖浏览器验收等价路径。
 
 与 pytest 自动化测试（一律 Fake、禁止触网）严格分离：本脚本只在开发者明确授权
-（§9.2）后手动运行，发起真实网络调用（mbz-edu.cn 外部接口 + 千问 flash）。
+（§9.2）后手动运行，发起真实网络调用（mbz-edu.cn 外部接口 + 大模型）。
+
+LLM 统一走 `get_llm(settings)`，由本地 `.env` 的 `LLM_PROVIDER` 唯一决定，无环境变量
+静默劫持。想用千问 flash：在 `.env` 配 `LLM_PROVIDER=deepseek`、
+`DEEPSEEK_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1`、
+`DEEPSEEK_API_KEY=<dashscope key>`、`DEEPSEEK_MODEL=qwen-flash`（shared 的
+DeepSeekAdapter 本身即 OpenAI 兼容适配器）。
 
 前置（凭据只从环境变量读取，不写入脚本/仓库/日志）：
-- ALI_KEY：千问 flash 的 dashscope key；
 - MBZ_TOKEN：测试账号登录 token（单次登录获取，全程复用，避免高频登录风控）。
   可在 shell 里单次登录注入：
       RESP=$(curl -sS -X POST 'https://www.mbz-edu.cn/educenter/member/login' \\
@@ -46,7 +51,6 @@ from contexts.self_practice.infrastructure.mbz_adapter import (  # noqa: E402
     MbzPurchasedCourseAdapter,
     MbzVideoContentAdapter,
 )
-from contexts.self_practice.infrastructure.qwen_llm import build_qwen_llm  # noqa: E402
 from contexts.self_practice.infrastructure.repository import SqlPracticeRepository  # noqa: E402
 from contexts.self_practice.interface.dependencies import (  # noqa: E402
     PracticeActor,
@@ -57,6 +61,7 @@ from shared.infrastructure.config import Settings  # noqa: E402
 from shared.infrastructure.db.base import Base  # noqa: E402
 from shared.infrastructure.db.session import create_db_engine  # noqa: E402
 from shared.infrastructure.external.mbz_client import MbzClient  # noqa: E402
+from shared.infrastructure.llm.factory import get_llm  # noqa: E402
 
 COURSE_ID = "1947866074820304898"  # 第五模块 Transformer 热身赛（D-19）
 STUDENT_ID = "s-e2e-live"  # 脚本级验收固定身份（覆盖 actor，不走 getMemberInfo）
@@ -137,13 +142,19 @@ def _check(resp: Any, label: str) -> dict[str, Any]:
 
 def main() -> None:
     token = _env("MBZ_TOKEN")
-    if not _env("ALI_KEY"):
-        raise SystemExit("未设置系统环境变量 ALI_KEY（千问 flash key）")
     if not token:
         raise SystemExit("未设置环境变量 MBZ_TOKEN（请先单次登录，token 只存内存）")
 
-    print(f"ALI_KEY: SET (len={len(_env('ALI_KEY'))}); MBZ_TOKEN: SET (len={len(token)})")
-    print("provider=qwen model=qwen-flash; 全程单次登录 token 复用，不回显 token")
+    settings = Settings(_env_file=None)
+    provider = settings.llm_provider.strip().lower()
+    if provider == "fake":
+        raise SystemExit(
+            "当前 .env 的 LLM_PROVIDER=fake，端到端验收需真实 LLM；"
+            "请配 LLM_PROVIDER=deepseek + DEEPSEEK_API_KEY（千问 flash 亦走此路径）"
+        )
+
+    print(f"provider={provider} model={settings.deepseek_model}; MBZ_TOKEN: SET (len={len(token)})")
+    print("LLM 由 .env 的 LLM_PROVIDER 唯一决定；全程单次登录 token 复用，不回显 token")
 
     # ignore_cleanup_errors：Windows 上 SQLite 句柄偶发延迟释放，避免掩盖真实验收结果。
     with tempfile.TemporaryDirectory(prefix="sp_e2e_live_", ignore_cleanup_errors=True) as tmp:
@@ -151,8 +162,8 @@ def main() -> None:
         Base.metadata.create_all(engine)
         session = Session(engine)
 
-        llm = CountingLLM(build_qwen_llm(timeout_seconds=90))
-        client = MbzClient.from_settings(Settings(_env_file=None))
+        llm = CountingLLM(get_llm(settings))
+        client = MbzClient.from_settings(settings)
         service = PracticeService(
             video_content=MbzVideoContentAdapter(client),
             purchased_course=MbzPurchasedCourseAdapter(client),
@@ -166,15 +177,15 @@ def main() -> None:
             progress_threshold=80.0,
         )
 
-        app = create_app(settings=Settings(_env_file=None))
+        app = create_app(settings=settings)
         app.dependency_overrides[current_practice_actor] = lambda: PracticeActor(
             token=token, student_id=STUDENT_ID
         )
         app.dependency_overrides[get_practice_service] = lambda: service
 
         report: dict[str, Any] = {
-            "provider": "qwen",
-            "model": "qwen-flash",
+            "provider": provider,
+            "model": settings.deepseek_model,
             "courseId": COURSE_ID,
             "steps": [],
         }
