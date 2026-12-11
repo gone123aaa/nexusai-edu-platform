@@ -11,6 +11,7 @@
         <div class="actions">
           <el-button :icon="Refresh" :loading="loading" @click="fetchCourses">刷新</el-button>
           <el-button @click="router.push('/courses')">浏览所有课程</el-button>
+          <el-button type="primary" @click="router.push('/chat')">AI 助手</el-button>
         </div>
       </header>
 
