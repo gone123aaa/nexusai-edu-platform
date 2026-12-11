@@ -93,7 +93,7 @@ X-Mbz-Token: <学员外部 token>
 ```
 
 - `durationSeconds` 单位秒、带小数，前端展示时换算为分钟（D-19）。
-- 「已学完」用 `progress >= get_settings().video_completed_progress_threshold` 判定（默认 `0.8`，按 `0–1` 刻度，**不硬编码**）；当前测试账号 progress 为 0（D-19 T1），联调用 Fake 数据覆盖。
+- 「已学完」用 `progress >= get_settings().video_completed_progress_threshold` 判定（默认 `80.0`，按 `0–100` 百分制刻度，**不硬编码**；已于 2026-12-11 经 T1 实测确认，看完实测为 `89.0–99.0`）。
 - 前端展示的时长是秒，前端勾选后即时计算累计时长并拦截（2700–7200 秒，即 45–120 分钟）；后端在 start 时再校验一次（D-08）。
 
 **错误码**：`40000`（缺 courseId）、`40101`（缺/过期 token）、`40300`（未购该课程）、`50002`（外部系统不可用）。
@@ -102,7 +102,7 @@ X-Mbz-Token: <学员外部 token>
 
 ## 2. POST /api/v1/practice/start
 
-**作用**：发起自主练习。前置步骤与校验顺序固定：**每日限额 → 已购校验 → 过滤已学完视频 → 时长范围 → 读取视频内容 → 复用/出题**（D-08）。其中「过滤已学完视频」指后端对每个 `videoId` 校验 `progress >= get_settings().video_completed_progress_threshold`（默认 0.8），未学完的视频不纳入出题；被拒请求不占用每日次数、不调用 LLM。
+**作用**：发起自主练习。前置步骤与校验顺序固定：**每日限额 → 已购校验 → 过滤已学完视频 → 时长范围 → 读取视频内容 → 复用/出题**（D-08）。其中「过滤已学完视频」指后端对每个 `videoId` 校验 `progress >= get_settings().video_completed_progress_threshold`（默认 `80.0`，`0–100` 百分制），未学完的视频不纳入出题；被拒请求不占用每日次数、不调用 LLM。
 
 **请求**：
 
