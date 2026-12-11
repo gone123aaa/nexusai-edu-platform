@@ -2,64 +2,44 @@
 
 > 只保留最新状态；完整设计见 `docs/contracts/api/sales.md`，汇报见群。
 
-## 当前状态（2026-12-10）
+## 当前状态（2026-12-11）
 
-- 分支 `sales_assistant`，已同步 `origin/main`（`b4bf472`：Vite 前端骨架 + 门户迁移 + admin 契约 + D-13/D-18/D-20/D-29 修订 + teaching 契约冻结）。
-- 阶段：Day 1（契约 + 种子数据）。**尚未开始写实现代码**。
-- 环境：`.venv` 已建好（Python 3.11.18），后端门禁通过。
+- 分支 `sales_assistant`，基于 `main` `10e604b`；阶段 2 第一批（分类树接口 + domain 核心）已完成并提交。
+- 全量门禁通过：`pytest` 148 passed、`ruff`、`lint-imports` 9 kept / 0 broken、前端 lint + build。
 
 ## 已完成
 
-- 只读检查：AGENTS、decisions、architecture、contracts、SRS 相关段落、`shared/` 与 `api/` 实际代码。
-- `docs/contracts/api/sales.md` v0.4：
-  - SSE 三事件、`done` 字段、`sources` / `subjectOptions` 结构；
-  - 新增免登录 `GET /api/v1/sales/subjects`（D-20）：`data` 为分类树数组本身，`icon` 用 Element Plus 组件名；
-  - 写入语义（同事务成对写、失败不留半轮）、降级口径、错误码；
-  - 已按 main 合并后的 D-18 / D-20 / D-29 与 `architecture.md` §8.1 / §8.2 对齐。
-- `data/seed/subjects.json`：4 个一级 / 11 个二级（D-20 实测 id），`icon` 已改为 `Cpu` / `Monitor` / `Connection` / `Coin`，与门户 `iconMap` 一致。
-- `.venv` + `requirements.txt` 全部依赖安装完成（66 个包）。
+- `GET /api/v1/sales/subjects` 垂直切片：domain 解析 → `SubjectTreePort` → JSON 加载器（校验 + 进程内缓存）→ application 服务 → Pydantic schema → 路由；`data` 为一级分类数组。
+- domain 模型：`Intent` / `ContactType` / `FollowStatus` / `DirectionStep` / `OptionLevel` / `FallbackReason` / `SubjectNode` / `SubjectTree` / `SubjectSelection` / `SubjectOption` / `CourseCard`（无 price/lessonNum）/ `FaqHit` / `ContactCandidate` / `LeadDraft` / `StoredLead` / `ConversationState` / `IntentDecision` / `ChatFacts`。
+- domain 纯函数：`parse_subject_tree` / `find_root` / `find_child` / `apply_hints` / `next_step` / `selection_for` / `build_options` / `detect_contacts` / `validate_contact` / `fallback_text` / `to_course_card`。
+- 9 个端口（分类器、分类树、课程、FAQ、回复生成、线索、VIP、会话记录、会话状态）。
+- `tests/sales_assistant/` 52 个新用例（分类树/非法载荷、选择推进、联系方式、兜底话术、时长换算、loader、API 冒烟）。
 
 ## 已确认决策
 
-- **D-13**：题型常量唯一定义在 `shared/common/constants/question_types.py`；**对营销模块无影响**。
-- **D-18**（修订）：FAQ 检索用 `EmbeddingsPort` + 本地 JSON 向量索引 + 余弦；Milvus Lite 仅作可选适配器。
-- **D-20**（修订）：`data/seed/subjects.json` 唯一来源；`GET /api/v1/sales/subjects` 供门户课程页调用，前端不再维护 `subjects.js`。
-- **D-29**（修订）：营销 `done` 允许可选 `sources`（默认 `[]`）与 `subjectOptions`；`sources` 公共字段 `title` / `snippet` / `score`，营销扩展 `faqId`。
-- 与组员 3 对齐：`delta` / `done` / `error` 分帧、同事务成对写、`source` 隔离、公共解析器归组员 2；teaching 契约已冻结。
-
-## 前端现状（main 已合并 Vite 骨架）
-
-- 已有且归我维护：`frontend/src/api/sales.js`（目前只有 `getSubjectTree`）、`frontend/src/router/modules/chat.js`（占位 `export default []`）、`frontend/mock/sales.js`（分类树 mock）。
-- **缺失、需要我新建**：`frontend/src/views/chat/`（`index.vue` + `components/` + `sales/`）。聊天 UI 阶段开始前先补这三块。
-- 前端分类树已改为 `App.vue` 顶层调 `loadSubjectTree()`，消费 `res.data` 数组；我的接口契约已按此对齐。
+- D-13 题型常量对营销无影响；D-18 FAQ 用 `EmbeddingsPort` + 本地 JSON 索引；D-20 `subjects.json` 唯一来源 + `GET /sales/subjects`；D-29 `sources` / `subjectOptions` 与统一溯源结构。
+- `pyproject.toml` 的 import-linter 误报已由组长修复（`allow_indirect_imports = true`）。
 
 ## 运行的测试（真实结果）
 
-- `.venv\Scripts\python.exe -m pytest -q` → **26 passed**
-- `.venv\Scripts\python.exe -m ruff check .` → **All checks passed**
-- `.venv\Scripts\lint-imports.exe` → **9 kept, 0 broken**
-- `scripts/check.ps1 -SkipFrontend` → **PASS**（frontend SKIP：`node_modules` 未安装；需要时在 `frontend/` 执行 `npm install` 后跑完整门禁）
-- `.venv\Scripts\python.exe -m pip check` → **No broken requirements found**
+- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 148 / lint-imports 9-0 / frontend lint / frontend build）
+- `.venv\Scripts\python.exe -m pytest -q` → **148 passed**
 
-## 未完成 / 下一步
+## 下一步
 
-1. 得到授权后提交 `docs/contracts/api/sales.md`、`data/seed/subjects.json`、`docs/progress/member2.md`，push `sales_assistant` 并开 PR 冻结。
-2. 冻结后进入阶段 2：domain 纯函数 + 端口（TDD）。
-3. 前端阶段：新建 `views/chat/` 三块，先接 mock 再换真实 SSE。
+1. 等 PR 合并；合并后按需 rebase。
+2. 阶段 2 剩余：FAQ 切块纯函数（配合 `data/faq/faq.md`）。
+3. 阶段 3：`SalesChatService` 编排（注入 Fake 端口）+ 多轮分类引导 + 留资。
+4. 前端：`frontend/src/views/chat/components/`（`useChatStream.js`、`ChatPanel.vue`）+ `views/chat/sales/`。
 
 ## 复现与环境备注
 
 ```powershell
-git branch --show-current
-git log --oneline HEAD..origin/main
-.venv\Scripts\python.exe -m pytest -q
-powershell -ExecutionPolicy Bypass -File scripts/check.ps1 -SkipFrontend
-```
-
-- **本机沙箱限制**：子进程 Python 不能写 `C:\Users\...\AppData\Local`（pip cache / TEMP 都会被拒）。运行 pip / pytest 前需把 `TEMP`、`TMP` 指到工作区内可写目录，例如：
-
-```powershell
+$env:Path = "$PWD\.venv\Scripts;$env:Path"
 $env:TEMP = "$PWD\.venv\tmp"; $env:TMP = $env:TEMP
+pytest -q
+powershell -ExecutionPolicy Bypass -File scripts/check.ps1
 ```
 
-  否则 pip 会挂起、pytest 的临时目录会回落到仓库根目录。
+- **本机沙箱限制**：子进程（python / ruff）只能写工作区**根目录**，不能写子目录；格式化写回用文件编辑工具，`ruff format --check` 仍可校验。
+- `pytest` 临时目录指向 `.venv\tmp`，避免回落到仓库根目录。
