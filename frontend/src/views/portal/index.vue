@@ -28,6 +28,7 @@
           <div class="hero-actions">
             <el-button @click="router.push('/courses')">浏览所有课程</el-button>
             <button type="button" class="hero-ghost" @click="router.push('/my-courses')">进入我的课程</button>
+            <button type="button" class="hero-ghost" @click="router.push('/chat')">AI 助手</button>
           </div>
           <div class="hero-controls" role="group" aria-label="视频轮播">
             <button
