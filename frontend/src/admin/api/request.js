@@ -26,6 +26,9 @@ function redirectToLogin() {
 
 adminService.interceptors.response.use(
   (response) => {
+    if (response.data instanceof Blob) {
+      return response.data
+    }
     const res = response.data
     if (res && res.code === 0) {
       return res

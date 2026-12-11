@@ -1,5 +1,7 @@
 """Request schemas for the admin console (camelCase wire format, D-24)."""
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from contexts.admin_console.domain.models import AdminRole, FollowStatus, QuestionStatus
@@ -65,10 +67,33 @@ class ConversationListQuery(BaseModel):
     page_size: int = Field(default=20, ge=1, le=100, alias="pageSize")
 
 
+class DocumentDraftUpdateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    markdown: str = Field(min_length=1, max_length=500_000)
+    revision: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class DocumentPublishRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    revision: str = Field(pattern=r"^[0-9a-f]{64}$")
+    confirmed: bool
+
+
+class DocumentListQuery(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    target: Literal["teaching", "sales"] | None = None
+
+
 __all__ = [
     "AdminRole",
     "ConversationListQuery",
     "CourseListQuery",
+    "DocumentDraftUpdateRequest",
+    "DocumentListQuery",
+    "DocumentPublishRequest",
     "LeadFollowRequest",
     "LeadListQuery",
     "LoginRequest",

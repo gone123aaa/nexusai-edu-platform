@@ -12,15 +12,14 @@ from contexts.teaching_assistant.infrastructure.repositories import (
 from shared.infrastructure.config import Settings, get_settings
 from shared.infrastructure.db.session import get_session
 from shared.infrastructure.embeddings import get_embeddings
+from shared.infrastructure.knowledge import resolve_index_path
 from shared.infrastructure.llm.factory import get_llm
 from shared.infrastructure.memory.port import MemoryPort
 from shared.infrastructure.memory.redis_store import create_memory_store
 
-_PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _PROMPT_PATH = (
     Path(__file__).resolve().parent.parent / "infrastructure" / "prompts" / "teaching_answer.md"
 )
-_DEFAULT_INDEX_PATH = _PROJECT_ROOT / "storage" / "teaching" / "vector_index.json"
 
 
 @lru_cache(maxsize=1)
@@ -37,8 +36,9 @@ def get_teaching_service(
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> TeachingService:
+    index_path = resolve_index_path("teaching", settings)
     return TeachingService(
-        retriever=JsonKnowledgeRetriever(_DEFAULT_INDEX_PATH, get_embeddings(settings)),
+        retriever=JsonKnowledgeRetriever(index_path, get_embeddings(settings)),
         conversation_repository=SqlAlchemyConversationRepository(session),
         llm=get_llm(settings),
         memory=_get_memory_store(),

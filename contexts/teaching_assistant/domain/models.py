@@ -24,6 +24,9 @@ class DocumentChunk:
     video_id: str | None
     text: str
     char_start: int
+    doc_id: str | None = None
+    page: int | None = None
+    char_end: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,9 +48,11 @@ class SourceItem:
     heading_path: tuple[str, ...]
     chunk_id: str
     video_id: str | None
+    doc_id: str | None = None
+    page: int | None = None
 
     def to_mapping(self) -> dict[str, Any]:
-        return {
+        mapping: dict[str, Any] = {
             "title": self.title,
             "snippet": self.snippet,
             "score": self.score,
@@ -56,6 +61,12 @@ class SourceItem:
             "chunkId": self.chunk_id,
             "videoId": self.video_id,
         }
+        if self.doc_id is not None:
+            mapping["docId"] = self.doc_id
+        if self.page is not None:
+            mapping["page"] = self.page
+            mapping["pageLabel"] = f"第 {self.page} 页" if self.page > 0 else "未知页码"
+        return mapping
 
 
 class MessageRole(StrEnum):

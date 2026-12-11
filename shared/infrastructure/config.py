@@ -36,6 +36,14 @@ class Settings(BaseSettings):
     teaching_score_threshold: float = 0.55
     sales_faq_score_threshold: float = 0.5
 
+    # Local PDF / Markdown Knowledge Ingestion
+    marker_command: str = "./models/marker-pdf/Scripts/marker_single.exe"
+    knowledge_storage_dir: str = "./storage/knowledge"
+    teaching_index_path: str = "./storage/teaching/vector_index.json"
+    sales_faq_index_path: str = "./storage/sales_faq_index.json"
+    pdf_chunk_size: int = 500
+    pdf_chunk_overlap: int = 80
+
     # External mbz-edu.cn
     mbz_base_url: str = "https://www.mbz-edu.cn"
     mbz_timeout_seconds: int = 10

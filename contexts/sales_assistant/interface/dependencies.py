@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from pathlib import Path
 
 from contexts.sales_assistant.application.services import (
     SalesChatService,
@@ -24,11 +23,10 @@ from shared.infrastructure.config import get_settings
 from shared.infrastructure.db.session import get_session_factory
 from shared.infrastructure.embeddings import get_embeddings
 from shared.infrastructure.external.mbz_client import MbzClient
+from shared.infrastructure.knowledge import resolve_index_path
 from shared.infrastructure.llm.factory import get_llm
 from shared.infrastructure.memory.port import MemoryPort
 from shared.infrastructure.memory.redis_store import create_memory_store
-
-_FAQ_INDEX_PATH = Path(__file__).resolve().parents[3] / "storage" / "sales_faq_index.json"
 
 
 @lru_cache(maxsize=1)
@@ -57,7 +55,9 @@ def get_sales_chat_service() -> SalesChatService:
         tree_port=get_subject_tree_port(),
         classifier=LlmIntentClassifier(llm, tree_port=get_subject_tree_port()),
         catalog=MbzCourseCatalog(MbzClient.from_settings(settings)),
-        faq_retriever=JsonFaqIndexRetriever(_FAQ_INDEX_PATH, get_embeddings(settings)),
+        faq_retriever=JsonFaqIndexRetriever(
+            resolve_index_path("sales", settings), get_embeddings(settings)
+        ),
         reply_generator=LlmReplyGenerator(llm),
         lead_repository=SqlLeadRepository(session_factory),
         vip_reporter=LoggingVipReporter(session_factory),

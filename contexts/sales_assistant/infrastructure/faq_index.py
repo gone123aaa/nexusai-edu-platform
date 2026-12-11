@@ -51,6 +51,7 @@ class JsonFaqIndexRetriever:
     def __init__(self, path: str | Path, embeddings: EmbeddingsPort) -> None:
         self._path = Path(path)
         self._embeddings = embeddings
+        self._cached_mtime_ns: int | None = None
         self._chunks: list[dict[str, Any]] | None = None
 
     def search(self, query: str, *, top_k: int = 3) -> list[FaqHit]:
@@ -71,9 +72,10 @@ class JsonFaqIndexRetriever:
         ]
 
     def _load(self) -> list[dict[str, Any]]:
-        if self._chunks is not None:
-            return self._chunks
         try:
+            stat = self._path.stat()
+            if self._chunks is not None and self._cached_mtime_ns == stat.st_mtime_ns:
+                return self._chunks
             payload = json.loads(self._path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             raise InternalError(
@@ -81,6 +83,7 @@ class JsonFaqIndexRetriever:
             ) from exc
         if not isinstance(payload, dict) or not isinstance(payload.get("chunks"), list):
             raise InternalError("FAQ 索引格式不合法")
+        self._cached_mtime_ns = stat.st_mtime_ns
         self._chunks = [entry for entry in payload["chunks"] if isinstance(entry, dict)]
         return self._chunks
 

@@ -1,9 +1,14 @@
 """Admin console HTTP endpoints (FR-025 ~ FR-029)."""
 
-from typing import Annotated
+from typing import Annotated, Literal
+from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
 
+from contexts.admin_console.application.document_import_service import (
+    MAX_PDF_BYTES,
+    AdminDocumentImportService,
+)
 from contexts.admin_console.application.services import (
     AdminAuthService,
     AdminConversationService,
@@ -20,18 +25,23 @@ from contexts.admin_console.interface.dependencies import (
     get_auth_service,
     get_conversation_service,
     get_course_service,
+    get_document_import_service,
     get_lead_service,
     get_question_service,
 )
 from contexts.admin_console.interface.schemas import (
     ConversationListQuery,
     CourseListQuery,
+    DocumentDraftUpdateRequest,
+    DocumentListQuery,
+    DocumentPublishRequest,
     LeadFollowRequest,
     LeadListQuery,
     LoginRequest,
     QuestionListQuery,
     QuestionStatusRequest,
 )
+from shared.common.exception.base import BadRequestError
 from shared.infrastructure.web.response import ok
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
@@ -151,3 +161,101 @@ def get_conversation(
 ) -> dict:
     role = AdminRole(claims["role"])
     return ok(service.get_conversation(role, conversation_id))
+
+
+@router.get("/documents")
+def list_documents(
+    query: Annotated[DocumentListQuery, Query()],
+    claims: AdminAll,
+    service: Annotated[AdminDocumentImportService, Depends(get_document_import_service)],
+) -> dict:
+    role = AdminRole(claims["role"])
+    return ok({"items": service.list_jobs(role, query.target)})
+
+
+@router.post("/documents")
+async def upload_document(
+    request: Request,
+    background: BackgroundTasks,
+    claims: AdminAll,
+    service: Annotated[AdminDocumentImportService, Depends(get_document_import_service)],
+    target: Literal["teaching", "sales"] = Query(default="teaching"),
+) -> dict:
+    role = AdminRole(claims["role"])
+    filename = unquote(request.headers.get("x-document-name", ""))
+    content = bytearray()
+    async for chunk in request.stream():
+        if len(content) + len(chunk) > MAX_PDF_BYTES:
+            raise BadRequestError("上传文件不能超过 32 MiB")
+        content.extend(chunk)
+    job, needs_conversion = service.create_upload_job(
+        role,
+        target=target,
+        filename=filename,
+        content=bytes(content),
+    )
+    if needs_conversion:
+        background.add_task(service.run_pdf_conversion, target, str(job["id"]))
+    return ok(job)
+
+
+@router.get("/documents/{job_id}")
+def get_document(
+    job_id: str,
+    claims: AdminAll,
+    service: Annotated[AdminDocumentImportService, Depends(get_document_import_service)],
+) -> dict:
+    role = AdminRole(claims["role"])
+    return ok(service.get_job(role, job_id))
+
+
+@router.get("/documents/{job_id}/pdf/pages/{page}")
+def get_document_pdf_page(
+    job_id: str,
+    page: int,
+    claims: AdminAll,
+    service: Annotated[AdminDocumentImportService, Depends(get_document_import_service)],
+) -> Response:
+    role = AdminRole(claims["role"])
+    image = service.get_pdf_page_image(role, job_id, page)
+    return Response(
+        content=image,
+        media_type="image/png",
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
+@router.put("/documents/{job_id}/draft")
+def update_document_draft(
+    job_id: str,
+    body: DocumentDraftUpdateRequest,
+    claims: AdminAll,
+    service: Annotated[AdminDocumentImportService, Depends(get_document_import_service)],
+) -> dict:
+    role = AdminRole(claims["role"])
+    return ok(
+        service.update_draft(
+            role,
+            job_id,
+            markdown=body.markdown,
+            revision=body.revision,
+        )
+    )
+
+
+@router.post("/documents/{job_id}/publish")
+def publish_document(
+    job_id: str,
+    body: DocumentPublishRequest,
+    claims: AdminAll,
+    service: Annotated[AdminDocumentImportService, Depends(get_document_import_service)],
+) -> dict:
+    role = AdminRole(claims["role"])
+    return ok(
+        service.publish_job(
+            role,
+            job_id,
+            revision=body.revision,
+            confirmed=body.confirmed,
+        )
+    )

@@ -103,6 +103,8 @@ def to_source_item(retrieved: RetrievedChunk) -> SourceItem:
         heading_path=retrieved.chunk.heading_path,
         chunk_id=retrieved.chunk.chunk_id,
         video_id=retrieved.chunk.video_id,
+        doc_id=retrieved.chunk.doc_id,
+        page=retrieved.chunk.page,
     )
 
 

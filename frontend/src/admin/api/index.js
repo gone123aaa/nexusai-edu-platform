@@ -49,3 +49,52 @@ export function fetchConversations(params) {
 export function fetchConversationDetail(conversationId) {
   return request({ url: `/conversations/${conversationId}`, method: 'get' })
 }
+
+// 知识库文档导入（支持 PDF / Markdown，可选 teaching / sales 目标库）
+export function fetchDocuments(params) {
+  return request({ url: '/documents', method: 'get', params })
+}
+
+export function uploadDocument(file, target) {
+  return request({
+    url: '/documents',
+    method: 'post',
+    params: { target },
+    data: file,
+    headers: {
+      'Content-Type': file.type || 'application/octet-stream',
+      'X-Document-Name': encodeURIComponent(file.name)
+    },
+    timeout: 120000
+  })
+}
+
+export function fetchDocumentDetail(jobId) {
+  return request({ url: `/documents/${jobId}`, method: 'get' })
+}
+
+export function fetchDocumentPdfPage(jobId, page) {
+  return request({
+    url: `/documents/${jobId}/pdf/pages/${page}`,
+    method: 'get',
+    responseType: 'blob',
+    timeout: 30000
+  })
+}
+
+export function updateDocumentDraft(jobId, markdown, revision) {
+  return request({
+    url: `/documents/${jobId}/draft`,
+    method: 'put',
+    data: { markdown, revision }
+  })
+}
+
+export function publishDocument(jobId, revision, confirmed) {
+  return request({
+    url: `/documents/${jobId}/publish`,
+    method: 'post',
+    data: { revision, confirmed },
+    timeout: 180000
+  })
+}

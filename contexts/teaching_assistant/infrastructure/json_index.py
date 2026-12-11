@@ -37,10 +37,15 @@ class JsonKnowledgeRetriever:
                     chunk=DocumentChunk(
                         chunk_id=str(item["chunkId"]),
                         doc_name=str(item["docName"]),
-                        heading_path=tuple(str(value) for value in item["headingPath"]),
+                        heading_path=tuple(str(value) for value in item.get("headingPath", [])),
                         video_id=str(item["videoId"]) if item.get("videoId") is not None else None,
                         text=str(item["text"]),
                         char_start=int(item["charStart"]),
+                        doc_id=str(item["docId"]) if item.get("docId") is not None else None,
+                        page=int(item["page"]) if item.get("page") is not None else None,
+                        char_end=(
+                            int(item["charEnd"]) if item.get("charEnd") is not None else None
+                        ),
                     ),
                     score=score,
                 )
@@ -81,17 +86,22 @@ def build_json_index(
     for chunk, vector in zip(chunks, vectors, strict=True):
         if not vector:
             raise ValueError("embedding vector must not be empty")
-        items.append(
-            {
-                "chunkId": chunk.chunk_id,
-                "docName": chunk.doc_name,
-                "headingPath": list(chunk.heading_path),
-                "videoId": chunk.video_id,
-                "text": chunk.text,
-                "charStart": chunk.char_start,
-                "vector": [float(value) for value in vector],
-            }
-        )
+        entry: dict[str, Any] = {
+            "chunkId": chunk.chunk_id,
+            "docName": chunk.doc_name,
+            "headingPath": list(chunk.heading_path),
+            "videoId": chunk.video_id,
+            "text": chunk.text,
+            "charStart": chunk.char_start,
+            "vector": [float(value) for value in vector],
+        }
+        if chunk.doc_id is not None:
+            entry["docId"] = chunk.doc_id
+        if chunk.page is not None:
+            entry["page"] = chunk.page
+        if chunk.char_end is not None:
+            entry["charEnd"] = chunk.char_end
+        items.append(entry)
 
     payload = {"version": INDEX_VERSION, "items": items}
     output_path.parent.mkdir(parents=True, exist_ok=True)

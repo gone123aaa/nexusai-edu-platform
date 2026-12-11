@@ -4,10 +4,12 @@ FastAPI dependencies and role guards live here (D-23); the application layer
 never imports infrastructure.
 """
 
+from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Depends, Header
 
+from contexts.admin_console.application.document_import_service import AdminDocumentImportService
 from contexts.admin_console.application.services import (
     AdminAuthService,
     AdminConversationService,
@@ -30,7 +32,9 @@ from contexts.admin_console.infrastructure.repositories import (
 from shared.common.exception.base import ForbiddenError, UnauthorizedError
 from shared.infrastructure.config import Settings, get_settings
 from shared.infrastructure.db.session import Session, get_session
+from shared.infrastructure.embeddings import get_embeddings
 from shared.infrastructure.external.mbz_client import MbzClient
+from shared.infrastructure.knowledge import KnowledgeIndexPublisher
 
 # Development-only fallback so local/end-to-end runs work before the team leader
 # provisions ADMIN_JWT_SECRET. Production MUST set ADMIN_JWT_SECRET explicitly.
@@ -84,6 +88,34 @@ def get_lead_service(session: SessionDep) -> AdminLeadService:
 
 def get_conversation_service(session: SessionDep) -> AdminConversationService:
     return AdminConversationService(SqlConversationRepository(session))
+
+
+@lru_cache(maxsize=4)
+def _cached_document_import_service(
+    knowledge_dir: str,
+    teaching_index: str,
+    sales_index: str,
+    embedding_provider: str,
+    bge_path: str,
+    marker_command: str,
+) -> AdminDocumentImportService:
+    settings = get_settings()
+    publisher = KnowledgeIndexPublisher(
+        embeddings=get_embeddings(settings),
+        settings=settings,
+    )
+    return AdminDocumentImportService(settings=settings, publisher=publisher)
+
+
+def get_document_import_service(settings: SettingsDep) -> AdminDocumentImportService:
+    return _cached_document_import_service(
+        settings.knowledge_storage_dir,
+        settings.teaching_index_path,
+        settings.sales_faq_index_path,
+        settings.embedding_provider,
+        settings.bge_m3_model_path,
+        settings.marker_command,
+    )
 
 
 def get_current_claims(
