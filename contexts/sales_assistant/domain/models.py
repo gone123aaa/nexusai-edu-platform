@@ -102,6 +102,16 @@ class FaqHit:
 
 
 @dataclass(frozen=True)
+class FaqChunk:
+    """One FAQ question chunk produced by the offline indexing script (D-28)."""
+
+    faq_id: str
+    title: str
+    heading_path: tuple[str, ...]
+    text: str
+
+
+@dataclass(frozen=True)
 class ContactCandidate:
     contact_type: ContactType
     contact_value: str
