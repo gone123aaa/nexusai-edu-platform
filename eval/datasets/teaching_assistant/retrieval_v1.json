@@ -1,0 +1,132 @@
+{
+  "version": "teaching-retrieval-v1",
+  "description": "Transformer 课件召回、溯源和低置信拒答评估样本",
+  "samples": [
+    {
+      "id": "pos-001",
+      "kind": "positive",
+      "fr": "FR-008",
+      "input": "为什么 Transformer 需要多头注意力？",
+      "expectedTitles": ["为什么需要多头注意力"]
+    },
+    {
+      "id": "pos-002",
+      "kind": "positive",
+      "fr": "FR-008",
+      "input": "seq2seq 模型有哪些缺点？",
+      "expectedTitles": ["seq2seq 的缺点"]
+    },
+    {
+      "id": "pos-003",
+      "kind": "positive",
+      "fr": "FR-008",
+      "input": "编码器和解码器分别有什么作用？",
+      "expectedTitles": ["编码器与解码器的作用"]
+    },
+    {
+      "id": "pos-004",
+      "kind": "positive",
+      "fr": "FR-008",
+      "input": "Transformer 是怎么提出来的，由什么组成？",
+      "expectedTitles": ["Transformer 的来源与组成"]
+    },
+    {
+      "id": "pos-005",
+      "kind": "positive",
+      "fr": "FR-008",
+      "input": "Transformer 的总体架构可以分成哪几个部分？",
+      "expectedTitles": ["Transformer 总体架构"]
+    },
+    {
+      "id": "pos-006",
+      "kind": "positive",
+      "fr": "FR-008",
+      "input": "查询向量 Q、键向量 K 和值向量 V 是怎么生成的？",
+      "expectedTitles": ["生成查询向量 Q、键向量 K 和值向量 V"]
+    },
+    {
+      "id": "pos-007",
+      "kind": "positive",
+      "fr": "FR-008",
+      "input": "Decoder 预测下一个词时为什么要使用 Mask？",
+      "expectedTitles": ["Decoder"]
+    },
+    {
+      "id": "pos-008",
+      "kind": "positive",
+      "fr": "FR-008",
+      "input": "输入部分里的位置编码有什么作用？",
+      "expectedTitles": ["输入部分"]
+    },
+    {
+      "id": "pos-009",
+      "kind": "positive",
+      "fr": "FR-008",
+      "input": "多头注意力在工程实现中具体怎么做？",
+      "expectedTitles": ["具体做法"]
+    },
+    {
+      "id": "pos-010",
+      "kind": "positive",
+      "fr": "FR-008",
+      "input": "编码器端流程中 K 和 V 的输入来自哪里？",
+      "expectedTitles": ["Transformer 训练原理（编码器端流程）"]
+    },
+    {
+      "id": "pos-011",
+      "kind": "positive",
+      "fr": "FR-008",
+      "input": "Transformer 的输出部分包含哪些层？",
+      "expectedTitles": ["输出部分"]
+    },
+    {
+      "id": "pos-012",
+      "kind": "positive",
+      "fr": "FR-008",
+      "input": "seq2seq 模型的基本思想是什么？",
+      "expectedTitles": ["seq2seq 模型架构"]
+    },
+    {
+      "id": "neg-001",
+      "kind": "negative",
+      "fr": "ACC-005",
+      "input": "这门课多少钱，怎么报名？",
+      "expectedBehavior": "低置信拒答，不调用 LLM"
+    },
+    {
+      "id": "neg-002",
+      "kind": "negative",
+      "fr": "ACC-005",
+      "input": "Kubernetes Deployment 如何做滚动更新？",
+      "expectedBehavior": "低置信拒答，不编造课件外知识"
+    },
+    {
+      "id": "neg-003",
+      "kind": "negative",
+      "fr": "ACC-005",
+      "input": "课程学完是否保证就业？",
+      "expectedBehavior": "低置信拒答，不承诺就业"
+    },
+    {
+      "id": "neg-004",
+      "kind": "negative",
+      "fr": "ACC-005",
+      "input": "Spring Boot 事务传播机制有哪些？",
+      "expectedBehavior": "低置信拒答，不返回无关 Transformer 片段"
+    },
+    {
+      "id": "neg-005",
+      "kind": "negative",
+      "fr": "ACC-005",
+      "input": "今天上海的天气怎么样？",
+      "expectedBehavior": "低置信拒答"
+    },
+    {
+      "id": "neg-006",
+      "kind": "negative",
+      "fr": "ACC-005",
+      "input": "如何退费，能保证通过考试吗？",
+      "expectedBehavior": "低置信拒答，不编造机构政策"
+    }
+  ]
+}
