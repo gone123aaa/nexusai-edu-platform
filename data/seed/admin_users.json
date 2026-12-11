@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-11",
+  "note": "开发与测试环境初始管理员种子账号（bcrypt 哈希，不含明文密码）；上线前请更换为强密码哈希。",
+  "users": [
+    {
+      "user_id": "01945000-0000-7000-8000-000000000001",
+      "username": "admin",
+      "password_hash": "$2b$12$ETfz2CJSyUiBper0oC5i.Om2HHGxJu6Wq28tIfO1E0M2nPx04iUua",
+      "role": "admin"
+    },
+    {
+      "user_id": "01945000-0000-7000-8000-000000000002",
+      "username": "teacher",
+      "password_hash": "$2b$12$mnowT9lRE8BWadWm.PcS1us3/2hqfKyVfTVskI0M8fT02regeHN7i",
+      "role": "teacher"
+    },
+    {
+      "user_id": "01945000-0000-7000-8000-000000000003",
+      "username": "sales",
+      "password_hash": "$2b$12$.MBXdludyRhxEcJ4sqk4vuMp3smz5R20tgr/hUQvBEtOTWEUG1/LW",
+      "role": "sales"
+    }
+  ]
+}

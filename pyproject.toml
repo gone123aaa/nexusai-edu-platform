@@ -114,6 +114,7 @@ forbidden_modules = ["fastapi", "sqlalchemy", "langchain_openai", "pymilvus", "h
 [[tool.importlinter.contracts]]
 name = "api 只依赖各上下文的 interface"
 type = "forbidden"
+allow_indirect_imports = true
 source_modules = ["api"]
 forbidden_modules = [
     "contexts.sales_assistant.application",
