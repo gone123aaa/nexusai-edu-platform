@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-**阶段：P6 — 归因评估集、runner、真实 DeepSeek 基线已完成，待全量检查与提交授权**
+**阶段：P7 — 真实链路端到端与浏览器验收已完成，待提交授权**
 状态：**P1 完成并已按组长要求完成冻结前修改**：`开发文档.md` 重命名为 `README.md`；薄弱点改为先按原始比值判 `< 0.6` 再舍入；趋势 / 薄弱点过滤空 `courseId`；提取 `calculate_accuracy`；`grade_status` 改用 `GradeStatus` 枚举；契约 §4 引用改为 §5.7；端口 docstring 去掉 `SQLAlchemyError`。
 **P2 已完成**：`application/analytics_service.py` 编排身份校验、mbz 读取、本地作答读取、统计、逐项归因兜底；Fake 端口测试覆盖 40300、mbz 整体失败、归因单项兜底、题干去重/截断/上限、阈值注入。
 **进度刻度修正（2026-12-11）**：按组长 T1 实测结论，外部视频 `progress` 为 0–100、完成阈值 80.0；`VideoProgress` docstring、`count_completed_videos` 注释、应用服务注释、契约 §5.8 与相关单测已同步。`shared` 配置默认值 80.0 与 `practice.md` / `ports.md` 已由组长同步并合入 `main`（PR `!19`）。
@@ -12,6 +12,14 @@
 **P4 已完成（2026-12-11）**：`GET /api/v1/analytics/student/{studentId}` 打通 interface 层：camelCase schema、身份 + token 依赖、装配仓储 / mbz / LLM 适配器、阈值从配置注入、提示词文件读取；API 冒烟覆盖 0 / 40300 / 50002 / 40101 / 40000。本模块 **96 passed**，全量 **325 passed**，`lint-imports` 9 kept；PR 已合并。
 **P5 已完成（2026-12-11，分支 `feat/frontend-analytics-dashboard`）**：学情看板页 `/analytics` 基于 mock 可交互：画像指标卡、ECharts 掌握度趋势（按课程稳定配色、>8 门折叠「其他课程」加权、图例 / tooltip 样本数 / 端点标签 / 数据表）、薄弱点列表，覆盖加载中 / 空数据 / 错误状态；图表整理函数有 node:test 回归用例。`npm run lint`（仅 1 条既有 warning）、`npm run build`、6 个 node:test 用例均通过。已由组长合入 `main`（`2152ac5`）。
 **P6 已完成（2026-12-11，分支 `feat/analytics-attribution-eval`，已 rebase 到 main `be9b9f0`）**：新增 `eval/datasets/learning_analytics/attribution_v1.json`（11 条样本，覆盖正常错题、无题干、提示词注入、空课程标题）、`eval/runners/analytics_attribution_eval.py`（数据集校验、真实 LLM 调用、确定性评分、原始结果 / 可选基线、`--rescore` 离线重评分）与 16 条确定性测试。**真实 DeepSeek 基线已运行**（`deepseek-flash`，11 次调用，无重试）：validRate / expectedTopicMentionRate / actionableRate 均为 1.0，forbiddenViolationRate 0.0，failureCount 0，平均归因 60.45 字、平均耗时 1235.29 ms。真实运行暴露「建议各练 3 道」被旧评分误判为编造数字，已修复规则并补回归测试，再用 `--rescore` 复用同一批原始输出重算，未增加 LLM 调用。
+**P7 已完成（2026-12-11，分支 `feat/analytics-real-e2e`）**：关闭 Mock，真实后端 `8008` + `mbz-edu.cn` + DeepSeek 的学情看板端到端与浏览器验收。
+- 真实链路：浏览器登录态（`gj_token`）→ `GET /api/v1/analytics/student/2130126546385678337` → mbz `getMemberInfo` / `getUsersCourseList` / `getFrontVideoList` 均 200 → DeepSeek `chat/completions` 200。浏览器收到的响应与 curl 一致（已用 CDP `Network.getResponseBody` 核对）。
+- 为验证趋势 / 薄弱点 / 真实归因，经开发者授权在本地 `storage/mbz.db` 临时插入 2 次作答会话（12-08 正确率 2/5、12-10 3/4，课程「第五模块: Transformer热身赛」）；验收后已按授权删除，三张 practice 表回到 0 行。
+- 真实结果：`purchasedCourseCount=1`、`totalVideoCount=8`、`completedVideoCount=0`、`overallAccuracy=0.5556`、`subjectiveAverageScore=1.0`；趋势 2 点（0.4 / 0.75）；薄弱点 1 条（accuracy 0.5556，归因引用自注意力 / 位置编码 / QKV / 缩放因子）。归因文案由真实 DeepSeek 生成。
+- 浏览器验收截图（临时目录，不入库）：有数据桌面 / 移动端整页、空数据、错误、加载中，共 7 张；数据表展开显示 2 行真实趋势。
+- 验收中发现并修复 2 个前端问题：① 趋势线尾标签（课程名）被画布右边缘裁切 → 新增 `truncateLabel` 并补 node:test；② 首次加载时遮罩下渲染「0 门 / 暂无已判分作答 / 暂无明显薄弱点」，把「还没查到」显示成「结果为否」→ 首次加载改为中立的「正在加载学情数据…」，刷新时才用旧数据 + 遮罩。
+- 外部数据差异：该账号 8 个视频 `progress` 实测全为 `0.0`（`completedVideoCount=0`），与 D-19 R2 记录的 89–99 不符；属外部账号数据变化，本模块按真实值展示，未改代码。
+- 登录会话：上次缓存的 mbz token 对 `getMemberInfo` 有效，但 `loginCredentials` 返回 20001；重新真实登录一次后新 token 通过 `loginCredentials`。这解释了此前浏览器被路由守卫踢回登录页，不是前端缺陷。
 
 ## 已确认的决策
 
@@ -63,9 +71,9 @@
 | `tests/learning_analytics/api/test_dependencies.py` | 新建，装配层测试：阈值来自配置、提示词可读（P4） |
 | `frontend/src/api/analytics.js` | 新建，学情接口封装（`silent: true`，页面自行渲染错误）（P5） |
 | `frontend/mock/analytics.js` | 新建，按冻结契约的 mock 数据（P5） |
-| `frontend/src/views/analytics/chartData.js` | 新建，趋势整理纯函数（分组 / 排序 / 折叠）（P5） |
-| `frontend/src/views/analytics/chartData.test.js` | 新建，node:test 回归用例 6 条（P5） |
-| `frontend/src/views/analytics/index.vue` | 新建，学情看板页（ECharts 折线 + 画像 + 薄弱点）（P5） |
+| `frontend/src/views/analytics/chartData.js` | 新建，趋势整理纯函数（分组 / 排序 / 折叠）；P7 新增 `truncateLabel` 修复尾标签裁切 |
+| `frontend/src/views/analytics/chartData.test.js` | 新建，node:test 回归用例；P7 增至 7 条（新增 `truncateLabel`） |
+| `frontend/src/views/analytics/index.vue` | 新建，学情看板页（ECharts 折线 + 画像 + 薄弱点）；P7 首次加载改为中立加载态、端点标签用 `truncateLabel`、grid 右留白 112 |
 | `frontend/src/router/modules/analytics.js` | 改写，注册 `/analytics`（`requiresAuth`）（P5） |
 | `eval/datasets/learning_analytics/attribution_v1.json` | 新建，薄弱点归因小评估集 11 条（P6） |
 | `eval/runners/analytics_attribution_eval.py` | 新建，归因评估 runner（真实调用、确定性评分、`--rescore` 离线重评分）（P6） |
@@ -85,6 +93,7 @@
 - P5 结束（分支 `feat/frontend-analytics-dashboard`，基于 main `c1deab5`）：`node --test src/views/analytics/chartData.test.js` **6 passed**；`npm run lint` 通过（仅 `SvgIcon/index.vue` 既有 `vue/no-v-html` warning，不属本模块）；`npm run build` 通过。调色板按 dataviz 校验脚本跑过（light #ffffff）：8 色相邻 CVD / 常规视觉均 PASS，对比度 WARN 已用「数据表 + 端点标签」补偿。PR 已合并为 `2152ac5`。
 - P6（分支 `feat/analytics-attribution-eval`，已 rebase 到 main `be9b9f0`）：`pytest tests/learning_analytics -q` → **112 passed**（评估测试 16 条）；`ruff check` / `ruff format --check` 对改动文件通过；`--allow-fake --sample-ids attr-001,attr-005` 跑通 CLI（fake 返回非 JSON，正确归类 `invalid_output`）。
 - P6 真实基线（2026-12-11，`LLM_PROVIDER=deepseek`、`DEEPSEEK_MODEL=deepseek-flash`）：11 条 × 1 轮 = **11 次调用**，`callCount=11`（无重试）。指标：`validRate=1.0`、`expectedTopicMentionRate=1.0`（9/9 适用）、`actionableRate=1.0`、`forbiddenViolationRate=0.0`、`failureCount=0`、`meanAttributionChars=60.4545`、`meanLatencyMs=1235.2909`。基线文件：`eval/baselines/learning_analytics/attribution_v1.json`。
+- P7 结束（分支 `feat/analytics-real-e2e`）：`node --test src/views/analytics/chartData.test.js` → **7 passed**；`scripts/check.ps1` 全绿（ruff check PASS / pytest 全量 PASS / lint-imports PASS / 前端 lint PASS / 前端 build PASS，build 仅有既有 chunk 警告）。真实 E2E：mbz 三个接口与 DeepSeek `chat/completions` 均 200，浏览器收到的 JSON 与 curl 一致；7 张状态截图覆盖桌面 / 移动端。
 - 评分修复后重评分命令（**不产生新 LLM 调用**）：`PYTHONUTF8=1 .venv/Scripts/python.exe eval/runners/analytics_attribution_eval.py --rescore --baseline-out eval/baselines/learning_analytics/attribution_v1.json`。
 - `ruff check` / `ruff format`：全部通过（只对本次改动文件执行）。
 - `lint-imports`：`9 kept, 0 broken`。
@@ -105,23 +114,27 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q
 
 - 契约已冻结（PR `!19` 合入 main `4d25dd1`），实现与契约逐字段对齐。
 - `progress` 已按 T1 实测改为 0–100 解释，代码与单测同步；`shared/infrastructure/config.py` 默认值 `80.0` 已合入 `main`。
-- P3 / P4 代码只在单元测试、Fake 与临时 SQLite 上验证；**真实 mbz 接口与真实 LLM 尚未调用**，需在 P5 前端联调或 `@pytest.mark.live` 下另行验证。
+- P3 / P4 代码只在单元测试、Fake 与临时 SQLite 上验证；真实 mbz 接口与真实 LLM 已在 P7 端到端验收中调用通过（登录 → 课程 / 视频 → 本地 practice → DeepSeek 归因）。
 - P4 的 `current_analytics_actor` 依赖 `shared` 的 `current_student` 解析身份，再单独读取 `X-Mbz-Token` 保留原始 token；两者一致才能避免越权（application 层仍校验 `student_id == current_student_id`）。
 - 仓储对未知题型、`answered_at` 缺失的记录记 warning 并跳过，避免单条脏数据让整页 500；`full_score` 缺失按 0.0 处理（domain 会排除 `full_score <= 0` 的主观题均分）。
 - mbz 适配器的分页字段以 `hasNext` → `pages/current` → `total` → 满页兜底依次判断，并限制最多 100 页；真实接口是否始终返回 `hasNext` 仍需联调确认。
 - 归因适配器对「调用失败」与「结构校验失败」都统一重试一次（契约 §7），两次失败分别抛 `LLMUnavailableError` / `ValueError`，由应用层逐项兜底。
-- 前端 P5 目前只基于 mock 验证（`VITE_USE_MOCK=true`）；接入真实后端联调前，需先验证 `X-Mbz-Token` 与后端 `current_analytics_actor` 的身份一致性。真实 mbz 与 LLM 仍未调用。
+- 前端 P5 已从 mock 切到真实后端（P7，`VITE_USE_MOCK=false`）；`X-Mbz-Token` 与后端 `current_analytics_actor` 的身份一致性已通过真实浏览器登录态验证。
 - 「我的课程」页的入口按钮归组员 5；组长 2026-12-11 已批准，并与组员 1 的练习 / 考试按钮合并转交组员 5 一次性添加，本分支不直接修改。`docs/ui-baseline/` 仍缺学情看板截图，视觉按 `yuejiao-theme.scss` 暖纸色系延续。
 - 图表分类色取 dataviz 参考调色板前 8 色，按 `courseId` 固定排序（颜色跟随课程，不随排名）；超过 8 门折叠为灰色「其他课程」。
 - P6 runner 的评分只覆盖可判定约束（期望知识点、可执行动作、数字 / 课程名编造、提示词泄露、Markdown），不能评价建议的教学合理性；样本期望知识点采用关键词并集，存在误判可能。
 - P6 的「编造课程名」只在课程标题缺失时用书名号 / 引号启发式检查；无引号的编造无法可靠识别，已在 runner docstring 说明。
 - 真实基线只有 11 条 × 1 轮，样本量小；指标反映本次 `deepseek-flash` + 当前提示词，不能外推为长期质量保证。修改提示词 / 模型后需重跑并对照基线。
 - 本地 `.env` 由开发者复制 `.env.example` 后配置；**`.env.example` 当前被写入了真实密钥且处于未提交修改状态**，该文件归组长所有，我不修改也不提交。提交前必须由开发者还原 `.env.example` 为占位符，避免密钥入库。
-- 分支：`feat/analytics-attribution-eval`，已 rebase 到 main `be9b9f0`。
-- P5 的真实后端 / mbz / DeepSeek 浏览器验收尚未执行（见下一步）。
+- 分支：`feat/analytics-real-e2e`，基于 main `04be15b`；P7 只有 3 个前端文件改动，尚未提交。
+- P6 的真实基线样本量小（11 条 × 1 轮），只代表当前 `deepseek-flash` + 当前提示词；改提示词 / 模型后需重跑对照。
+- 外部账号视频 `progress` 全为 0 的差异已记录（见 P7），若教研确认是数据问题，应由外部系统修复，本模块不兜底造数。
+- 登录页（`src/views/login/`）在 390×844 下横向溢出，密码框超视口、「注册新账号」被裁切；该文件归组员 5，我只报告，不修改。
+- 真实 E2E 依赖开发者本地 `.env` 的 mbz / DeepSeek 配置与登录态，自动化测试不覆盖，需人工验收；已通过 `scripts/check.ps1` 的确定性部分。
 
 ## 下一步（待开发者授权）
 
-1. 跑全量 `scripts/check.ps1`（ruff / pytest / lint-imports / 前端 lint + build），确认 P6 改动与评分修复全绿。
-2. 提交 P6 文件（**只 add `eval/datasets/learning_analytics/`、`eval/baselines/learning_analytics/`、`eval/runners/`、`tests/learning_analytics/unit/test_attribution_eval.py`、本文件、`contexts/learning_analytics/README.md`、`docs/lessons/learning_analytics.md`；绝不 add `.env.example` / `.env`**），提 PR 请组长合并。
-3. 入口按钮已合入 main。P5 收尾：关闭 Mock（`VITE_USE_MOCK=false`）走通真实后端 + `mbz-edu.cn` + DeepSeek 的端到端，并做浏览器验收（加载中 / 空数据 / 错误 / 移动端）。
+1. P7 收尾已跑过全量 `scripts/check.ps1`：ruff check / pytest（全量）/ lint-imports / 前端 lint / 前端 build 全部 PASS（前端 build 有既有 chunk >500kB 警告）。
+2. P7 改动只有 3 个前端文件：`frontend/src/views/analytics/chartData.js`、`chartData.test.js`、`index.vue`，外加本进度文件。等开发者同意后再 commit / push / 提 PR。
+3. 提交前提醒：确认 `.env.example` 已还原为占位符，且不 add `.env`。
+4. 若组长 / 开发者要求补充：可把「首次加载 → 加载中 / 刷新保留旧数据」纳入移动端截图回归；P5 入口按钮已在 main。
