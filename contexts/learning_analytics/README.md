@@ -31,6 +31,12 @@
 | `tests/learning_analytics/integration/test_practice_record_reader.py` | 只读仓储集成测试（临时 SQLite：会话过滤、字段映射、排序、脏数据跳过） | — |
 | `tests/learning_analytics/api/test_analytics_api.py` | 学情 API 冒烟（camelCase、空数据、40300 / 50002 / 40101 / 40000） | — |
 | `tests/learning_analytics/api/test_dependencies.py` | 装配层测试（视频完成阈值来自配置、归因提示词可读） | — |
+| `frontend/src/api/analytics.js` | 学情看板接口封装（`silent: true`，studentId 经 `encodeURIComponent`） | `getStudentOverview` |
+| `frontend/mock/analytics.js` | 学情看板 Mock：按契约返回画像 / 趋势 / 薄弱点（`VITE_USE_MOCK=true` 生效） | 默认导出 `[{ method, url, handler }]` |
+| `frontend/src/views/analytics/chartData.js` | 图表纯函数：百分比 / 时间格式化、按课程分组趋势、超过 8 门折叠「其他课程」 | `formatPercent`、`formatDateTime`、`buildTrendChart` |
+| `frontend/src/views/analytics/chartData.test.js` | 图表纯函数 node:test 回归用例 | — |
+| `frontend/src/views/analytics/index.vue` | 学情看板页：画像指标卡、掌握度趋势折线（ECharts）、薄弱点、加载 / 空 / 错误状态 | — |
+| `frontend/src/router/modules/analytics.js` | 学情看板路由 `/analytics`（`requiresAuth`） | 默认导出路由数组 |
 | `docs/contracts/api/analytics.md` | 学情 API 契约（草案 v0.1，待组长冻结） | — |
 | `docs/progress/member4.md` | 本人进度、已确认决策、测试结果、下一步 | — |
 | `contexts/learning_analytics/README.md` | 本索引（原 `开发文档.md`） | — |

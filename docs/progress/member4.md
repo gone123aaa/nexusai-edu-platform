@@ -4,12 +4,13 @@
 
 ## 当前状态
 
-**阶段：P4 — interface 已完成（停在阶段边界，等开发者授权 P5）**
+**阶段：P5 — 前端学情看板已实现（停在阶段边界，等开发者授权 P6）**
 状态：**P1 完成并已按组长要求完成冻结前修改**：`开发文档.md` 重命名为 `README.md`；薄弱点改为先按原始比值判 `< 0.6` 再舍入；趋势 / 薄弱点过滤空 `courseId`；提取 `calculate_accuracy`；`grade_status` 改用 `GradeStatus` 枚举；契约 §4 引用改为 §5.7；端口 docstring 去掉 `SQLAlchemyError`。
 **P2 已完成**：`application/analytics_service.py` 编排身份校验、mbz 读取、本地作答读取、统计、逐项归因兜底；Fake 端口测试覆盖 40300、mbz 整体失败、归因单项兜底、题干去重/截断/上限、阈值注入。
 **进度刻度修正（2026-12-11）**：按组长 T1 实测结论，外部视频 `progress` 为 0–100、完成阈值 80.0；`VideoProgress` docstring、`count_completed_videos` 注释、应用服务注释、契约 §5.8 与相关单测已同步。`shared` 配置默认值 80.0 与 `practice.md` / `ports.md` 已由组长同步并合入 `main`（PR `!19`）。
 **P3 已完成（2026-12-11）**：新增 SQLAlchemy 只读仓储、mbz 学习进度适配器、LLM 归因适配器与提示词。题干字段确认为 `practice_question.content["stem"]`（与组员 1 的 `self_practice.rules.to_frontend_question`、组员 5 的 admin 仓储一致）。PR 已合并。
-**P4 已完成（2026-12-11）**：`GET /api/v1/analytics/student/{studentId}` 打通 interface 层：camelCase schema、身份 + token 依赖、装配仓储 / mbz / LLM 适配器、阈值从配置注入、提示词文件读取；API 冒烟覆盖 0 / 40300 / 50002 / 40101 / 40000。本模块 **96 passed**，全量 **325 passed**，`lint-imports` 9 kept。
+**P4 已完成（2026-12-11）**：`GET /api/v1/analytics/student/{studentId}` 打通 interface 层：camelCase schema、身份 + token 依赖、装配仓储 / mbz / LLM 适配器、阈值从配置注入、提示词文件读取；API 冒烟覆盖 0 / 40300 / 50002 / 40101 / 40000。本模块 **96 passed**，全量 **325 passed**，`lint-imports` 9 kept；PR 已合并。
+**P5 已完成（2026-12-11，分支 `feat/frontend-analytics-dashboard`）**：学情看板页 `/analytics` 基于 mock 可交互：画像指标卡、ECharts 掌握度趋势（按课程稳定配色、>8 门折叠「其他课程」加权、图例 / tooltip 样本数 / 端点标签 / 数据表）、薄弱点列表，覆盖加载中 / 空数据 / 错误状态；图表整理函数有 node:test 回归用例。`npm run lint`（仅 1 条既有 warning）、`npm run build`、6 个 node:test 用例均通过。
 
 ## 已确认的决策
 
@@ -33,6 +34,8 @@
 | 判分状态 | `shared` 暂无统一枚举，先在 domain 定义 `GradeStatus`；后续 shared 提供后切换 | 组长 2026-12-11「改用常量/枚举」 |
 | 前端请求 | 学情页只调自己后端，统一走 `src/utils/request/api.js`（自动带 `X-Mbz-Token`、处理 40101）；`mbz.js` 只用于外部系统 | 组长统一回复 2026-12-11 |
 | 页面视觉 | `docs/ui-baseline/` 暂无学情看板截图，延续 `yuejiao-theme.scss` 暖纸色系 | 组长统一回复 2026-12-11 |
+| 前端入口 | 顶部导航 4 项不动，学情看板从「我的课程」内嵌入口进入 | 全员同步 2026-12-11 |
+| 图表方案 | ECharts 折线按课程展示正确率；缺失日期断开、不伪造数据；≤4 门加端点标签，>8 门折叠「其他课程」 | dataviz 技能规则 + 契约 |
 
 ## 本阶段改动的文件
 
@@ -57,6 +60,12 @@
 | `contexts/learning_analytics/interface/routes.py` | 改写，实现 `GET /api/v1/analytics/student/{studentId}`（P4） |
 | `tests/learning_analytics/api/test_analytics_api.py` | 新建，API 冒烟：camelCase、空数据、40300 / 50002 / 40101 / 40000（P4） |
 | `tests/learning_analytics/api/test_dependencies.py` | 新建，装配层测试：阈值来自配置、提示词可读（P4） |
+| `frontend/src/api/analytics.js` | 新建，学情接口封装（`silent: true`，页面自行渲染错误）（P5） |
+| `frontend/mock/analytics.js` | 新建，按冻结契约的 mock 数据（P5） |
+| `frontend/src/views/analytics/chartData.js` | 新建，趋势整理纯函数（分组 / 排序 / 折叠）（P5） |
+| `frontend/src/views/analytics/chartData.test.js` | 新建，node:test 回归用例 6 条（P5） |
+| `frontend/src/views/analytics/index.vue` | 新建，学情看板页（ECharts 折线 + 画像 + 薄弱点）（P5） |
+| `frontend/src/router/modules/analytics.js` | 改写，注册 `/analytics`（`requiresAuth`）（P5） |
 
 ## 环境与基线
 
@@ -66,7 +75,8 @@
 - 冻结前修改后（基线 `d5f5e7b`）：本模块 **44 passed**；全量 **70 passed**；`scripts/check.ps1` 全绿（ruff / pytest / lint-imports / 前端 lint / build）。
 - P2 结束（基线 main `4d25dd1`）：本模块 **52 passed**。
 - P3 结束（分支 `feat/analytics-infrastructure`，已 rebase 到 main `67f1228`）：本模块 **88 passed**；全量 **303 passed**；`scripts/check.ps1` 全绿（ruff check / ruff format / pytest / lint-imports 9 kept / 前端 lint / 前端 build）。前端 lint 仅有 1 条既有 `vue/no-v-html` warning，不属本模块文件。
-- P4 结束（分支 `feat/analytics-interface`，基于 main `16e9145`）：本模块 **96 passed**；全量 **325 passed**；`lint-imports` 9 kept；`ruff check` / `ruff format --check` 通过。`scripts/check.ps1` 待运行。
+- P4 结束（分支 `feat/analytics-interface`，基于 main `16e9145`）：本模块 **96 passed**；全量 **325 passed**；`lint-imports` 9 kept；`ruff check` / `ruff format --check` 通过；`scripts/check.ps1` 全绿，PR 已合并。
+- P5 结束（分支 `feat/frontend-analytics-dashboard`，基于 main `c1deab5`）：`node --test src/views/analytics/chartData.test.js` **6 passed**；`npm run lint` 通过（仅 `SvgIcon/index.vue` 既有 `vue/no-v-html` warning，不属本模块）；`npm run build` 通过。调色板按 dataviz 校验脚本跑过（light #ffffff）：8 色相邻 CVD / 常规视觉均 PASS，对比度 WARN 已用「数据表 + 端点标签」补偿。
 - `ruff check` / `ruff format`：全部通过（只对本次改动文件执行）。
 - `lint-imports`：`9 kept, 0 broken`。
 - 复现命令（PowerShell / Git Bash 通用，中文 Windows 需要 `PYTHONUTF8=1`）：
@@ -91,13 +101,13 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q
 - 仓储对未知题型、`answered_at` 缺失的记录记 warning 并跳过，避免单条脏数据让整页 500；`full_score` 缺失按 0.0 处理（domain 会排除 `full_score <= 0` 的主观题均分）。
 - mbz 适配器的分页字段以 `hasNext` → `pages/current` → `total` → 满页兜底依次判断，并限制最多 100 页；真实接口是否始终返回 `hasNext` 仍需联调确认。
 - 归因适配器对「调用失败」与「结构校验失败」都统一重试一次（契约 §7），两次失败分别抛 `LLMUnavailableError` / `ValueError`，由应用层逐项兜底。
-- 前端：组员 5 的 Vue 3 + Vite 骨架已在 main（Element Plus、Pinia、echarts 5.6）；`src/router/modules/analytics.js` 为占位、`mock/<模块>.js` 自动扫描、`src/utils/request/api.js` 与 `mbz.js` 就绪。`docs/ui-baseline/` 仍缺学情看板截图；`src/views/analytics/`、`src/api/analytics.js`、`mock/analytics.js` 待我实现（P5）。
-- 分支：`feat/analytics-interface`，基于 main `16e9145`，已推送远端；远端已由 `orign` 改名为 `origin`，`scripts/check.ps1` 的变更文件检测正常。
+- 前端 P5 目前只基于 mock 验证（`VITE_USE_MOCK=true`）；接入真实后端联调前，需先验证 `X-Mbz-Token` 与后端 `current_analytics_actor` 的身份一致性。真实 mbz 与 LLM 仍未调用。
+- 「我的课程」页的入口按钮归组员 5；组长 2026-12-11 已批准，并与组员 1 的练习 / 考试按钮合并转交组员 5 一次性添加，本分支不直接修改。`docs/ui-baseline/` 仍缺学情看板截图，视觉按 `yuejiao-theme.scss` 暖纸色系延续。
+- 图表分类色取 dataviz 参考调色板前 8 色，按 `courseId` 固定排序（颜色跟随课程，不随排名）；超过 8 门折叠为灰色「其他课程」。
+- 分支：`feat/frontend-analytics-dashboard`，基于 main `c1deab5`。
 
-## 下一步（P5，待开发者授权）
+## 下一步（P6，待开发者授权）
 
-1. `frontend/src/api/analytics.js` 与 `mock/analytics.js`：按冻结契约 `docs/contracts/api/analytics.md` 定义请求 / mock 数据，统一走 `src/utils/request/api.js`。
-2. `frontend/src/views/analytics/`：学情看板页（画像卡片、掌握度趋势、薄弱点列表），延续 `yuejiao-theme.scss` 暖纸色系，覆盖加载中 / 空数据 / 错误三种状态。
-3. `frontend/src/router/modules/analytics.js`：从「我的课程」内嵌入口进入，顶部导航 4 项不动。
-4. 先基于 mock 自测，再切真实后端联调；真实 mbz 与 LLM 依赖在联调时验证。
-5. 完成后跑前端 lint / build 与 `scripts/check.ps1`，汇报并等授权进入 P6（归因评估数据集）。
+1. 入口按钮合入后，关闭 Mock（`VITE_USE_MOCK=false`）走通真实后端 + `mbz-edu.cn` + DeepSeek 的端到端，并做浏览器验收（加载中 / 空数据 / 错误 / 移动端）。
+2. 按 `AGENTS.md §9.2` 补 `eval/datasets/learning_analytics/` 薄弱点归因小评估集及基线：样本 ID、输入（课程 + 错题题干）、FR 编号、期望行为、禁止输出；基线记录数据集版本、提交号、模型与 prompt 版本、指标。真实调用前先报预计次数并等同意。
+3. 完成后跑 `scripts/check.ps1`，汇报并等授权。
