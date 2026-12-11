@@ -2,6 +2,36 @@
 
 > 保持简短、以最新状态为主。新增记录写在上方，旧记录可滚动精简。
 
+## 2026-12-11｜P3 Day3 application 编排层（TDD，已通过门禁）
+
+- 分支 `feat/self_practice-domain`（沿用 P2 分支）；组长已合并 P2 放行 P3。
+- TDD：先写注入 Fake 端口的失败单测再实现。新增 25 个编排测试（`tests/self_practice/unit/test_start_service.py`、`test_submit_service.py`），Fake 在 `tests/self_practice/fakes.py`。
+- `application/service.py`：`PracticeService` 编排 6 用例（available_videos / start / chapter_exam / submit / history / detail），构造注入 5 端口 + 配置（时长边界/每日限额/阈值），不硬编码。
+- 编排顺序：start = 限额→已购→过滤已学完→时长→内容→出题→落库；chapter-exam = 限额→已购→读 summary→过滤空→固定出题（不复用）。
+- submit：`_grade_one` 把 LLMUnavailableError / 任意批改异常降级为 `pending_review`（is_correct=None、score=None、feedback「待人工复核」），不抛 50001（ACC-013）；summarize_score 仅 GRADED 计入 total/full。
+- `application/dtos.py`：application↔interface 边界 DTO（无框架依赖），题型用 D-13 前端枚举。
+- 修正 2 处测试问题：Fake 的 status 应为 `GradeStatus.GRADED` 枚举（非字符串，否则 summarize 用 `is` 判定失效）；LLM 不可用测试 Fake 应抛 `LLMUnavailableError`。
+- 门禁 CHECK PASSED：ruff / format / pytest **182 passed** / lint-imports 9 kept / 前端全绿。
+- **未写 infrastructure/interface**；停在 P3 阶段边界等授权进 P4。
+
+## 2026-12-11｜全员同步（main 10e604b）对齐确认
+
+- 已 `git fetch origin --prune`：无新提交，`origin/main` = `10e604b`；本分支 `feat/self_practice-domain` 已基于它（behind 0 / ahead 1），无需再 rebase。
+- 5 份 API/端口契约全部冻结（含我方 `practice.md` / `ports.md`）；P2 domain 实现按冻结契约完成，不改动契约。
+- **前端入口约定（影响 P5 我方 practice/exam 页）**：顶部导航保持 4 项不动（Portal/Courses/MyCourses/Ucenter），自主练习/章节考试从「我的课程」内嵌入口进入。落点：只在我归属的 `frontend/src/router/modules/practice.js` 补路由（`index.js` 已 `...practiceRoutes` 展开、勿改），页面由 `/my-courses` 内嵌跳转进入，不新增顶部导航项。
+- 同步消息中「全量 96 测试」为早前口径；当前本机含各组员新增后 `pytest` 实测 **157 passed**。
+
+## 2026-12-11｜P2 Day2 domain 层（TDD，已通过门禁）
+
+- 分支 `feat/self_practice-domain`，基于最新 main（`7bd5f4e`）；组长已合并放行 P2。
+- 采用 TDD：先写失败单测（红灯）再实现（绿灯）。新增 61 个测试，全量 pytest **140 passed**。
+- `self_practice/domain`：`models.py`（共享类型，题型从 shared re-export D-13）、`ports.py`（5 个端口 Protocol + 类型 re-export）、`rules.py`（8 个纯函数：count_chars / check_duration / select_completed / split_shortfall / remaining_quota / summarize_score / merge_document / to_frontend_question）。
+- `exam_paper_generation/domain/counting_rules.py`：plan_counts（D-10 题量映射，1500–4000 闭区间含 4000）、code_fill_quota（30% 向下取整至少 1）、plan_chapter_exam_counts（20/5/1/1）、validate_code_fill（空位连续编号 + ast.parse）。
+- `exam_grading/domain/grade_rules.py`：normalize_code_answer（引号等价/大小写敏感）、grade_multi_choice（集合全等）、grade_code_fill（逐空比例 ROUND_HALF_UP / 仅全对 is_correct）、subjective_is_correct（>=0.6）。
+- 测试文件加 `sp_` 前缀避免与组员4 `test_models.py`/`test_rules.py` 的 pytest 扁平模块名冲突。
+- 门禁：CHECK PASSED（ruff / format / pytest 140 / lint-imports 9 kept / frontend lint / build 全绿）；lint-imports 验证生产者只依赖 ports、domain 不依赖框架。
+- 本阶段仅 domain 纯函数 + 端口，**未写 application/infrastructure/interface**；停在阶段边界等授权进 P3。
+
 ## 2026-12-11｜fix/self_practice-contracts（组长 !8 审查必改项）
 
 - 契约冻结 PR `!8` 已由组长合入 main；本分支修 !8 审查发现的必改项，**修完才进 P2**。

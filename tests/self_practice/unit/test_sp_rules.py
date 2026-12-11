@@ -1,0 +1,185 @@
+"""self_practice domain 纯函数单测。
+
+覆盖确定性兜底逻辑（AGENTS.md §7 / D-08 / D-09 / D-10 / D-19 / §4.3）：
+- count_chars：去空白后字符数（D-10）；
+- check_duration：45–120 分钟边界（D-08）；
+- select_completed：按配置阈值过滤已学完视频（D-19 T1）；
+- split_shortfall：复用不足时的缺口补齐（D-09）；
+- remaining_quota：每日限额（D-24）；
+- summarize_score：仅 GRADED 计入 total/full，ROUND_HALF_UP 2 位（§4.3）；
+- to_frontend_question：题型映射（D-13）。
+"""
+
+from contexts.self_practice.domain.models import (
+    GradeResult,
+    GradeStatus,
+    Question,
+    QuestionType,
+    VideoContent,
+)
+from contexts.self_practice.domain.rules import (
+    check_duration,
+    count_chars,
+    merge_document,
+    remaining_quota,
+    select_completed,
+    split_shortfall,
+    summarize_score,
+    to_frontend_question,
+)
+
+
+def make_video(
+    video_id: str, progress: float = 0.0, doc: str = "内容", summary: str = "摘要"
+) -> VideoContent:
+    return VideoContent(
+        video_id=video_id,
+        course_id="c1",
+        chapter_id="ch1",
+        title=f"视频{video_id}",
+        sort=int(video_id),
+        duration_seconds=600.0,
+        course_document=doc,
+        summary=summary,
+        progress=progress,
+    )
+
+
+def make_grade_result(score: float | None, status: GradeStatus = GradeStatus.GRADED) -> GradeResult:
+    is_correct = (
+        None if status is GradeStatus.PENDING_REVIEW else score is not None and score >= 0.6
+    )
+    return GradeResult(
+        question_id="q1",
+        status=status,
+        is_correct=is_correct,
+        score=score,
+        full_score=1.0,
+        feedback="",
+    )
+
+
+class TestCountChars:
+    def test_strips_whitespace(self) -> None:
+        assert count_chars("a b\nc\td") == 4
+
+    def test_chinese_chars(self) -> None:
+        assert count_chars("自 主 练 习") == 4
+
+    def test_empty(self) -> None:
+        assert count_chars("   \n\t ") == 0
+
+
+class TestCheckDuration:
+    def test_within_range(self) -> None:
+        result = check_duration(3600.0, min_minutes=45, max_minutes=120)
+        assert result.ok is True
+        assert result.lower_bound_seconds == 2700.0
+        assert result.upper_bound_seconds == 7200.0
+
+    def test_lower_bound_inclusive(self) -> None:
+        assert check_duration(2700.0, 45, 120).ok is True
+
+    def test_upper_bound_inclusive(self) -> None:
+        assert check_duration(7200.0, 45, 120).ok is True
+
+    def test_too_short_message_has_diff(self) -> None:
+        result = check_duration(2699.0, 45, 120)
+        assert result.ok is False
+        assert "还差" in result.message and "秒" in result.message and "1" in result.message
+
+    def test_too_long_message_has_diff(self) -> None:
+        result = check_duration(7201.0, 45, 120)
+        assert result.ok is False
+        assert "超出" in result.message and "秒" in result.message and "1" in result.message
+
+
+class TestSelectCompleted:
+    def test_filters_by_threshold(self) -> None:
+        videos = [make_video("1", 0.9), make_video("2", 0.8), make_video("3", 0.79)]
+        completed = select_completed(videos, threshold=0.8)
+        assert [v.video_id for v in completed] == ["1", "2"]
+
+    def test_empty(self) -> None:
+        assert select_completed([], 0.8) == []
+
+
+class TestSplitShortfall:
+    def test_shortfall_positive(self) -> None:
+        assert split_shortfall(reusable=7, target=12) == 5
+
+    def test_no_shortfall(self) -> None:
+        assert split_shortfall(reusable=12, target=12) == 0
+
+    def test_reusable_exceeds_target(self) -> None:
+        assert split_shortfall(reusable=15, target=12) == 0
+
+
+class TestRemainingQuota:
+    def test_available(self) -> None:
+        assert remaining_quota(used=1, limit=2) == 1
+
+    def test_exhausted(self) -> None:
+        assert remaining_quota(used=2, limit=2) == 0
+
+    def test_never_negative(self) -> None:
+        assert remaining_quota(used=5, limit=2) == 0
+
+
+class TestSummarizeScore:
+    def test_only_graded_counted(self) -> None:
+        results = [
+            make_grade_result(1.0),
+            make_grade_result(0.5),
+            make_grade_result(None, GradeStatus.PENDING_REVIEW),
+        ]
+        total, full, pending = summarize_score(results)
+        assert total == 1.5
+        assert full == 2.0
+        assert pending == 1
+
+    def test_round_half_up(self) -> None:
+        # 0.1 + 0.2 = 0.30000000000000004 → ROUND_HALF_UP 2 位 = 0.3
+        results = [make_grade_result(0.1), make_grade_result(0.2)]
+        total, full, pending = summarize_score(results)
+        assert total == 0.3
+        assert full == 2.0
+        assert pending == 0
+
+    def test_all_pending(self) -> None:
+        results = [make_grade_result(None, GradeStatus.PENDING_REVIEW)]
+        total, full, pending = summarize_score(results)
+        assert total == 0.0
+        assert full == 0.0
+        assert pending == 1
+
+
+class TestMergeDocument:
+    def test_joins_with_newline(self) -> None:
+        docs = merge_document([make_video("1", doc="第一段"), make_video("2", doc="第二段")])
+        assert docs == "第一段\n第二段"
+
+    def test_skips_empty(self) -> None:
+        docs = merge_document([make_video("1", doc=""), make_video("2", doc="第二段")])
+        assert docs == "第二段"
+
+
+class TestToFrontendQuestion:
+    def test_all_types(self) -> None:
+        def q(qtype: QuestionType) -> Question:
+            return Question(
+                question_id="q1",
+                video_id="v1",
+                type=qtype,
+                stem="题干",
+                options=[],
+                scenario=None,
+                code=None,
+                reference_answer="答案",
+                explanation="解析",
+            )
+
+        assert to_frontend_question(q(QuestionType.MULTI_CHOICE))["type"] == "indefinite"
+        assert to_frontend_question(q(QuestionType.SHORT_ANSWER))["type"] == "essay"
+        assert to_frontend_question(q(QuestionType.SCENARIO))["type"] == "scenario"
+        assert to_frontend_question(q(QuestionType.CODE_FILL))["type"] == "code"
