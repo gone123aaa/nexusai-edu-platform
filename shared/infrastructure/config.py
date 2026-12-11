@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     bge_m3_model_path: str = "./models/bge-m3"
     milvus_uri: str = "./storage/milvus.db"
     teaching_top_k: int = 5
-    teaching_score_threshold: float = 0.5
+    teaching_score_threshold: float = 0.55
     sales_faq_score_threshold: float = 0.5
 
     # External mbz-edu.cn

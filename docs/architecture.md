@@ -524,7 +524,7 @@ data: {"code": 50001, "message": "大模型服务暂时不可用，请稍后重�
 | `EMBEDDING_PROVIDER` | `fake` | `fake` / `dashscope` / `bge_m3` |
 | `DASHSCOPE_API_KEY` / `BGE_M3_MODEL_PATH` | 空 | |
 | `MILVUS_URI` | `./storage/milvus.db` | |
-| `TEACHING_TOP_K` / `TEACHING_SCORE_THRESHOLD` | `5` / 待评估 | 阈值通过评估确定，不拍脑袋 |
+| `TEACHING_TOP_K` / `TEACHING_SCORE_THRESHOLD` | `5` / `0.55` | 由本地 BGE-M3 18 样本基线评估确定（`!31`，2026-12-11） |
 | `SALES_FAQ_SCORE_THRESHOLD` | 待评估 | |
 | `MBZ_BASE_URL` | `https://www.mbz-edu.cn` | |
 | `MBZ_TIMEOUT_SECONDS` / `MBZ_IDENTITY_CACHE_SECONDS` | `10` / `300` | |
