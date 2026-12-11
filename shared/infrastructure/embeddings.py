@@ -1,5 +1,6 @@
 import hashlib
 import math
+from pathlib import Path
 from threading import Lock
 from typing import Protocol
 
@@ -67,29 +68,89 @@ class DashScopeEmbeddings:
         return self._call([text])[0]
 
 
+class _OnnxBgeM3Encoder:
+    """ONNX Runtime BGE-M3 dense encoder aligned with DenseEncoder (1024-dim L2-normalized)."""
+
+    def __init__(self, model_dir: Path) -> None:
+        try:
+            import numpy as np
+            import onnxruntime as ort
+            from tokenizers import Tokenizer
+        except ImportError as exc:
+            raise InternalError("未安装可选依赖 onnxruntime / tokenizers / numpy") from exc
+
+        self._np = np
+        self._tokenizer = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
+        self._tokenizer.no_truncation()
+        pad_id = self._tokenizer.token_to_id("<pad>")
+        self._tokenizer.enable_padding(pad_id=pad_id, pad_token="<pad>")
+
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = 4
+        self._session = ort.InferenceSession(
+            str(model_dir / "onnx" / "model.onnx"),
+            sess_options=options,
+            providers=["CPUExecutionProvider"],
+        )
+
+    def encode(self, texts: list[str]) -> list[list[float]]:
+        if not texts or any(not text.strip() for text in texts):
+            raise BadRequestError("向量化文本不能为空")
+        rows = self._tokenizer.encode_batch(texts)
+        lengths = [sum(row.attention_mask) for row in rows]
+        if max(lengths) > 8192:
+            raise BadRequestError("输入长度超出 BGE-M3 最大 token 限制（8192）")
+        inputs = {
+            "input_ids": self._np.array([row.ids for row in rows], dtype=self._np.int64),
+            "attention_mask": self._np.array(
+                [row.attention_mask for row in rows], dtype=self._np.int64
+            ),
+        }
+        vectors = self._session.run(["sentence_embedding"], inputs)[0]
+        if vectors.shape != (len(texts), 1024) or not self._np.allclose(
+            self._np.linalg.norm(vectors, axis=1), 1.0, atol=1e-4
+        ):
+            raise InternalError("BGE-M3 ONNX 输出向量维度或归一化校验失败")
+        return [vec.tolist() for vec in vectors]
+
+
 class BgeM3Embeddings:
-    """Lazy-loaded local BGE-M3 embedding model (loaded once per process)."""
+    """Lazy-loaded local BGE-M3 embedding model (ONNX preferred, SentenceTransformer fallback)."""
 
     def __init__(self, model_path: str) -> None:
         self._model_path = model_path
+        self._backend: str | None = None
         self._model: object | None = None
         self._lock = Lock()
 
-    def _get_model(self) -> object:
+    def _get_model(self) -> tuple[str, object]:
         if self._model is None:
             with self._lock:
                 if self._model is None:
-                    try:
-                        from sentence_transformers import SentenceTransformer
-                    except ImportError as exc:
-                        raise InternalError("未安装可选依赖 sentence-transformers") from exc
-                    self._model = SentenceTransformer(self._model_path)
-        return self._model
+                    model_dir = Path(self._model_path)
+                    onnx_file = model_dir / "onnx" / "model.onnx"
+                    tokenizer_file = model_dir / "tokenizer.json"
+                    if onnx_file.is_file() and tokenizer_file.is_file():
+                        self._model = _OnnxBgeM3Encoder(model_dir)
+                        self._backend = "onnx"
+                    else:
+                        try:
+                            from sentence_transformers import SentenceTransformer
+                        except ImportError as exc:
+                            raise InternalError(
+                                "未找到 ONNX 权重（onnx/model.onnx），"
+                                "且未安装 sentence-transformers"
+                            ) from exc
+                        self._model = SentenceTransformer(self._model_path)
+                        self._backend = "sentence_transformers"
+        return self._backend or "onnx", self._model
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
-        model = self._get_model()
+        backend, model = self._get_model()
+        if backend == "onnx":
+            return model.encode(texts)  # type: ignore[attr-defined]
         vectors = model.encode(texts, normalize_embeddings=True)  # type: ignore[attr-defined]
         return [vec.tolist() for vec in vectors]
 

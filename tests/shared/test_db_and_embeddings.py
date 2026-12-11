@@ -50,3 +50,37 @@ def test_fake_embeddings_deterministic_normalized_and_singleton() -> None:
             get_embeddings(bad)
     finally:
         reset_embeddings_cache()
+
+
+def test_bge_m3_prefers_onnx_backend_when_onnx_files_exist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shared.infrastructure.embeddings as emb_mod
+
+    (tmp_path / "onnx").mkdir()
+    (tmp_path / "onnx" / "model.onnx").write_bytes(b"fake")
+    (tmp_path / "tokenizer.json").write_text("{}", encoding="utf-8")
+
+    created: list[Path] = []
+
+    class _StubOnnxEncoder:
+        def __init__(self, model_dir: Path) -> None:
+            created.append(model_dir)
+
+        def encode(self, texts: list[str]) -> list[list[float]]:
+            return [[1.0] + [0.0] * 1023 for _ in texts]
+
+    monkeypatch.setattr(emb_mod, "_OnnxBgeM3Encoder", _StubOnnxEncoder)
+    reset_embeddings_cache()
+    try:
+        cfg = Settings(
+            _env_file=None,
+            embedding_provider="bge_m3",
+            bge_m3_model_path=str(tmp_path),
+        )
+        emb = get_embeddings(cfg)
+        vec = emb.embed_query("为什么 Transformer 需要多头注意力？")
+        assert len(vec) == 1024
+        assert created == [tmp_path]
+    finally:
+        reset_embeddings_cache()
