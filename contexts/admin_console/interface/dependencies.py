@@ -1,0 +1,123 @@
+"""Composition root: wire concrete adapters into application services.
+
+FastAPI dependencies and role guards live here (D-23); the application layer
+never imports infrastructure.
+"""
+
+from typing import Annotated
+
+from fastapi import Depends, Header
+
+from contexts.admin_console.application.services import (
+    AdminAuthService,
+    AdminConversationService,
+    AdminCourseService,
+    AdminLeadService,
+    AdminQuestionService,
+)
+from contexts.admin_console.domain.models import AdminRole
+from contexts.admin_console.infrastructure.auth_adapter import (
+    BcryptPasswordHasher,
+    JwtTokenIssuer,
+)
+from contexts.admin_console.infrastructure.course_adapter import MbzCourseCatalogAdapter
+from contexts.admin_console.infrastructure.repositories import (
+    SqlAdminUserRepository,
+    SqlConversationRepository,
+    SqlLeadRepository,
+    SqlQuestionRepository,
+)
+from shared.common.exception.base import ForbiddenError, UnauthorizedError
+from shared.infrastructure.config import Settings, get_settings
+from shared.infrastructure.db.session import Session, get_session
+from shared.infrastructure.external.mbz_client import MbzClient
+
+# Development-only fallback so local/end-to-end runs work before the team leader
+# provisions ADMIN_JWT_SECRET. Production MUST set ADMIN_JWT_SECRET explicitly.
+_DEV_JWT_SECRET = "dev-only-admin-jwt-secret-change-me"
+
+SessionDep = Annotated[Session, Depends(get_session)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+def get_jwt_secret(settings: SettingsDep) -> str:
+    return settings.admin_jwt_secret or _DEV_JWT_SECRET
+
+
+SecretDep = Annotated[str, Depends(get_jwt_secret)]
+
+
+def get_password_hasher() -> BcryptPasswordHasher:
+    return BcryptPasswordHasher()
+
+
+def get_token_issuer(secret: SecretDep, settings: SettingsDep) -> JwtTokenIssuer:
+    return JwtTokenIssuer(secret, settings.admin_jwt_expire_minutes)
+
+
+def get_auth_service(
+    session: SessionDep,
+    hasher: Annotated[BcryptPasswordHasher, Depends(get_password_hasher)],
+    tokens: Annotated[JwtTokenIssuer, Depends(get_token_issuer)],
+    settings: SettingsDep,
+) -> AdminAuthService:
+    return AdminAuthService(
+        SqlAdminUserRepository(session),
+        hasher,
+        tokens,
+        jwt_expire_minutes=settings.admin_jwt_expire_minutes,
+    )
+
+
+def get_course_service(settings: SettingsDep) -> AdminCourseService:
+    client = MbzClient.from_settings(settings)
+    return AdminCourseService(MbzCourseCatalogAdapter(client))
+
+
+def get_question_service(session: SessionDep) -> AdminQuestionService:
+    return AdminQuestionService(SqlQuestionRepository(session))
+
+
+def get_lead_service(session: SessionDep) -> AdminLeadService:
+    return AdminLeadService(SqlLeadRepository(session))
+
+
+def get_conversation_service(session: SessionDep) -> AdminConversationService:
+    return AdminConversationService(SqlConversationRepository(session))
+
+
+def get_current_claims(
+    tokens: Annotated[JwtTokenIssuer, Depends(get_token_issuer)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise UnauthorizedError("缺少管理员登录凭证")
+    claims = tokens.decode(authorization.split(" ", 1)[1].strip())
+    if claims is None:
+        raise UnauthorizedError("登录凭证无效或已过期")
+    return claims
+
+
+ClaimsDep = Annotated[dict, Depends(get_current_claims)]
+
+
+def require_roles(*roles: AdminRole):
+    """Build a dependency that allows only the given roles (40300 otherwise)."""
+
+    def _guard(claims: ClaimsDep) -> dict:
+        try:
+            role = AdminRole(claims.get("role"))
+        except ValueError as exc:
+            raise ForbiddenError("登录凭证角色无效") from exc
+        if role not in roles:
+            raise ForbiddenError("当前角色无权访问该接口")
+        return claims
+
+    return _guard
+
+
+AdminAll = Annotated[
+    dict, Depends(require_roles(AdminRole.ADMIN, AdminRole.TEACHER, AdminRole.SALES))
+]
+CourseReader = Annotated[dict, Depends(require_roles(AdminRole.ADMIN, AdminRole.TEACHER))]
+LeadReader = Annotated[dict, Depends(require_roles(AdminRole.ADMIN, AdminRole.SALES))]
