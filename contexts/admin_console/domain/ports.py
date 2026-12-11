@@ -1,0 +1,82 @@
+"""Ports (interfaces) consumed by the admin console application layer."""
+
+from typing import Any, Protocol
+
+from contexts.admin_console.domain.models import (
+    AdminCredential,
+    ConversationDetail,
+    ConversationItem,
+    CourseItem,
+    LeadItem,
+    Page,
+    QuestionDetail,
+    QuestionItem,
+)
+
+
+class AdminUserRepository(Protocol):
+    def find_by_username(self, username: str) -> AdminCredential | None: ...
+
+    def find_by_user_id(self, user_id: str) -> AdminCredential | None: ...
+
+
+class PasswordHasher(Protocol):
+    def hash(self, raw_password: str) -> str: ...
+
+    def verify(self, raw_password: str, password_hash: str) -> bool: ...
+
+
+class TokenIssuer(Protocol):
+    def issue(self, user_id: str, username: str, role: str) -> tuple[str, int]: ...
+
+    def decode(self, token: str) -> dict[str, Any] | None: ...
+
+
+class CourseCatalog(Protocol):
+    def list_courses(self, keyword: str, page: int, page_size: int) -> Page[CourseItem]: ...
+
+
+class QuestionRepository(Protocol):
+    def list_questions(
+        self,
+        video_id: str | None,
+        question_type: str | None,
+        status: str | None,
+        page: int,
+        page_size: int,
+    ) -> Page[QuestionItem]: ...
+
+    def find_by_id(self, question_id: str) -> QuestionDetail | None: ...
+
+    def update_status(self, question_id: str, status: str) -> QuestionDetail | None: ...
+
+
+class LeadRepository(Protocol):
+    def list_leads(
+        self,
+        direction: str | None,
+        vip_reported: bool | None,
+        follow_status: str | None,
+        page: int,
+        page_size: int,
+    ) -> Page[LeadItem]: ...
+
+    def find_by_id(self, lead_id: str) -> LeadItem | None: ...
+
+    def update_follow(
+        self, lead_id: str, follow_status: str, follow_note: str
+    ) -> LeadItem | None: ...
+
+
+class ConversationRepository(Protocol):
+    def list_conversations(
+        self,
+        sources: frozenset[str],
+        student_id: str | None,
+        start_time: str | None,
+        end_time: str | None,
+        page: int,
+        page_size: int,
+    ) -> Page[ConversationItem]: ...
+
+    def find_detail(self, conversation_id: str) -> ConversationDetail | None: ...
