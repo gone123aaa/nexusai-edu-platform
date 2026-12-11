@@ -11,6 +11,8 @@
         <div class="actions">
           <el-button :icon="Refresh" :loading="loading" @click="fetchCourses">刷新</el-button>
           <el-button @click="router.push('/courses')">浏览所有课程</el-button>
+          <el-button @click="router.push('/analytics')">学情看板</el-button>
+          <el-button @click="router.push('/practice/history')">练习记录</el-button>
           <el-button type="primary" @click="router.push('/chat')">AI 助手</el-button>
         </div>
       </header>
@@ -64,6 +66,8 @@
               </ul>
               <div class="actions course-actions">
                 <el-button type="primary" @click="showUnavailable">开始学习</el-button>
+                <el-button @click="router.push({ path: '/practice', query: { courseId: String(item.id) } })">自主练习</el-button>
+                <el-button @click="router.push({ path: '/exam', query: { courseId: String(item.id) } })">章节考试</el-button>
                 <el-button @click="openDetails(item)">课程简介</el-button>
                 <el-button link class="text-btn" @click="showUnavailable">学习资料</el-button>
               </div>
