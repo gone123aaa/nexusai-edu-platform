@@ -2,6 +2,18 @@
 
 > 保持简短、以最新状态为主。新增记录写在上方，旧记录可滚动精简。
 
+## 2026-12-11｜P5 前端练习/考试页（Fake 联调，门禁全绿）
+
+- P4 PR（!26）已合入 main；从最新 `origin/main`（`2673c8d`）新建 `feat/self_practice-frontend`，本地 main 快进 8 提交。
+- 归属边界：只写 `src/views/practice/`、`src/views/exam/`、`src/api/practice.js`、`src/router/modules/practice.js`、`mock/practice.js`；未改 `router/index.js`、公共组件/样式、他人 `my-courses`（入口按钮由组员5内嵌跳转，带入 `courseId/?tab`）。
+- `api/practice.js`：6 接口封装，token 由 request 拦截器注入，业务错误码 silent 交页面处理。
+- `mock/practice.js`：模块内维护会话状态，完整走通 available-videos → start/chapter-exam → submit → history → detail；四种题型 + essay/scenario 走 `pending_review` 降级演示（ACC-013）；默认 VITE_USE_MOCK=false，与 sales/teaching 一致备用。
+- `router/modules/practice.js`：补齐 7 条路由（练习入口/作答/结果、考试入口/作答/结果、练习记录），均 requiresAuth；作答页与结果页在练习/考试间复用。
+- 页面：`practice/index.vue`（勾选已学完视频、45–120 分钟即时拦截、起始会话存 sessionStorage）、`session.vue`（四种题型渲染、未作答确认、提交后跳结果）、`result.vue`（得分/正确率/待复核、`pending_review` 不计分）、`history.vue`（按类型筛选、回顾跳转）、`exam/index.vue`（考试入口、27 题说明）。
+- 视觉：沿用 `--claude-*` 变量与 `.yj-heading/.eyebrow/.subtitle` 风格，顶部导航不动，移动端响应式。
+- 门禁：前端 lint 0 errors（仅既有 SvgIcon v-html warning）、前端 build 通过（8.70s，practice/exam/session/result/history chunk 均产出）；后端 pytest 281 passed、ruff 通过、lint-imports 9 kept 0 broken。
+- 未提交、未推送；等待授权 commit / push / PR。
+
 ## 2026-12-11｜P4 infrastructure + interface（TDD，后端门禁全绿）
 
 - PR P2/P3 已合并；从最新 `origin/main` 新建 `feat/self_practice-infra-interface`，未 rebase 冲突。
