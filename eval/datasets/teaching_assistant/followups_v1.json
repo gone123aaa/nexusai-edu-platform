@@ -1,0 +1,108 @@
+{
+  "version": "teaching-followups-v1",
+  "description": "智能助教短期记忆与指代追问 Query Rewrite 回归样本",
+  "samples": [
+    {
+      "id": "follow-001",
+      "fr": "FR-008",
+      "history": [
+        {
+          "role": "user",
+          "message": "Transformer 为什么需要多头注意力？"
+        },
+        {
+          "role": "assistant",
+          "message": "单头注意力只能从单一子空间捕捉关系，多头注意力可以并行学习多种语义关系。"
+        }
+      ],
+      "input": "它具体有什么优势？",
+      "expectedRewrittenQuestion": "多头注意力机制相比单头注意力有哪些优势？",
+      "expectedTitles": ["多头注意力机制的优势"]
+    },
+    {
+      "id": "follow-002",
+      "fr": "FR-008",
+      "history": [
+        {
+          "role": "user",
+          "message": "seq2seq 模型有哪些缺点？"
+        },
+        {
+          "role": "assistant",
+          "message": "主要缺点是语义编码定长、可能丢失序列信息，并且无法区分重点和非重点。"
+        }
+      ],
+      "input": "再具体说说第二点",
+      "expectedRewrittenQuestion": "seq2seq 模型为什么会丢失序列信息？",
+      "expectedTitles": ["seq2seq 的缺点"]
+    },
+    {
+      "id": "follow-003",
+      "fr": "FR-008",
+      "history": [
+        {
+          "role": "user",
+          "message": "Decoder 预测下一个词时为什么要使用 Mask？"
+        },
+        {
+          "role": "assistant",
+          "message": "Mask 用来遮挡当前预测位置之后的词，避免模型提前看到未来信息。"
+        }
+      ],
+      "input": "它遮住的是哪些位置？",
+      "expectedRewrittenQuestion": "Decoder 的 Mask 具体遮住哪些位置？",
+      "expectedTitles": ["Decoder"]
+    },
+    {
+      "id": "follow-004",
+      "fr": "FR-008",
+      "history": [
+        {
+          "role": "user",
+          "message": "Transformer 总体架构分为哪几部分？"
+        },
+        {
+          "role": "assistant",
+          "message": "总体架构分为输入部分、输出部分、编码器部分和解码器部分。"
+        }
+      ],
+      "input": "输入部分里面有什么？",
+      "expectedRewrittenQuestion": "Transformer 总体架构的输入部分包含哪些内容？",
+      "expectedTitles": ["输入部分"]
+    },
+    {
+      "id": "follow-005",
+      "fr": "FR-008",
+      "history": [
+        {
+          "role": "user",
+          "message": "输入部分的位置编码有什么作用？"
+        },
+        {
+          "role": "assistant",
+          "message": "位置编码让模型知道序列中各个 token 的顺序信息。"
+        }
+      ],
+      "input": "它和词嵌入怎么结合？",
+      "expectedRewrittenQuestion": "输入部分中的位置编码和词嵌入如何结合？",
+      "expectedTitles": ["输入部分"]
+    },
+    {
+      "id": "follow-006",
+      "fr": "FR-008",
+      "history": [
+        {
+          "role": "user",
+          "message": "编码器端流程中 K 和 V 的输入来自哪里？"
+        },
+        {
+          "role": "assistant",
+          "message": "解码器跨注意力层的 K 和 V 来自编码器的输出。"
+        }
+      ],
+      "input": "那它们的权重和编码器共享吗？",
+      "expectedRewrittenQuestion": "解码器跨注意力层中 K 和 V 的线性变换权重是否与编码器共享？",
+      "expectedTitles": ["Transformer 训练原理（编码器端流程）"]
+    }
+  ]
+}

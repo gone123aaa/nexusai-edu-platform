@@ -21,6 +21,7 @@ from contexts.teaching_assistant.application.services import (  # noqa: E402
 )
 from contexts.teaching_assistant.domain.models import (  # noqa: E402
     ConversationMessage,
+    ConversationMessagesPage,
     DocumentChunk,
 )
 from contexts.teaching_assistant.domain.rules import display_source_title  # noqa: E402
@@ -31,6 +32,7 @@ from contexts.teaching_assistant.infrastructure.json_index import (  # noqa: E40
 from shared.infrastructure.config import Settings  # noqa: E402
 from shared.infrastructure.embeddings import get_embeddings  # noqa: E402
 from shared.infrastructure.llm.factory import get_llm  # noqa: E402
+from shared.infrastructure.memory.in_memory import InMemoryStore  # noqa: E402
 
 DEFAULT_DATASET = REPO_ROOT / "eval" / "datasets" / "teaching_assistant" / "retrieval_v1.json"
 DEFAULT_CHUNKS = REPO_ROOT / "storage" / "teaching" / "chunks.jsonl"
@@ -63,6 +65,33 @@ class _CaptureRepository:
         assistant_message: ConversationMessage,
     ) -> None:
         self.messages.append((user_message, assistant_message))
+
+    def list_messages(
+        self,
+        student_id: str,
+        conversation_id: str,
+        page: int,
+        page_size: int,
+    ) -> ConversationMessagesPage | None:
+        items = sorted(
+            (
+                message
+                for user_message, assistant_message in self.messages
+                for message in (user_message, assistant_message)
+                if message.student_id == student_id and message.conversation_id == conversation_id
+            ),
+            key=lambda message: (message.created_at, message.message_id),
+        )
+        if not items:
+            return None
+        start = (page - 1) * page_size
+        return ConversationMessagesPage(
+            conversation_id=conversation_id,
+            items=tuple(items[start : start + page_size]),
+            page=page,
+            page_size=page_size,
+            total=len(items),
+        )
 
 
 def _load_chunks(path: Path) -> list[DocumentChunk]:
@@ -135,6 +164,7 @@ def _run_deepseek_smoke(
         retriever=retriever,
         conversation_repository=_CaptureRepository(),  # type: ignore[arg-type]
         llm=get_llm(settings),
+        memory=InMemoryStore(),
         system_prompt=PROMPT_PATH.read_text(encoding="utf-8"),
         top_k=top_k,
         score_threshold=threshold,
