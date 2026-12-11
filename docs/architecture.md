@@ -530,7 +530,7 @@ data: {"code": 50001, "message": "大模型服务暂时不可用，请稍后重�
 | `MBZ_TIMEOUT_SECONDS` / `MBZ_IDENTITY_CACHE_SECONDS` | `10` / `300` | |
 | `PRACTICE_MIN_MINUTES` / `PRACTICE_MAX_MINUTES` | `45` / `120` | D-08 |
 | `PRACTICE_DAILY_LIMIT` / `EXAM_DAILY_LIMIT` | `2` / `1` | FR-040 |
-| `VIDEO_COMPLETED_PROGRESS_THRESHOLD` | 待定 | 等测试账号产生真实进度后确定（D-19 T1） |
+| `VIDEO_COMPLETED_PROGRESS_THRESHOLD` | `80.0` | `progress` 为 `0–100` 百分制浮点，2026-12-11 实测确认（D-19 T1） |
 | `GENERATION_TIMEOUT_SECONDS` | `90` | 单个视频出题超时 |
 | `ADMIN_JWT_SECRET` / `ADMIN_JWT_EXPIRE_MINUTES` | 空 / `480` | |
 
@@ -575,4 +575,4 @@ frontend/src/
 | A1 | 外部接口没有「视频完成时间」，学情画像「最近活跃时间」只取最近作答时间（SRS FR-022 偏离） | 学情画像 | **已确认（D-31）**，在学情 API 契约中注明 |
 | A2 | 后台管理端没有学员 token，读不到视频内容和学习进度 | FR-026 课程管理、FR-033 | 只展示课程层面的信息；FR-033 本期不做（D-14） |
 | A3 | 每日限额在并发请求下可能被突破 | ACC-017 | v1 接受；时间允许时在创建会话的事务内二次计数 |
-| A4 | 「已学完」的 `progress` 阈值未知 | 可选视频列表 | 等 decisions T1 完成后配置 |
+| A4 | 「已学完」的 `progress` 阈值未知 | 可选视频列表 | **已确认（2026-12-11，D-19 T1）**：`0–100` 百分制，默认 `80.0` |
