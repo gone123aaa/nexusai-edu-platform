@@ -96,12 +96,12 @@ class TestCheckDuration:
 
 class TestSelectCompleted:
     def test_filters_by_threshold(self) -> None:
-        videos = [make_video("1", 0.9), make_video("2", 0.8), make_video("3", 0.79)]
-        completed = select_completed(videos, threshold=0.8)
+        videos = [make_video("1", 90), make_video("2", 80), make_video("3", 79)]
+        completed = select_completed(videos, threshold=80.0)
         assert [v.video_id for v in completed] == ["1", "2"]
 
     def test_empty(self) -> None:
-        assert select_completed([], 0.8) == []
+        assert select_completed([], 80.0) == []
 
 
 class TestSplitShortfall:

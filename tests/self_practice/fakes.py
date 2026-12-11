@@ -131,7 +131,7 @@ def make_video(
     video_id: str,
     *,
     duration: float = 3000.0,
-    progress: float = 1.0,
+    progress: float = 100.0,  # T1 实测 0–100 百分制，阈值 80.0
     doc: str = "课程文档内容" * 500,
     summary: str = "知识点摘要",
     chapter_id: str = "ch1",

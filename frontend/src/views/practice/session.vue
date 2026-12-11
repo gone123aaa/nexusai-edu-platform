@@ -54,10 +54,10 @@
           </div>
         </div>
 
-        <!-- 论述 / 场景分析：文本作答 -->
+        <!-- 论述 / 场景分析：文本作答（契约要求 answer 为 string，不是数组） -->
         <el-input
           v-else
-          v-model="answers[question.questionId][0]"
+          v-model="answers[question.questionId]"
           type="textarea"
           :rows="5"
           placeholder="请输入你的作答"
@@ -105,7 +105,7 @@ function initAnswers() {
   for (const q of questions.value) {
     if (q.type === 'indefinite') next[q.questionId] = []
     else if (q.type === 'code') next[q.questionId] = Array(blankCount(q.code)).fill('')
-    else next[q.questionId] = ['']
+    else next[q.questionId] = '' // essay/scenario：string
   }
   answers.value = next
 }
@@ -130,6 +130,7 @@ onMounted(() => {
 async function submit() {
   const unanswered = questions.value.find((q) => {
     const value = answers.value[q.questionId]
+    if (typeof value === 'string') return value.trim() === ''
     return !value || value.length === 0 || value.every((v) => v === '' || v === undefined)
   })
   if (unanswered && !(await ElMessageBox.confirm('仍有题目未作答，确定提交吗？', '提示', {

@@ -77,7 +77,10 @@ def validate_code_fill(code: str, reference_answers: list[str]) -> bool:
     if len(positions) != len(reference_answers):
         return False
 
-    filled = _BLANK_RE.sub(lambda _m: str(reference_answers.pop(0)), code)
+    # 按编号顺序取答案，不原地 pop 修改入参（保持纯函数）。
+    answers = list(reference_answers)
+    index = iter(answers)
+    filled = _BLANK_RE.sub(lambda _m: str(next(index)), code)
     try:
         ast.parse(filled)
     except (SyntaxError, ValueError):

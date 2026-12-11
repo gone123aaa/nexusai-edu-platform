@@ -36,7 +36,9 @@ from contexts.self_practice.domain.ports import (
     PracticeSession,
     PurchasedCoursePort,
     Question,
+    QuestionCounts,
     QuestionGenerationPort,
+    QuestionType,
     VideoContentPort,
 )
 from contexts.self_practice.domain.rules import (
@@ -45,6 +47,7 @@ from contexts.self_practice.domain.rules import (
     merge_document,
     remaining_quota,
     select_completed,
+    split_shortfall,
     summarize_score,
 )
 from shared.common.exception.base import (
@@ -78,7 +81,7 @@ class PracticeService:
         max_minutes: int = 120,
         practice_daily_limit: int = 2,
         exam_daily_limit: int = 1,
-        progress_threshold: float = 0.8,
+        progress_threshold: float = 80.0,
     ) -> None:
         self._videos = video_content
         self._generation = generation
@@ -163,16 +166,46 @@ class PracticeService:
 
         document = merge_document(with_content)
         counts = self._generation.plan_counts(count_chars(document))
+        video_ids = [v.video_id for v in with_content]
+
+        # D-09：先按题型复用历史 active/practice 题，缺口才新生成。
+        # 复用数量与生成数量合计严格受 counts 控制，避免每个视频都传全量 counts
+        # 造成 N 倍题量（D-10）。
         questions: list[Question] = []
-        for video in with_content:
-            try:
-                questions.extend(self._generation.generate_by_video(video, counts))
-            except LLMUnavailableError:
-                # 出题场景：LLM 不可用是接口级错误（§4.4），不伪装成无题目。
-                raise
-            except Exception:
-                _logger.warning("视频出题失败：video_id=%s", video.video_id)
-                warnings.append(f"视频《{video.title}》出题失败，可稍后重试")
+        for qtype, planned in (
+            (QuestionType.MULTI_CHOICE, counts.multi_choice),
+            (QuestionType.SHORT_ANSWER, counts.short_answer),
+            (QuestionType.SCENARIO, counts.scenario),
+            (QuestionType.CODE_FILL, counts.code_fill),
+        ):
+            if planned <= 0:
+                continue
+            reusable = self._repo.find_reusable_questions(video_ids, qtype, planned)
+            questions.extend(reusable)
+            shortfall = split_shortfall(len(reusable), planned)
+            if shortfall <= 0:
+                continue
+            # 缺口按视频轮询分摊，每次只传该视频应出的题量。
+            allocation = self._allocate_shortfall(shortfall, len(with_content))
+            for video, amount in zip(with_content, allocation, strict=True):
+                if amount <= 0:
+                    continue
+                partial = QuestionCounts(
+                    multi_choice=amount if qtype is QuestionType.MULTI_CHOICE else 0,
+                    short_answer=amount if qtype is QuestionType.SHORT_ANSWER else 0,
+                    scenario=amount if qtype is QuestionType.SCENARIO else 0,
+                    code_fill=amount if qtype is QuestionType.CODE_FILL else 0,
+                )
+                try:
+                    generated = self._generation.generate_by_video(video, partial)
+                except LLMUnavailableError:
+                    # 出题场景：LLM 不可用是接口级错误（§4.4），不伪装成无题目。
+                    raise
+                except Exception:
+                    _logger.warning("视频出题失败：video_id=%s", video.video_id)
+                    warnings.append(f"视频《{video.title}》出题失败，可稍后重试")
+                    continue
+                questions.extend(generated[:amount])
 
         session = PracticeSession(
             practice_id=str(uuid.uuid4()),
@@ -214,9 +247,11 @@ class PracticeService:
             questions = self._generation.generate_chapter_exam(with_summary)
         except LLMUnavailableError:
             raise
-        except Exception:
+        except Exception as exc:
+            # 出题异常不落 0 题空会话：否则会白占当日 1 次考试限额。
+            # LLM 不可用走上方 raise（接口级 50001）；其余异常改为可重试提示。
             _logger.warning("章节考试出题失败：course_id=%s", course_id)
-            questions = []
+            raise BadRequestError("本次考试出题失败，请稍后重试") from exc
 
         session = PracticeSession(
             practice_id=str(uuid.uuid4()),
@@ -348,6 +383,14 @@ class PracticeService:
         )
 
     # ---- helpers ----
+    @staticmethod
+    def _allocate_shortfall(shortfall: int, video_count: int) -> list[int]:
+        """把出题缺口尽量均匀分摊到各视频，返回与视频数等长的题量列表。"""
+        if video_count <= 0:
+            return []
+        base, remainder = divmod(shortfall, video_count)
+        return [base + (1 if i < remainder else 0) for i in range(video_count)]
+
     def _require_purchased(self, token: str, course_id: str):
         if self._purchased is None:
             # 装配层应为 start/chapter-exam/available-videos 注入此端口。

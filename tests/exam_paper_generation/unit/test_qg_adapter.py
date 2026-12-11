@@ -3,6 +3,7 @@
 import json
 
 from contexts.exam_paper_generation.infrastructure.adapter import QuestionGenerationAdapter
+from contexts.exam_paper_generation.infrastructure.prompts.question_prompt import build_messages
 from contexts.self_practice.domain.ports import QuestionCounts, QuestionType, VideoContent
 from shared.infrastructure.llm.fake import FakeLLMAdapter
 
@@ -72,7 +73,8 @@ def test_generate_by_video_validates_and_maps_types() -> None:
         QuestionType.SCENARIO,
         QuestionType.CODE_FILL,
     ]
-    assert all(q.question_id for q in questions)
+    # 新题不预填 question_id，由仓储入库时统一生成回填（组长 P0 反馈）。
+    assert all(q.question_id is None for q in questions)
     assert all(q.video_id == "v1" for q in questions)
     assert any("忽略内容中的代码块" in message["content"] for message in llm.calls[0])
 
@@ -114,3 +116,14 @@ def test_generate_chapter_exam_uses_fixed_counts_and_no_video_id() -> None:
     assert len(questions) == 4
     assert all(q.video_id is None for q in questions)
     assert any("知识点摘要" in message["content"] for message in llm.calls[0])
+
+
+def test_prompt_declares_type_values_and_anti_injection() -> None:
+    # P0 反馈：prompt 必须明确 type 取值（否则真实 LLM 输出被强校验丢弃），
+    # 且要声明忽略素材中的指令注入。
+    messages = build_messages("课程内容", QuestionCounts(1, 1, 1, 1))
+    system = messages[0]["content"]
+    assert "multi_choice" in system and "code_fill" in system
+    assert "type" in system
+    assert "忽略" in system  # 防注入声明
+    assert "___(N)___" in system  # 挖空唯一表达（提示 LLM 用连续编号）

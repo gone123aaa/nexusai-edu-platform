@@ -6,7 +6,7 @@
         <div>
           <p class="eyebrow">个人学习空间 · 章节考试</p>
           <h1>章节考试</h1>
-          <p class="subtitle">按课程聚合内容重新出题（27 题），考试不复用历史题（全程 Fake 数据）</p>
+          <p class="subtitle">按课程聚合内容重新出题（27 题），考试不复用历史题</p>
         </div>
         <div class="actions">
           <el-button @click="router.push('/practice/history')">练习记录</el-button>

@@ -46,9 +46,19 @@
           </el-tag>
         </div>
         <p class="stem">{{ item.stem }}</p>
+        <p v-if="item.scenario" class="scenario">{{ item.scenario }}</p>
+        <ul v-if="item.options && item.options.length" class="options">
+          <li
+            v-for="(option, oi) in item.options"
+            :key="oi"
+            :class="{ 'is-answer': isChoiceAnswer(item.answer, oi, item.referenceAnswer) }"
+          >
+            <span class="option-index">{{ optionLabel(oi) }}</span>{{ option }}
+          </li>
+        </ul>
         <pre v-if="item.code" class="code-block">{{ item.code }}</pre>
-        <p class="line"><span class="label">你的作答：</span>{{ formatAnswer(item.answer) }}</p>
-        <p class="line"><span class="label">参考答案：</span>{{ formatAnswer(item.referenceAnswer) }}</p>
+        <p class="line"><span class="label">你的作答：</span>{{ displayAnswer(item) }}</p>
+        <p class="line"><span class="label">参考答案：</span>{{ displayReference(item) }}</p>
         <p class="line"><span class="label">点评：</span>{{ item.feedback }}</p>
         <p v-if="item.explanation" class="line"><span class="label">解析：</span>{{ item.explanation }}</p>
       </section>
@@ -83,9 +93,33 @@ function typeLabel(type) {
 function tagType(type) {
   return { indefinite: 'primary', essay: 'success', scenario: 'warning', code: 'danger' }[type] || 'info'
 }
+function optionLabel(index) {
+  return String.fromCharCode(65 + Number(index)) // 0 -> A
+}
 function formatAnswer(value) {
   if (Array.isArray(value)) return value.length ? value.join(' / ') : '（未作答）'
   return value || '（未作答）'
+}
+// 选择题把下标换成选项文本，避免只显示 0 / 2。
+function choiceText(options, value) {
+  if (!Array.isArray(options) || !options.length) return ''
+  const indexes = Array.isArray(value) ? value : [value]
+  return indexes
+    .map((i) => (Number.isInteger(i) && i >= 0 && i < options.length ? `${optionLabel(i)}. ${options[i]}` : String(i)))
+    .join('；')
+}
+function displayAnswer(item) {
+  if (item.type === 'indefinite') return choiceText(item.options, item.answer) || '（未作答）'
+  return formatAnswer(item.answer)
+}
+function displayReference(item) {
+  if (item.type === 'indefinite') return choiceText(item.options, item.referenceAnswer) || '-'
+  return formatAnswer(item.referenceAnswer)
+}
+function isChoiceAnswer(answer, optionIndex, reference) {
+  return Array.isArray(reference)
+    ? reference.includes(optionIndex)
+    : answer === optionIndex
 }
 function formatTime(value) {
   if (!value) return '-'
@@ -129,6 +163,11 @@ h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); }
 .q-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
 .q-index { color: var(--claude-accent); font-weight: 600; font-size: 14px; }
 .stem { margin: 0 0 14px; font-size: 15px; line-height: 1.7; }
+.scenario { margin: 0 0 12px; padding: 12px 14px; border-radius: 6px; background: var(--claude-surface); border: 1px solid var(--claude-border); color: var(--claude-muted); font-size: 13px; line-height: 1.7; }
+.options { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; }
+.options li { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--claude-border); font-size: 14px; line-height: 1.6; }
+.options li.is-answer { border-color: var(--claude-accent); background: var(--claude-surface); }
+.option-index { display: inline-block; width: 24px; color: var(--claude-accent); font-weight: 600; }
 .code-block { margin: 0 0 14px; padding: 14px 16px; border-radius: 6px; background: var(--claude-surface); border: 1px solid var(--claude-border); font-size: 13px; white-space: pre-wrap; overflow-x: auto; }
 .line { margin: 6px 0; font-size: 14px; line-height: 1.7; }
 .label { color: var(--claude-muted); }

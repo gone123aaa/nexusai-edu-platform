@@ -6,7 +6,7 @@
         <div>
           <p class="eyebrow">个人学习空间 · 自主练习</p>
           <h1>自主练习</h1>
-          <p class="subtitle">勾选已学完的视频，系统按内容生成练习题（全程 Fake 数据）</p>
+          <p class="subtitle">勾选已学完的视频，系统按内容生成练习题</p>
         </div>
         <div class="actions">
           <el-button @click="router.push('/practice/history')">练习记录</el-button>

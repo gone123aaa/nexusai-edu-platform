@@ -71,7 +71,7 @@ def make_service(*, questions=None, session=None, grading=None, repo=None):
         max_minutes=120,
         practice_daily_limit=2,
         exam_daily_limit=1,
-        progress_threshold=0.8,
+        progress_threshold=80.0,
     )
 
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import random
 import uuid
 from datetime import UTC, datetime
@@ -101,29 +100,36 @@ class SqlPracticeRepository:
             ),
         )
         self._session.add(row)
+        # 考试题不进入复用池：origin 用 session_type 区分（仅 practice 可复用）。
+        origin = session.session_type
         for index, question in enumerate(questions):
-            question_id = question.question_id or str(uuid.uuid4())
+            # 判断是否为题库中已存在的复用题：查主键，而非仅看 id 是否非空。
+            # 已存在则只建会话关联，避免主键冲突；新题才入库。
+            candidate_id = question.question_id
+            exists_in_db = bool(candidate_id and self._session.get(PracticeQuestion, candidate_id))
+            question_id = candidate_id or str(uuid.uuid4())
             object.__setattr__(question, "question_id", question_id)
-            content = {
-                "stem": question.stem,
-                "options": list(question.options),
-                "scenario": question.scenario,
-                "code": question.code,
-            }
-            self._session.add(
-                PracticeQuestion(
-                    question_id=question_id,
-                    video_id=question.video_id,
-                    course_id=session.course_id,
-                    question_type=question.type.value,
-                    content=content,
-                    reference_answer=question.reference_answer,
-                    explanation=question.explanation,
-                    origin="practice",
-                    first_practice_id=session.practice_id,
-                    status="active",
+            if not exists_in_db:
+                content = {
+                    "stem": question.stem,
+                    "options": list(question.options),
+                    "scenario": question.scenario,
+                    "code": question.code,
+                }
+                self._session.add(
+                    PracticeQuestion(
+                        question_id=question_id,
+                        video_id=question.video_id,
+                        course_id=session.course_id,
+                        question_type=question.type.value,
+                        content=content,
+                        reference_answer=question.reference_answer,
+                        explanation=question.explanation,
+                        origin=origin,
+                        first_practice_id=session.practice_id,
+                        status="active",
+                    )
                 )
-            )
             self._session.add(
                 PracticeSessionQuestion(
                     practice_id=session.practice_id,
@@ -257,12 +263,8 @@ class SqlPracticeRepository:
 
 def _to_question(row: PracticeQuestion) -> Question:
     content = row.content if isinstance(row.content, dict) else {}
+    # reference_answer 是 SQLAlchemy JSON 列，驱动已自动反序列化，无需再次 json.loads。
     reference = row.reference_answer
-    if isinstance(reference, str):
-        try:
-            reference = json.loads(reference)
-        except ValueError:
-            reference = reference
     return Question(
         question_id=row.question_id,
         video_id=row.video_id,

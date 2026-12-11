@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import uuid
 from typing import Any
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
@@ -22,6 +21,7 @@ from contexts.self_practice.domain.ports import (
     QuestionType,
     VideoContent,
 )
+from shared.common.constants.question_types import STORAGE_QUESTION_TYPE
 from shared.common.exception.base import LLMUnavailableError
 from shared.common.util.json_util import extract_json_block
 from shared.infrastructure.llm.port import LLMPort
@@ -122,12 +122,22 @@ class QuestionGenerationAdapter:
             raw = _RawQuestion.model_validate(item)
         except (ValidationError, ValueError):
             return None
-        if raw.type != qtype.value or not raw.stem.strip() or not raw.explanation.strip():
+        # 兼容 LLM 填存储名（multi_choice 等）或前端别名（indefinite 等）。
+        # 归一后必须与该批题型一致，否则丢弃；prompt 已明确要求填存储名。
+        reported = raw.type.strip()
+        try:
+            reported_type = QuestionType(reported)
+        except ValueError:
+            reported_type = STORAGE_QUESTION_TYPE.get(reported)
+        if reported_type is not qtype:
+            return None
+        if not raw.stem.strip() or not raw.explanation.strip():
             return None
         if not _fields_valid(raw, qtype):
             return None
         return Question(
-            question_id=str(uuid.uuid4()),
+            # question_id 不预填：新题入库时由仓储统一生成并回填（D-09）。
+            question_id=None,
             video_id=video_id,
             type=qtype,
             stem=raw.stem.strip(),
@@ -179,13 +189,15 @@ def _fields_valid(raw: _RawQuestion, qtype: QuestionType) -> bool:
             and bool(raw.reference_answer.strip())
         )
     if qtype is QuestionType.CODE_FILL:
-        if (
-            not raw.options
-            and raw.scenario is not None
+        # 用括号明确优先级：禁止选项/场景，且 code 为字符串、答案为字符串数组。
+        invalid_shape = (
+            bool(raw.options)
+            or raw.scenario is not None
             or not isinstance(raw.code, str)
             or not isinstance(raw.reference_answer, list)
             or not all(isinstance(answer, str) for answer in raw.reference_answer)
-        ):
+        )
+        if invalid_shape:
             return False
         return validate_code_fill(raw.code, list(raw.reference_answer))
     return False

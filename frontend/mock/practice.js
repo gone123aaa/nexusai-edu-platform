@@ -23,7 +23,8 @@ const VIDEOS = [
     videoId: '1949536597392482308',
     title: '位置编码与残差连接',
     sort: 3,
-    durationSeconds: 512.75,
+    // 三个视频合计约 2900 秒（48.3 分钟），落在 45–120 分钟区间，Mock 下可正常发起练习。
+    durationSeconds: 1688.5,
     completed: true
   }
 ]
@@ -211,8 +212,8 @@ export default [
       const results = session.questions.map((q) => {
         const answer = answerMap.get(q.questionId)
         const full = 1
-        fullScore += full
         // 主观题按 pending_review 演示 LLM 不可用降级（ACC-013）。
+        // pending_review 题不计入 totalScore/fullScore，与后端 summarize_score 口径一致。
         if (q.type === 'essay' || q.type === 'scenario') {
           pendingReviewCount += 1
           return {
@@ -233,6 +234,7 @@ export default [
           ? Number((answer.filter((v, i) => v === ref[i]).length / ref.length).toFixed(2))
           : isCorrect ? 1 : 0
         totalScore += score
+        fullScore += full // 仅 GRADED 题计入满分
         return {
           ...q,
           answer,
