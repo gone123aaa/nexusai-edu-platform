@@ -2,6 +2,13 @@
 
 > 保持简短、以最新状态为主。新增记录写在上方，旧记录可滚动精简。
 
+## 2026-12-11｜全员同步（main 10e604b）对齐确认
+
+- 已 `git fetch origin --prune`：无新提交，`origin/main` = `10e604b`；本分支 `feat/self_practice-domain` 已基于它（behind 0 / ahead 1），无需再 rebase。
+- 5 份 API/端口契约全部冻结（含我方 `practice.md` / `ports.md`）；P2 domain 实现按冻结契约完成，不改动契约。
+- **前端入口约定（影响 P5 我方 practice/exam 页）**：顶部导航保持 4 项不动（Portal/Courses/MyCourses/Ucenter），自主练习/章节考试从「我的课程」内嵌入口进入。落点：只在我归属的 `frontend/src/router/modules/practice.js` 补路由（`index.js` 已 `...practiceRoutes` 展开、勿改），页面由 `/my-courses` 内嵌跳转进入，不新增顶部导航项。
+- 同步消息中「全量 96 测试」为早前口径；当前本机含各组员新增后 `pytest` 实测 **157 passed**。
+
 ## 2026-12-11｜P2 Day2 domain 层（TDD，已通过门禁）
 
 - 分支 `feat/self_practice-domain`，基于最新 main（`7bd5f4e`）；组长已合并放行 P2。
