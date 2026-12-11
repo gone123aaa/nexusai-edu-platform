@@ -1,9 +1,9 @@
-// 对话页路由：营销 / 答疑两个标签共用一个入口（入口在「我的课程」内嵌）。
+// 智能助教独立路由（从「我的课程」的智能助教按钮进入）。
 export default [
   {
     path: '/chat',
     name: 'Chat',
     component: () => import('@/views/chat/index.vue'),
-    meta: { title: 'AI 助手' }
+    meta: { title: '智能助教' }
   }
 ]

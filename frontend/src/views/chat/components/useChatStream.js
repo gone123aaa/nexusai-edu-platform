@@ -59,6 +59,8 @@ export function useChatStream(options = {}) {
     for (const event of events) {
       if (event.type === 'delta') {
         if (typeof options.onDelta === 'function') options.onDelta(event.text)
+      } else if (event.type === 'status') {
+        if (typeof options.onStatus === 'function') options.onStatus(event)
       } else if (event.type === 'done') {
         if (typeof options.onDone === 'function') options.onDone(event.data)
         return true

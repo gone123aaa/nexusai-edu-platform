@@ -3,38 +3,50 @@
     <site-header />
     <main class="practice-page">
       <header class="yj-heading">
-        <div>
-          <p class="eyebrow">个人学习空间 · 自主练习</p>
-          <h1>自主练习</h1>
-          <p class="subtitle">勾选已学完的视频，系统按内容生成练习题；知识点须按节次连续选择</p>
-        </div>
+        <h1>自主练习</h1>
         <div class="actions">
           <el-button @click="router.push('/practice/history')">练习记录</el-button>
           <el-button @click="router.push('/my-courses')">返回我的课程</el-button>
         </div>
       </header>
 
-      <section class="panel">
-        <div class="field-row">
-          <label class="field-label" for="course-id">课程 ID</label>
-          <el-input
-            id="course-id"
-            v-model="courseId"
-            placeholder="输入课程 ID"
-            clearable
-            @change="loadVideos"
-          />
-          <el-button type="primary" :loading="loadingVideos" @click="loadVideos">加载视频</el-button>
+      <section v-loading="loadingCourses" class="panel">
+        <div class="step-head">
+          <span class="step-badge">1</span>
+          <h2>选择课程</h2>
         </div>
-        <p class="hint">已预置示例课程，可直接点击「加载视频」体验；入口按钮由课程页内嵌跳转并带入 courseId。</p>
+        <div v-if="courses.length" class="course-picker">
+          <button
+            v-for="course in courses"
+            :key="course.id"
+            type="button"
+            class="course-option"
+            :class="{ 'is-selected': String(course.id) === courseId }"
+            @click="selectCourse(course)"
+          >
+            <div class="option-cover">
+              <img :src="resolveCourseCover(course)" alt="">
+            </div>
+            <div class="option-body">
+              <strong class="option-title">{{ course.title }}</strong>
+              <span class="option-meta">{{ course.lessonNum || 0 }} 课时</span>
+            </div>
+          </button>
+        </div>
+        <div v-else-if="!loadingCourses" class="empty">
+          <p>暂无已开通课程</p>
+        </div>
       </section>
 
       <section v-loading="loadingVideos" class="panel">
-        <template v-if="videos.length">
-          <div class="list-head">
-            <h2>{{ courseTitle }}</h2>
-            <span>已学完视频 {{ videos.length }} 个</span>
+        <div class="list-head">
+          <div class="step-head">
+            <span class="step-badge">2</span>
+            <h2>选择知识点</h2>
           </div>
+          <span v-if="videos.length">已学完视频 {{ videos.length }} 个</span>
+        </div>
+        <template v-if="videos.length">
           <el-checkbox-group :model-value="selected" class="video-list" @change="onSelectionChange">
             <label
               v-for="video in videos"
@@ -50,7 +62,7 @@
           </el-checkbox-group>
         </template>
         <div v-else-if="!loadingVideos" class="empty">
-          <p>{{ loaded ? '该课程暂无已学完的视频' : '点击「加载视频」查看可选视频' }}</p>
+          <p>{{ courseId ? (loaded ? '该课程暂无已学完的视频' : '正在加载视频…') : '请先选择课程' }}</p>
         </div>
       </section>
 
@@ -83,13 +95,16 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
 import SiteHeader from '@/components/SiteHeader.vue'
+import { getUsersCourseList } from '@/api/mbz'
 import { getAvailableVideos, startPractice } from '@/api/practice'
+import { resolveCourseCover } from '@/constants/subjects'
 
 const route = useRoute()
 const router = useRouter()
 
-const courseId = ref(String(route.query.courseId || '1947866074820304898'))
-const courseTitle = ref('')
+const courses = ref([])
+const loadingCourses = ref(false)
+const courseId = ref(String(route.query.courseId || ''))
 const videos = ref([])
 const selected = ref([])
 const loadingVideos = ref(false)
@@ -107,11 +122,9 @@ const diffMinutes = computed(() => {
   if (selectedSeconds.value < 2700) return Number(((2700 - selectedSeconds.value) / 60).toFixed(1))
   return Number(((selectedSeconds.value - 7200) / 60).toFixed(1))
 })
-const canStart = computed(() => selected.value.length > 0 && !outOfRange.value)
+const canStart = computed(() => Boolean(courseId.value) && selected.value.length > 0 && !outOfRange.value)
 
 // SRS FR-010：知识点按列表（后端已按 sort 排序）下标连续选择，不能跳选。
-// 新增勾选时补齐 min~max 闭区间（选第 1、3 个会自动带上第 2 个）；
-// 取消勾选时收缩为左侧连续段（取消中间项会丢弃其右侧），保证 videoIds 恒连续。
 function onSelectionChange(next) {
   if (!Array.isArray(next) || next.length === 0) {
     selected.value = []
@@ -134,7 +147,6 @@ function onSelectionChange(next) {
     selected.value = contiguous
     return
   }
-  // 取消操作：保留从首个下标起不间断的连续段
   const contiguous = []
   for (let i = 0; i < picked.length && picked[i] === picked[0] + i; i += 1) {
     contiguous.push(order[picked[i]])
@@ -146,16 +158,38 @@ function formatSeconds(value) {
   return Number((Number(value || 0) / 60).toFixed(1))
 }
 
-async function loadVideos() {
-  if (!courseId.value) {
-    ElMessage.warning('请输入课程 ID')
-    return
+async function loadCourses() {
+  loadingCourses.value = true
+  try {
+    const { data } = await getUsersCourseList(1, 50, {})
+    courses.value = data.items || data.rows || []
+    if (courses.value.length) {
+      const matched = courses.value.find((item) => String(item.id) === courseId.value)
+      const initial = matched || courses.value[0]
+      courseId.value = String(initial.id)
+      await loadVideos()
+    }
+  } catch {
+    ElMessage.error('已购课程加载失败')
+  } finally {
+    loadingCourses.value = false
   }
+}
+
+function selectCourse(course) {
+  const nextId = String(course.id)
+  if (nextId === courseId.value && loaded.value) return
+  courseId.value = nextId
+  loadVideos()
+}
+
+async function loadVideos() {
+  if (!courseId.value) return
   loadingVideos.value = true
   selected.value = []
+  loaded.value = false
   try {
     const res = await getAvailableVideos(courseId.value)
-    courseTitle.value = res.data?.courseTitle || '课程视频'
     videos.value = res.data?.videos || []
     loaded.value = true
   } catch (err) {
@@ -181,72 +215,136 @@ async function start() {
 }
 
 onMounted(() => {
-  loadVideos()
+  loadCourses()
 })
 </script>
 
 <style scoped>
 .practice-page {
   background: var(--claude-bg);
-  max-width: 1000px;
+  width: min(92vw, 1280px);
   min-height: calc(100vh - 61px);
   margin: 0 auto;
-  padding: 40px 32px 64px;
+  padding: 48px 0 80px;
   color: var(--claude-ink);
 }
 .yj-heading {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 20px;
-  padding: 28px 30px;
-  border: 1px solid var(--claude-border);
-  border-radius: 8px;
-  background: var(--claude-surface);
+  margin-bottom: 28px;
 }
-.eyebrow { margin: 0 0 10px; color: var(--claude-accent); font-size: 13px; font-weight: 600; letter-spacing: .08em; }
-h1 { margin: 0; font-size: clamp(28px, 4vw, 38px); }
-.subtitle { color: var(--claude-muted); line-height: 1.6; font-size: 14px; }
+h1 { margin: 0; font-size: clamp(28px, 3.2vw, 40px); font-weight: 400; letter-spacing: -.02em; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .actions .el-button { margin: 0; }
 .panel {
-  margin-bottom: 16px;
-  padding: 22px 24px;
+  margin-bottom: 20px;
+  padding: 24px 28px;
   background: var(--claude-card);
   border: 1px solid var(--claude-border);
-  border-radius: 8px;
+  border-radius: 12px;
 }
-.field-row { display: flex; align-items: center; gap: 12px; }
-.field-label { font-size: 14px; white-space: nowrap; }
-.hint { margin: 10px 0 0; color: var(--claude-muted); font-size: 12px; }
-.list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-.list-head h2 { font-size: 18px; margin: 0; }
-.list-head span { color: var(--claude-muted); font-size: 13px; }
+.step-head { display: flex; align-items: center; gap: 10px; }
+.step-badge {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--claude-accent);
+  color: var(--claude-card);
+  font-size: 12px;
+  font-weight: 600;
+}
+.step-head h2 { margin: 0; font-size: 16px; font-weight: 500; }
+.course-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 260px));
+  gap: 16px;
+  margin-top: 18px;
+}
+.course-option {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  background: var(--claude-card);
+  border: 1px solid var(--claude-border);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+.course-option:hover {
+  transform: translateY(-2px);
+  border-color: var(--claude-border-hover);
+  box-shadow: 0 8px 24px rgb(17 19 23 / 6%);
+}
+.course-option.is-selected {
+  border-color: var(--claude-accent);
+  box-shadow: 0 0 0 1px var(--claude-accent), 0 8px 24px rgb(30 90 99 / 10%);
+}
+.option-cover {
+  position: relative;
+  padding-top: 56.25%;
+  background: var(--claude-surface);
+  overflow: hidden;
+}
+.option-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px 14px;
+}
+.option-title {
+  color: var(--claude-ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.option-meta {
+  color: var(--claude-muted);
+  font-size: 12px;
+}
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.list-head > span { color: var(--claude-muted); font-size: 13px; }
 .video-list { display: grid; gap: 10px; }
 .video-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 14px;
+  padding: 12px 16px;
   border: 1px solid var(--claude-border);
-  border-radius: 6px;
+  border-radius: 8px;
   cursor: pointer;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
 }
-.video-item.is-checked { border-color: var(--claude-accent); background: var(--claude-surface); }
+.video-item:hover { border-color: var(--claude-border-hover); }
+.video-item.is-checked { border-color: var(--claude-accent); background: var(--claude-accent-soft); }
 .video-title { font-size: 14px; }
 .video-meta { color: var(--claude-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.empty { padding: 28px; text-align: center; color: var(--claude-muted); }
+.empty { padding: 32px 20px; text-align: center; color: var(--claude-muted); font-size: 14px; }
 .summary-panel { display: grid; gap: 14px; }
-.summary { display: flex; flex-wrap: wrap; gap: 20px; font-size: 14px; color: var(--claude-muted); }
+.summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 20px; font-size: 14px; color: var(--claude-muted); }
 .summary strong { color: var(--claude-ink); font-size: 16px; }
 .summary strong.is-invalid { color: #d48806; }
 .summary .range { margin-left: auto; }
 @media (max-width: 640px) {
-  .practice-page { padding: 24px 16px 48px; }
-  .yj-heading { align-items: flex-start; flex-direction: column; padding: 22px 20px; }
-  .field-row { flex-wrap: wrap; }
+  .practice-page { width: calc(100% - 28px); padding: 28px 0 48px; }
+  .yj-heading { align-items: flex-start; flex-direction: column; }
+  .course-picker { grid-template-columns: minmax(0, 1fr); }
   .summary .range { margin-left: 0; }
 }
 </style>

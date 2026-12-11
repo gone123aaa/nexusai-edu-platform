@@ -3,14 +3,9 @@
     <site-header />
     <main class="courses-page">
       <header class="yj-heading">
-        <div>
-          <p class="eyebrow">码帮主学院 · 课程目录</p>
-          <h1>所有课程</h1>
-          <p class="subtitle">按技术方向与细分专题筛选，发现适合你的系统课程</p>
-        </div>
+        <h1>所有课程</h1>
         <div class="heading-actions">
-          <span class="yj-pill yj-pill--muted">共 {{ total }} 门课程</span>
-          <el-button @click="router.push('/my-courses')">我的课程</el-button>
+          <span class="course-count">共 {{ total }} 门课程</span>
         </div>
       </header>
 
@@ -77,7 +72,7 @@
             </div>
             <footer class="course-footer">
               <span>{{ item.lessonNum || 0 }} 课时 · {{ formatDurationMinutes(item.duration) }} 分钟</span>
-              <el-button link :aria-label="'查看详情：' + item.title" @click.stop="openDetails(item)">查看详情</el-button>
+              <el-button size="small" :aria-label="'查看详情：' + item.title" @click.stop="openDetails(item)">了解课程</el-button>
             </footer>
           </article>
         </div>
@@ -233,44 +228,65 @@ onBeforeUnmount(() => {
 <style scoped>
 .courses-page {
   background: var(--claude-bg);
-  max-width: 1280px;
+  width: min(92vw, 1480px);
   min-height: calc(100vh - 61px);
   margin: 0 auto;
-  padding: 44px 40px 64px;
+  padding: 52px 0 84px;
   color: var(--claude-ink);
 }
-.yj-heading { align-items: flex-end; }
-.eyebrow { margin: 0 0 10px; color: var(--claude-accent); font-size: 13px; font-weight: 600; letter-spacing: .08em; }
-h1 { margin: 0; font-size: clamp(30px, 4vw, 42px); line-height: 1.2; }
-.subtitle { color: var(--claude-muted); line-height: 1.6; font-size: 14px; }
+.yj-heading { align-items: flex-end; margin-bottom: 32px; }
+.eyebrow { margin: 0 0 10px; color: var(--claude-muted); font-size: 12px; font-weight: 500; letter-spacing: .12em; }
+h1 { margin: 0; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; line-height: 1.2; letter-spacing: -.02em; }
+.subtitle { color: var(--claude-muted); line-height: 1.6; font-size: 14px; margin-top: 10px; }
 .heading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
-.heading-actions .yj-pill { font-variant-numeric: tabular-nums; }
-.filters { padding: 4px 20px; border: 1px solid var(--claude-border); border-radius: 8px; background: var(--claude-card); }
-.filter-row { display: flex; align-items: baseline; gap: 16px; padding: 12px 0; }
-.filter-row + .filter-row { border-top: 1px solid var(--claude-border); }
-.filter-label { flex: none; color: var(--claude-muted); font-size: 13px; }
-.filter-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.course-count { color: var(--claude-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.filters { border-bottom: 1px solid var(--claude-border); padding-bottom: 8px; }
+.filter-row { display: flex; align-items: center; gap: 20px; padding: 10px 0; }
+.filter-row + .filter-row { border-top: 1px solid var(--claude-border); padding-top: 14px; }
+.filter-label { flex: none; color: var(--claude-muted-light); font-size: 12px; letter-spacing: .04em; }
+.filter-options { display: flex; flex-wrap: wrap; gap: 8px 22px; }
 .filter-options button {
-  padding: 7px 12px;
-  border: 1px solid transparent;
-  border-radius: 999px;
+  position: relative;
+  padding: 8px 2px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
   background: transparent;
   color: var(--claude-muted);
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease;
 }
-.filter-options button:hover { color: var(--claude-ink); background: var(--claude-surface); }
-.filter-options button[aria-pressed='true'] { background: var(--claude-ink); color: var(--claude-card); }
-.results { min-height: 180px; margin-top: 24px; }
-.course-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
-.course-card { overflow: hidden; background: var(--claude-card); display: flex; flex-direction: column; border: 1px solid var(--claude-border); border-radius: 8px; cursor: pointer; }
-.course-card:hover, .course-card:focus-within { border-color: #B8B0A0; }
+.filter-options button:hover { color: var(--claude-ink); }
+.filter-options button[aria-pressed='true'] {
+  color: var(--claude-ink);
+  font-weight: 500;
+  border-bottom-color: var(--claude-ink);
+}
+.results { min-height: 220px; margin-top: 36px; }
+.course-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
+.course-card {
+  overflow: hidden;
+  background: var(--claude-card);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--claude-border);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.28s ease, box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.course-card:hover, .course-card:focus-within {
+  transform: translateY(-3px);
+  border-color: var(--claude-border-hover);
+  box-shadow: 0 14px 36px rgb(17 19 23 / 6%);
+}
 .cover { position: relative; padding-top: 56.25%; overflow: hidden; background: var(--claude-surface); }
-.cover-image, .cover > .cover-fallback { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cover-image, .cover > .cover-fallback { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+.course-card:hover .cover-image { transform: scale(1.03); }
 .cover-fallback { display: grid; place-items: center; height: 100%; font-size: 32px; color: var(--claude-muted); }
-.cover-badge { background: rgba(250, 249, 245, .92); position: absolute; top: 12px; left: 12px; }
-.course-body { flex: 1; padding: 18px; min-width: 0; }
-.course-subject { margin: 0 0 7px; color: var(--claude-accent); font-size: 12px; font-weight: 500; }
+.cover-badge { background: rgba(255, 255, 255, .90); backdrop-filter: blur(8px); position: absolute; top: 14px; left: 14px; }
+.course-body { flex: 1; padding: 22px 22px 16px; min-width: 0; }
+.course-subject { margin: 0 0 8px; color: var(--claude-accent); font-size: 12px; font-weight: 500; letter-spacing: .04em; }
 .course-body h2, .excerpt {
   display: -webkit-box;
   overflow: hidden;
@@ -278,33 +294,30 @@ h1 { margin: 0; font-size: clamp(30px, 4vw, 42px); line-height: 1.2; }
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.course-body h2 { margin: 0; font-size: 18px; line-height: 1.5; }
-.excerpt { margin: 8px 0 0; color: var(--claude-muted); font-size: 14px; line-height: 1.65; }
+.course-body h2 { margin: 0; font-size: 18px; font-weight: 500; line-height: 1.45; }
+.excerpt { margin: 8px 0 0; color: var(--claude-muted); font-size: 13px; line-height: 1.7; }
 .course-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  padding: 4px 18px;
+  gap: 8px 12px;
+  padding: 14px 22px 18px;
   border-top: 1px solid var(--claude-border);
-  font-size: 13px;
+  font-size: 12px;
   color: var(--claude-muted);
   font-variant-numeric: tabular-nums;
 }
-.course-footer .el-button { color: var(--claude-accent); }
-.course-footer .el-button:hover, .course-footer .el-button:focus { color: var(--claude-accent-hover); }
-.result-state { background: var(--claude-card); padding: 36px 20px; text-align: center; border: 1px solid var(--claude-border); border-radius: 8px; color: var(--claude-muted); }
+.result-state { background: var(--claude-surface); padding: 48px 20px; text-align: center; border-radius: 10px; color: var(--claude-muted); }
 .result-state .state-icon { font-size: 26px; color: var(--claude-muted); }
-.yj-pagination { max-width: 100%; overflow-x: auto; }
-@media (max-width: 1024px) {
-  .course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.yj-pagination { max-width: 100%; overflow-x: auto; margin-top: 36px; }
+@media (max-width: 1120px) {
+  .course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 }
 @media (max-width: 640px) {
-  .courses-page { padding: 30px 20px 48px; }
-  .yj-heading { align-items: flex-start; flex-direction: column; gap: 16px; }
+  .courses-page { width: calc(100% - 32px); padding: 32px 0 56px; }
+  .yj-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
   .course-grid { grid-template-columns: minmax(0, 1fr); }
-  .filters { padding: 4px 12px; }
-  .filter-row { flex-direction: column; gap: 8px; }
+  .filter-row { flex-direction: column; align-items: flex-start; gap: 8px; }
 }
 </style>

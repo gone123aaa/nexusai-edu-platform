@@ -90,6 +90,11 @@ export function createSseParser() {
       const text = payload && typeof payload.text === 'string' ? payload.text : ''
       return text ? [{ type: 'delta', text }] : []
     }
+    if (eventName === 'status') {
+      const stage = payload && typeof payload.stage === 'string' ? payload.stage : ''
+      const label = payload && typeof payload.label === 'string' ? payload.label : ''
+      return stage || label ? [{ type: 'status', stage, label }] : []
+    }
     if (TERMINAL_EVENT_NAMES.has(eventName)) {
       terminal = true
       return [{ type: eventName, data: payload }]

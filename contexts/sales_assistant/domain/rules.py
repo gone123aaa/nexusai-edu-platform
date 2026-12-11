@@ -24,6 +24,7 @@ from contexts.sales_assistant.domain.models import (
 
 _PHONE_PATTERN = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
 _PHONE_FULL_PATTERN = re.compile(r"^1[3-9]\d{9}$")
+_PHONE_ATTEMPT_PATTERN = re.compile(r"(?<!\d)\d{7,15}(?!\d)")
 _WECHAT_PATTERN = re.compile(
     r"(?:微信|wechat|vx|v信|威信)\s*(?:id|号|账号)?\s*[:：]?\s*(?:是)?\s*"
     r"([A-Za-z][A-Za-z0-9_-]{5,19})",
@@ -262,6 +263,15 @@ def validate_contact(contact_type: ContactType | str, value: str) -> bool:
     if normalized_type is ContactType.PHONE:
         return bool(_PHONE_FULL_PATTERN.match(text))
     return bool(_WECHAT_FULL_PATTERN.match(text))
+
+
+def has_invalid_phone_attempt(text: str) -> bool:
+    """Detect phone-like digit sequences that are not valid 11-digit mobiles."""
+    content = text or ""
+    candidates = _PHONE_ATTEMPT_PATTERN.findall(content)
+    if not candidates:
+        return False
+    return not any(_PHONE_FULL_PATTERN.match(num) for num in candidates)
 
 
 def fallback_text(reason: FallbackReason | str) -> str:

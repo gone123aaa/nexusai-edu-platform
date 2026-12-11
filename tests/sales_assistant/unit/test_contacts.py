@@ -51,3 +51,18 @@ def test_detect_contacts_extracts_phone_and_wechat(
 )
 def test_validate_contact(contact_type: ContactType, value: str, valid: bool) -> None:
     assert rules.validate_contact(contact_type, value) is valid
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("你好，我的电话是1769022343，请联系我", True),
+        ("手机号 176902234300", True),
+        ("电话 12345678901", True),
+        ("我的手机号是 17690223430", False),
+        ("我想报名课程，怎么联系老师", False),
+        ("2026年开班吗", False),
+    ],
+)
+def test_has_invalid_phone_attempt(text: str, expected: bool) -> None:
+    assert rules.has_invalid_phone_attempt(text) is expected

@@ -50,7 +50,7 @@
       </template>
     </ChatPanel>
 
-    <el-dialog v-model="sourceVisible" :title="activeSource?.title || 'FAQ 来源'" width="520px">
+    <el-dialog v-model="sourceVisible" :title="activeSource?.title || 'FAQ 来源'" width="520px" append-to-body>
       <p class="source-text">{{ activeSource?.snippet }}</p>
       <p v-if="activeSource" class="source-score">相关度 {{ formatScore(activeSource.score) }}</p>
     </el-dialog>

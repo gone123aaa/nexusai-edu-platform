@@ -35,8 +35,14 @@
         </section>
       </div>
       <footer class="drawer-actions">
-        <el-button type="primary" @click="showUnavailable">{{ owned ? '开始学习' : '立即报名' }}</el-button>
-        <el-button @click="showUnavailable">{{ owned ? '课程资料' : '收藏课程' }}</el-button>
+        <template v-if="owned">
+          <el-button type="primary" @click="openExternalCourse">开始学习</el-button>
+          <el-button class="accent-btn" @click="goTeachingAssistant">智能助教</el-button>
+        </template>
+        <template v-else>
+          <el-button type="primary" @click="showUnavailable">立即报名</el-button>
+          <el-button @click="showUnavailable">收藏课程</el-button>
+        </template>
       </footer>
     </div>
   </el-drawer>
@@ -44,6 +50,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Reading } from '@element-plus/icons-vue'
 import {
@@ -60,7 +67,8 @@ const props = defineProps({
   owned: { type: Boolean, default: false }
 })
 
-defineEmits(['close'])
+const emit = defineEmits(['close'])
+const router = useRouter()
 
 const subjectMeta = computed(() => {
   if (!props.course) return { parentTitle: '', childTitle: '' }
@@ -75,6 +83,16 @@ function formatDate(value) {
   const date = typeof value === 'string' && value.match(/^\d{4}-\d{2}-\d{2}/)
   const formatted = date ? date[0] : parseTime(value, '{y}-{m}-{d}')
   return formatted && !formatted.includes('NaN') ? formatted : '-'
+}
+
+function openExternalCourse() {
+  if (!props.course?.id) return
+  window.open(`https://www.mbz-edu.cn/player/${encodeURIComponent(String(props.course.id))}`, '_blank', 'noopener,noreferrer')
+}
+
+function goTeachingAssistant() {
+  emit('close')
+  router.push('/chat')
 }
 
 function showUnavailable() {
@@ -131,6 +149,20 @@ h3 { font-family: var(--claude-serif); margin: 12px 0; color: var(--claude-ink);
   background: var(--claude-surface);
 }
 .drawer-actions .el-button { margin: 0; }
+.drawer-actions .accent-btn {
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgb(37 99 235 / 24%);
+}
+.drawer-actions .accent-btn:not(.is-disabled):hover,
+.drawer-actions .accent-btn:not(.is-disabled):focus,
+.drawer-actions .accent-btn:not(.is-disabled):active {
+  background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgb(37 99 235 / 34%);
+}
 @media (max-width: 520px) {
   .drawer-content, .drawer-actions { padding-right: 20px; padding-left: 20px; }
 }

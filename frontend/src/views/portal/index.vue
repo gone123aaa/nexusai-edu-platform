@@ -28,7 +28,6 @@
           <div class="hero-actions">
             <el-button @click="router.push('/courses')">浏览所有课程</el-button>
             <button type="button" class="hero-ghost" @click="router.push('/my-courses')">进入我的课程</button>
-            <button type="button" class="hero-ghost" @click="router.push('/chat')">AI 助手</button>
           </div>
           <div class="hero-controls" role="group" aria-label="视频轮播">
             <button
@@ -106,17 +105,6 @@
           <router-link class="story-link" to="/my-courses">
             打开我的课程 <el-icon aria-hidden="true"><TopRight /></el-icon>
           </router-link>
-        </div>
-      </section>
-
-      <section class="event-story story section-wrap" aria-labelledby="event-title">
-        <figure class="event-photo">
-          <img src="@/assets/portal/story-team-study.jpg" alt="明亮现代工作室中专注使用笔记本协作研习的开发者团队" loading="lazy">
-        </figure>
-        <div class="event-copy">
-          <h2 id="event-title" class="story-title">专注你的学习节奏</h2>
-          <p>在个人中心查看已购课程、回顾课节进度，也可以管理账号资料。随时了解自己学到了哪里，再安排下一次学习。</p>
-          <el-button type="primary" class="event-action" @click="router.push('/ucenter')">前往个人中心</el-button>
         </div>
       </section>
 
@@ -337,7 +325,7 @@ onBeforeUnmount(() => {
 }
 
 .section-wrap {
-  width: min(1280px, calc(100% - 112px));
+  width: min(1480px, calc(100% - 96px));
   margin: auto;
 }
 
@@ -431,12 +419,13 @@ onBeforeUnmount(() => {
 
 .hero-actions .el-button,
 .hero-actions .hero-ghost {
-  min-width: 224px;
-  padding: 19px 32px;
-  border-radius: 6px;
-  font-size: 16px;
+  min-width: 216px;
+  padding: 16px 34px;
+  border-radius: 999px;
+  font-size: 15px;
   letter-spacing: 1px;
   height: auto;
+  transition: background-color 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s ease;
 }
 
 .hero-actions .el-button {
@@ -447,19 +436,22 @@ onBeforeUnmount(() => {
 
 .hero-actions .el-button:hover,
 .hero-actions .el-button:focus {
-  background: var(--claude-surface);
+  background: #f1f3f6;
+  transform: translateY(-1px);
 }
 
 .hero-actions .hero-ghost {
-  background: transparent;
+  background: rgb(255 255 255 / 6%);
+  backdrop-filter: blur(8px);
   color: var(--claude-card);
-  border: 1px solid #ffffffc4;
+  border: 1px solid #ffffffb8;
   cursor: pointer;
-  transition: background .2s;
 }
 
 .hero-actions .hero-ghost:hover {
-  background: #ffffff20;
+  background: rgb(255 255 255 / 18%);
+  border-color: #ffffff;
+  transform: translateY(-1px);
 }
 
 .hero-controls {

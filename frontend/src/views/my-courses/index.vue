@@ -3,18 +3,7 @@
     <site-header />
     <main class="my-courses-page">
       <header class="yj-heading learning-heading">
-        <div>
-          <p class="eyebrow">个人学习空间</p>
-          <h1>我的课程</h1>
-          <p class="subtitle">{{ name || '同学' }}，这里汇总了你已开通的全部课程</p>
-        </div>
-        <div class="actions">
-          <el-button :icon="Refresh" :loading="loading" @click="fetchCourses">刷新</el-button>
-          <el-button @click="router.push('/courses')">浏览所有课程</el-button>
-          <el-button @click="router.push('/analytics')">学情看板</el-button>
-          <el-button @click="router.push('/practice/history')">练习记录</el-button>
-          <el-button type="primary" @click="router.push('/chat')">AI 助手</el-button>
-        </div>
+        <h1>我的课程</h1>
       </header>
 
       <dl class="metrics" aria-label="课程概览">
@@ -62,11 +51,13 @@
                 <li>更新于 {{ formatDate(item.gmtModified) }}</li>
               </ul>
               <div class="actions course-actions">
-                <el-button type="primary" @click="showUnavailable">开始学习</el-button>
+                <el-button type="primary" @click="openExternalCourse(item.id)">开始学习</el-button>
+                <el-button class="accent-btn" @click="router.push('/chat')">智能助教</el-button>
                 <el-button @click="router.push({ path: '/practice', query: { courseId: String(item.id) } })">自主练习</el-button>
                 <el-button @click="router.push({ path: '/exam', query: { courseId: String(item.id) } })">章节考试</el-button>
+                <el-button @click="router.push('/practice/history')">练习记录</el-button>
+                <el-button @click="router.push('/analytics')">学情看板</el-button>
                 <el-button @click="openDetails(item)">课程简介</el-button>
-                <el-button link class="text-btn" @click="showUnavailable">学习资料</el-button>
               </div>
             </div>
           </article>
@@ -103,11 +94,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { Reading, Refresh } from '@element-plus/icons-vue'
+import { Reading } from '@element-plus/icons-vue'
 import SiteHeader from '@/components/SiteHeader.vue'
 import CourseDetailDrawer from '@/components/CourseDetailDrawer.vue'
-import { useUserStore } from '@/stores/user'
 import { getUsersCourseList } from '@/api/mbz'
 import {
   findSubjectMeta,
@@ -118,7 +107,6 @@ import {
 import { parseTime } from '@/utils'
 
 const router = useRouter()
-const userStore = useUserStore()
 
 const page = ref(1)
 const limit = 8
@@ -131,7 +119,6 @@ const selectedCourse = ref(null)
 
 let requestSeq = 0
 
-const name = computed(() => userStore.name)
 const totalLessons = computed(() => items.value.reduce((acc, item) => acc + (Number(item.lessonNum) || 0), 0))
 const totalMinutes = computed(() => items.value.reduce((acc, item) => acc + formatDurationMinutes(item.duration), 0))
 
@@ -179,8 +166,8 @@ function openDetails(course) {
   drawerVisible.value = true
 }
 
-function showUnavailable() {
-  ElMessage.info('当前功能暂未接入对应接口，敬请期待')
+function openExternalCourse(courseId) {
+  window.open(`https://www.mbz-edu.cn/player/${encodeURIComponent(String(courseId))}`, '_blank', 'noopener,noreferrer')
 }
 
 onMounted(() => {
@@ -195,84 +182,135 @@ onBeforeUnmount(() => {
 <style scoped>
 .my-courses-page {
   background: var(--claude-bg);
-  max-width: 1200px;
+  width: min(92vw, 1480px);
   min-height: calc(100vh - 61px);
   margin: 0 auto;
-  padding: 40px 40px 64px;
+  padding: 52px 0 84px;
   color: var(--claude-ink);
 }
 .learning-heading {
   align-items: flex-end;
-  margin-bottom: 20px;
-  padding: 28px 30px;
-  border: 1px solid var(--claude-border);
-  border-radius: 8px;
-  background: var(--claude-surface);
+  margin-bottom: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
 }
-.eyebrow { margin: 0 0 10px; color: var(--claude-accent); font-size: 13px; font-weight: 600; letter-spacing: .08em; }
-h1 { margin: 0; font-size: clamp(30px, 4vw, 42px); line-height: 1.2; }
-.subtitle { color: var(--claude-muted); line-height: 1.6; font-size: 14px; overflow-wrap: anywhere; }
+.eyebrow { margin: 0 0 10px; color: var(--claude-muted); font-size: 12px; font-weight: 500; letter-spacing: .12em; }
+h1 { margin: 0; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; line-height: 1.2; letter-spacing: -.02em; }
+.subtitle { color: var(--claude-muted); line-height: 1.6; font-size: 14px; margin-top: 10px; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .actions .el-button { margin: 0; }
-.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 28px; }
-.metric { padding: 18px 22px; background: var(--claude-card); border: 1px solid var(--claude-border); border-radius: 8px; }
-.metric dt, .metric dd { color: var(--claude-muted); font-size: 13px; }
-.metric dd { margin: 6px 0 0; font-variant-numeric: tabular-nums; }
-.metric strong { color: var(--claude-ink); font-size: clamp(24px, 3vw, 32px); font-weight: 600; }
-.course-list { display: grid; gap: 18px; min-height: 180px; }
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 36px;
+  margin: 0 0 12px;
+  padding: 18px 0 24px;
+  border-bottom: 1px solid var(--claude-border);
+}
+.metric {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  background: transparent;
+  border: none;
+}
+.metric dt { color: var(--claude-muted); font-size: 13px; }
+.metric dd { margin: 0; color: var(--claude-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.metric strong { color: var(--claude-ink); font-size: 20px; font-weight: 500; }
+.course-list { display: flex; flex-direction: column; min-height: 220px; }
 .course-card {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  align-items: start;
-  gap: 28px;
-  padding: 24px;
-  background: var(--claude-card);
-  border: 1px solid var(--claude-border);
-  border-radius: 8px;
+  grid-template-columns: 380px minmax(0, 1fr);
+  align-items: center;
+  gap: 44px;
+  padding: 36px 0;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--claude-border);
+  border-radius: 0;
+  transition: background-color 0.25s ease;
 }
-.cover { position: relative; padding-top: 56.25%; overflow: hidden; border-radius: 8px; background: var(--claude-surface); }
-.cover-image, .cover > .cover-fallback { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cover {
+  position: relative;
+  padding-top: 56.25%;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--claude-surface);
+}
+.cover-image, .cover > .cover-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.course-card:hover .cover-image { transform: scale(1.03); }
 .cover-fallback { display: grid; place-items: center; height: 100%; font-size: 32px; color: var(--claude-muted); }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; }
-.course-body h2 { font-family: var(--claude-serif); margin: 10px 0 6px; font-size: clamp(21px, 3vw, 28px); line-height: 1.35; overflow-wrap: anywhere; }
+.course-body h2 {
+  font-family: var(--claude-sans);
+  font-weight: 500;
+  margin: 14px 0 10px;
+  font-size: clamp(22px, 2.2vw, 28px);
+  line-height: 1.35;
+  letter-spacing: -.01em;
+  overflow-wrap: anywhere;
+}
 .excerpt {
   display: -webkit-box;
   overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   margin: 0;
   color: var(--claude-muted);
   font-size: 14px;
-  line-height: 1.7;
+  line-height: 1.75;
+  max-width: 68ch;
 }
 .course-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 6px 14px;
   list-style: none;
-  margin: 14px 0 0;
+  margin: 16px 0 0;
   padding: 0;
   font-size: 13px;
-  color: var(--claude-muted);
+  color: var(--claude-muted-light);
   font-variant-numeric: tabular-nums;
 }
-.course-meta li + li::before { content: '·'; margin-right: 12px; }
-.course-actions { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--claude-border); }
-.course-actions .text-btn { padding-right: 8px; padding-left: 8px; color: var(--claude-accent); }
-.course-actions .text-btn:not(.is-disabled):hover,
-.course-actions .text-btn:not(.is-disabled):focus { color: var(--claude-accent-hover); }
-.result-state { background: var(--claude-card); padding: 36px 20px; text-align: center; border: 1px solid var(--claude-border); border-radius: 8px; color: var(--claude-muted); }
+.course-meta li + li::before { content: '·'; margin-right: 14px; }
+.course-actions { margin-top: 24px; padding-top: 0; border-top: none; }
+.course-actions .accent-btn {
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgb(37 99 235 / 24%);
+}
+.course-actions .accent-btn:not(.is-disabled):hover,
+.course-actions .accent-btn:not(.is-disabled):focus,
+.course-actions .accent-btn:not(.is-disabled):active {
+  background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgb(37 99 235 / 34%);
+}
+.result-state { background: var(--claude-surface); padding: 48px 20px; text-align: center; border-radius: 10px; color: var(--claude-muted); margin-top: 24px; }
 .result-state .state-icon { font-size: 26px; color: var(--claude-muted); }
-.yj-pagination { max-width: 100%; overflow-x: auto; }
+.yj-pagination { max-width: 100%; overflow-x: auto; margin-top: 32px; }
+@media (max-width: 960px) {
+  .course-card { grid-template-columns: 280px minmax(0, 1fr); gap: 28px; }
+}
 @media (max-width: 760px) {
-  .my-courses-page { padding: 24px 20px 48px; }
-  .learning-heading { align-items: flex-start; flex-direction: column; gap: 16px; padding: 22px 20px; }
-  .course-card { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 16px; }
+  .my-courses-page { width: calc(100% - 32px); padding: 32px 0 56px; }
+  .learning-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .course-card { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 28px 0; }
 }
 @media (max-width: 480px) {
-  .metrics { gap: 8px; }
-  .metric { padding: 12px 8px; }
-  .course-actions > .el-button { padding-right: 10px; padding-left: 10px; }
+  .metrics { gap: 10px 20px; }
+  .course-actions > .el-button { padding-right: 12px; padding-left: 12px; }
 }
 </style>

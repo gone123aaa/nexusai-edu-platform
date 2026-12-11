@@ -3,13 +3,8 @@
     <site-header />
     <main class="analytics-page">
       <header class="yj-heading analytics-heading">
-        <div>
-          <p class="eyebrow">个人学习空间 · 学情分析</p>
-          <h1>学情看板</h1>
-          <p class="subtitle">汇总已购课程、作答正确率与薄弱点，数据按中国时区自然日统计</p>
-        </div>
+        <h1>学情看板</h1>
         <div class="actions">
-          <el-button :icon="Refresh" :loading="loading" @click="loadOverview">刷新</el-button>
           <el-button @click="router.push('/my-courses')">返回我的课程</el-button>
         </div>
       </header>
@@ -137,7 +132,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { DataAnalysis, Refresh } from '@element-plus/icons-vue'
+import { DataAnalysis } from '@element-plus/icons-vue'
 import * as echarts from 'echarts/core'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'

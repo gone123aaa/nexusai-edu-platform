@@ -81,10 +81,10 @@ async function handleLogout() {
   top: 0;
   z-index: 20;
   color: var(--claude-ink);
-  background: rgba(250, 249, 245, .92);
-  backdrop-filter: blur(12px);
+  background: rgba(255, 255, 255, .88);
+  backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--claude-border);
-  transition: background-color .2s, color .2s, border-color .2s;
+  transition: background-color .28s cubic-bezier(0.22, 1, 0.36, 1), color .28s ease, border-color .28s ease;
 }
 
 .site-header.is-transparent {
@@ -93,12 +93,12 @@ async function handleLogout() {
   color: var(--claude-card);
   background: transparent;
   backdrop-filter: none;
-  border-color: #ffffff24;
+  border-color: #ffffff20;
 }
 
 .site-header.is-frosted {
-  background: rgba(250, 249, 245, .90);
-  backdrop-filter: blur(16px);
+  background: rgba(255, 255, 255, .90);
+  backdrop-filter: blur(18px);
   color: var(--claude-ink);
   border-color: var(--claude-border);
 }
@@ -113,11 +113,11 @@ async function handleLogout() {
 }
 
 .brand {
-  font-family: var(--claude-serif);
+  font-family: var(--claude-sans);
   justify-self: start;
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: 2px;
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: 2.5px;
   white-space: nowrap;
 }
 
@@ -136,12 +136,13 @@ async function handleLogout() {
   justify-content: center;
   border-bottom: 2px solid transparent;
   color: var(--claude-muted);
+  transition: color .2s ease, border-color .2s ease;
 }
 
 .main-nav .is-current {
-  color: var(--claude-accent);
+  color: var(--claude-ink);
   font-weight: 500;
-  border-color: var(--claude-accent);
+  border-color: var(--claude-ink);
 }
 
 .is-transparent:not(.is-frosted) .main-nav a { color: var(--claude-card); opacity: .82; }
@@ -192,7 +193,8 @@ async function handleLogout() {
 .is-transparent:not(.is-frosted) .brand:hover,
 .is-transparent:not(.is-frosted) .nav-account a:hover,
 .is-transparent:not(.is-frosted) .nav-account .logout-btn:hover,
-.is-transparent:not(.is-frosted) .nav-account .logout-btn:focus { color: var(--claude-card); opacity: .8; }
+.is-transparent:not(.is-frosted) .nav-account .logout-btn:focus { color: #ffffff; opacity: 1; }
+.site-header.is-transparent:not(.is-frosted) .nav-account .logout-btn { color: rgba(255, 255, 255, .86); }
 .site-header a:focus-visible, .site-header button:focus-visible { outline: 2px solid var(--claude-accent); outline-offset: 3px; }
 .main-nav a:focus-visible { outline-offset: -4px; }
 

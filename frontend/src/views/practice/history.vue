@@ -3,11 +3,7 @@
     <site-header />
     <main class="history-page">
       <header class="yj-heading">
-        <div>
-          <p class="eyebrow">个人学习空间 · 记录</p>
-          <h1>练习记录</h1>
-          <p class="subtitle">仅展示已提交的练习与考试</p>
-        </div>
+        <h1>练习记录</h1>
         <div class="actions">
           <el-select v-model="sessionType" placeholder="全部类型" clearable style="width: 160px" @change="fetchHistory">
             <el-option label="自主练习" value="practice" />

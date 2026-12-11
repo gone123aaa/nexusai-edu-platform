@@ -3,39 +3,51 @@
     <site-header />
     <main class="exam-page">
       <header class="yj-heading">
-        <div>
-          <p class="eyebrow">个人学习空间 · 章节考试</p>
-          <h1>章节考试</h1>
-          <p class="subtitle">按课程聚合内容重新出题（27 题），考试不复用历史题</p>
-        </div>
+        <h1>章节考试</h1>
         <div class="actions">
           <el-button @click="router.push('/practice/history')">练习记录</el-button>
           <el-button @click="router.push('/my-courses')">返回我的课程</el-button>
         </div>
       </header>
 
-      <section class="panel">
-        <div class="field-row">
-          <label class="field-label" for="exam-course-id">课程 ID</label>
-          <el-input id="exam-course-id" v-model="courseId" placeholder="输入课程 ID" clearable />
+      <section v-loading="loadingCourses" class="panel">
+        <div class="step-head">
+          <span class="step-badge">1</span>
+          <h2>选择课程</h2>
         </div>
-        <div class="field-row">
-          <label class="field-label" for="exam-chapter-id">章节 ID</label>
-          <el-input
-            id="exam-chapter-id"
-            v-model="chapterId"
-            placeholder="选填，仅作记录"
-            clearable
-          />
+        <div v-if="courses.length" class="course-picker">
+          <button
+            v-for="course in courses"
+            :key="course.id"
+            type="button"
+            class="course-option"
+            :class="{ 'is-selected': String(course.id) === courseId }"
+            @click="courseId = String(course.id)"
+          >
+            <div class="option-cover">
+              <img :src="resolveCourseCover(course)" alt="">
+            </div>
+            <div class="option-body">
+              <strong class="option-title">{{ course.title }}</strong>
+              <span class="option-meta">{{ course.lessonNum || 0 }} 课时</span>
+            </div>
+          </button>
         </div>
-        <p class="hint">考试按课程聚合出题，章节 ID 选填；每日考试限额 1 次。</p>
+        <div v-else-if="!loadingCourses" class="empty">
+          <p>暂无已开通课程</p>
+        </div>
+      </section>
+
+      <section class="panel exam-footer">
         <ul class="exam-rules">
           <li>题型：20 道不定项 + 5 道论述 + 1 道代码填空 + 1 道场景分析</li>
-          <li>每次重新出题，不复用历史题</li>
+          <li>每日考试限额 1 次，每次重新出题，不复用历史题</li>
           <li>主观题由 AI 批改，异常时标记待人工复核</li>
         </ul>
         <div class="actions">
-          <el-button type="primary" :loading="starting" @click="start">开始考试</el-button>
+          <el-button type="primary" :loading="starting" :disabled="!courseId" @click="start">
+            开始考试
+          </el-button>
         </div>
       </section>
     </main>
@@ -43,27 +55,47 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
 import SiteHeader from '@/components/SiteHeader.vue'
+import { getUsersCourseList } from '@/api/mbz'
 import { startChapterExam } from '@/api/practice'
+import { resolveCourseCover } from '@/constants/subjects'
 
 const route = useRoute()
 const router = useRouter()
-const courseId = ref(String(route.query.courseId || '1947866074820304898'))
-const chapterId = ref(String(route.query.chapterId || ''))
+
+const courses = ref([])
+const loadingCourses = ref(false)
+const courseId = ref(String(route.query.courseId || ''))
 const starting = ref(false)
+
+async function loadCourses() {
+  loadingCourses.value = true
+  try {
+    const { data } = await getUsersCourseList(1, 50, {})
+    courses.value = data.items || data.rows || []
+    if (courses.value.length) {
+      const matched = courses.value.find((item) => String(item.id) === courseId.value)
+      courseId.value = String((matched || courses.value[0]).id)
+    }
+  } catch {
+    ElMessage.error('已购课程加载失败')
+  } finally {
+    loadingCourses.value = false
+  }
+}
 
 async function start() {
   if (!courseId.value) {
-    ElMessage.warning('请输入课程 ID')
+    ElMessage.warning('请先选择课程')
     return
   }
   starting.value = true
   try {
-    const res = await startChapterExam(courseId.value, chapterId.value || undefined)
+    const res = await startChapterExam(courseId.value)
     sessionStorage.setItem(`practice_active_${res.data.practiceId}`, JSON.stringify(res.data))
     router.push({ name: 'ExamSession', params: { practiceId: res.data.practiceId } })
   } catch (err) {
@@ -72,31 +104,122 @@ async function start() {
     starting.value = false
   }
 }
+
+onMounted(() => {
+  loadCourses()
+})
 </script>
 
 <style scoped>
 .exam-page {
-  background: var(--claude-bg); max-width: 820px; min-height: calc(100vh - 61px);
-  margin: 0 auto; padding: 40px 32px 64px; color: var(--claude-ink);
+  background: var(--claude-bg);
+  width: min(92vw, 1280px);
+  min-height: calc(100vh - 61px);
+  margin: 0 auto;
+  padding: 48px 0 80px;
+  color: var(--claude-ink);
 }
 .yj-heading {
-  display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
-  margin-bottom: 20px; padding: 28px 30px;
-  border: 1px solid var(--claude-border); border-radius: 8px; background: var(--claude-surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 28px;
 }
-.eyebrow { margin: 0 0 10px; color: var(--claude-accent); font-size: 13px; font-weight: 600; letter-spacing: .08em; }
-h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); }
-.subtitle { color: var(--claude-muted); line-height: 1.6; font-size: 14px; }
-.actions { display: flex; gap: 10px; margin-top: 18px; }
+h1 { margin: 0; font-size: clamp(28px, 3.2vw, 40px); font-weight: 400; letter-spacing: -.02em; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .actions .el-button { margin: 0; }
-.panel { padding: 24px; background: var(--claude-card); border: 1px solid var(--claude-border); border-radius: 8px; }
-.field-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-.field-label { width: 80px; font-size: 14px; white-space: nowrap; }
-.hint { margin: 4px 0 12px; color: var(--claude-muted); font-size: 12px; }
-.exam-rules { margin: 0; padding-left: 20px; color: var(--claude-muted); font-size: 13px; line-height: 1.9; }
+.panel {
+  margin-bottom: 20px;
+  padding: 24px 28px;
+  background: var(--claude-card);
+  border: 1px solid var(--claude-border);
+  border-radius: 12px;
+}
+.step-head { display: flex; align-items: center; gap: 10px; }
+.step-badge {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--claude-accent);
+  color: var(--claude-card);
+  font-size: 12px;
+  font-weight: 600;
+}
+.step-head h2 { margin: 0; font-size: 16px; font-weight: 500; }
+.course-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 260px));
+  gap: 16px;
+  margin-top: 18px;
+}
+.course-option {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  background: var(--claude-card);
+  border: 1px solid var(--claude-border);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+.course-option:hover {
+  transform: translateY(-2px);
+  border-color: var(--claude-border-hover);
+  box-shadow: 0 8px 24px rgb(17 19 23 / 6%);
+}
+.course-option.is-selected {
+  border-color: var(--claude-accent);
+  box-shadow: 0 0 0 1px var(--claude-accent), 0 8px 24px rgb(30 90 99 / 10%);
+}
+.option-cover {
+  position: relative;
+  padding-top: 56.25%;
+  background: var(--claude-surface);
+  overflow: hidden;
+}
+.option-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px 14px;
+}
+.option-title {
+  color: var(--claude-ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.option-meta {
+  color: var(--claude-muted);
+  font-size: 12px;
+}
+.empty { padding: 32px 20px; text-align: center; color: var(--claude-muted); font-size: 14px; }
+.exam-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+.exam-rules { margin: 0; padding-left: 18px; color: var(--claude-muted); font-size: 13px; line-height: 1.9; }
 @media (max-width: 640px) {
-  .exam-page { padding: 24px 16px 48px; }
-  .yj-heading { align-items: flex-start; flex-direction: column; padding: 22px 20px; }
-  .field-row { flex-wrap: wrap; }
+  .exam-page { width: calc(100% - 28px); padding: 28px 0 48px; }
+  .yj-heading { align-items: flex-start; flex-direction: column; }
+  .course-picker { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

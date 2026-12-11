@@ -37,6 +37,7 @@
             <el-image
               :src="resolveCourseCover(row)"
               :preview-src-list="[resolveCourseCover(row)]"
+              preview-teleported
               fit="cover"
               class="cover-thumb"
             >

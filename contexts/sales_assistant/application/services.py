@@ -36,6 +36,7 @@ from contexts.sales_assistant.domain.rules import (
     detect_contacts,
     direction_prompt,
     fallback_text,
+    has_invalid_phone_attempt,
     next_step,
     remember_user_message,
     selection_for,
@@ -223,6 +224,14 @@ class SalesChatService:
                 if validate_contact(contact.contact_type, contact.contact_value)
             ]
             if not contacts:
+                if has_invalid_phone_attempt(message):
+                    return _Plan(
+                        intent=Intent.LEAD_CAPTURE,
+                        fixed_text=(
+                            "这个手机号格式好像不太对（应为 11 位中国大陆手机号），"
+                            "请检查后再发一次，或者留下微信号也可以。"
+                        ),
+                    )
                 return _Plan(
                     intent=Intent.LEAD_CAPTURE,
                     fixed_text=fallback_text(FallbackReason.NEED_CONTACT),

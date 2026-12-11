@@ -2,10 +2,7 @@
   <section class="teaching-chat">
     <aside class="history" aria-label="答疑会话列表">
       <header class="history-head">
-        <div>
-          <p class="eyebrow">答疑记录</p>
-          <h2>学习会话</h2>
-        </div>
+        <h2>学习会话</h2>
         <el-button circle :icon="Plus" aria-label="新建会话" @click="newConversation" />
       </header>
 
@@ -55,11 +52,7 @@
 
     <main class="chat-main">
       <header class="chat-head">
-        <div>
-          <p class="eyebrow">AI 答疑助教</p>
-          <h1>{{ activeTitle }}</h1>
-          <p>回答依据课件片段生成，点击溯源可查看章节位置。</p>
-        </div>
+        <h1>{{ activeTitle }}</h1>
         <el-button v-if="hasToken" :icon="Plus" @click="newConversation">新建会话</el-button>
         <el-button
           v-else
@@ -373,12 +366,12 @@ onBeforeUnmount(() => abort())
 <style scoped>
 .teaching-chat {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-columns: 280px minmax(0, 1fr);
   height: 100%;
   min-height: 0;
   overflow: hidden;
   border: 1px solid var(--claude-border);
-  border-radius: 10px;
+  border-radius: 14px;
   background: var(--claude-card);
 }
 
@@ -394,10 +387,10 @@ onBeforeUnmount(() => abort())
 .history-head,
 .chat-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px;
+  padding: 14px 20px;
 }
 
 .history-head {
@@ -406,31 +399,18 @@ onBeforeUnmount(() => abort())
 
 .history-head h2,
 .chat-head h1 {
-  margin: 3px 0 0;
+  margin: 0;
   color: var(--claude-ink);
-  font-family: var(--claude-serif);
+  font-family: var(--claude-sans);
+  font-weight: 500;
 }
 
 .history-head h2 {
-  font-size: 18px;
+  font-size: 15px;
 }
 
 .chat-head h1 {
-  font-size: clamp(24px, 3vw, 32px);
-}
-
-.chat-head p {
-  margin: 6px 0 0;
-  color: var(--claude-muted);
-  font-size: 13px;
-}
-
-.eyebrow {
-  margin: 0;
-  color: var(--claude-accent);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 18px;
 }
 
 .conversation-list {
@@ -446,20 +426,25 @@ onBeforeUnmount(() => abort())
   width: 100%;
   flex-direction: column;
   gap: 5px;
-  margin: 0 0 6px;
-  padding: 12px 34px 12px 12px;
+  margin: 0 0 4px;
+  padding: 12px 34px 12px 14px;
   color: var(--claude-ink);
   text-align: left;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 10px;
   cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .conversation-item:hover,
 .conversation-item.active {
   background: var(--claude-card);
   border-color: var(--claude-border);
+}
+
+.conversation-item.active {
+  box-shadow: inset 3px 0 0 var(--claude-ink);
 }
 
 .conversation-title,
@@ -537,6 +522,11 @@ onBeforeUnmount(() => abort())
   flex: 1;
   min-height: 0;
   height: 100%;
+}
+
+.chat-main :deep(.chat-panel) {
+  border: none;
+  border-radius: 0;
 }
 
 .source-detail h3 {

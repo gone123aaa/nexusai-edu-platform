@@ -1,32 +1,32 @@
 :root {
-  --claude-bg: #FAF9F5;
-  --claude-surface: #F3F0E8;
+  --claude-bg: #FFFFFF;
+  --claude-surface: #F6F7F9;
   --claude-card: #FFFFFF;
-  --claude-border: #E5E0D5;
-  --claude-border-hover: #D6CEBF;
-  --claude-ink: #1F1E1C;
-  --claude-ink-soft: #3B3935;
-  --claude-avatar: #2E2D2A;
-  --claude-muted: #5F5C55;
-  --claude-muted-light: #8A857B;
-  --claude-accent: #C96442;
-  --claude-accent-hover: #A84E30;
-  --claude-accent-soft: #F7EAE3;
-  --claude-accent-ink: #B45334;
-  --claude-control-border: #DDD7CA;
-  --claude-control-hover: #CFC7B8;
-  --claude-serif: 'Noto Serif SC', 'Source Han Serif SC', 'STZhongsong', 'Songti SC', Georgia, serif;
-  --claude-sans: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  --claude-border: #E8EAEE;
+  --claude-border-hover: #CFD4DC;
+  --claude-ink: #111317;
+  --claude-ink-soft: #2C3038;
+  --claude-avatar: #1D2026;
+  --claude-muted: #666C75;
+  --claude-muted-light: #939AA4;
+  --claude-accent: #1E5A63;
+  --claude-accent-hover: #15434A;
+  --claude-accent-soft: #EDF5F6;
+  --claude-accent-ink: #174951;
+  --claude-control-border: #DCE0E6;
+  --claude-control-hover: #B8BFC9;
+  --claude-serif: 'PingFang SC', 'Hiragino Sans GB', 'Inter', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  --claude-sans: 'PingFang SC', 'Hiragino Sans GB', 'Inter', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
   --el-color-primary: var(--claude-accent);
-  --el-color-primary-light-3: #d68569;
-  --el-color-primary-light-5: #e1a28c;
-  --el-color-primary-light-7: #ecc1b1;
+  --el-color-primary-light-3: #457a82;
+  --el-color-primary-light-5: #6f9ba2;
+  --el-color-primary-light-7: #9ebdc2;
   --el-color-primary-light-9: var(--claude-accent-soft);
   --el-color-primary-dark-2: var(--claude-accent-hover);
-  --el-border-radius-base: 6px;
+  --el-border-radius-base: 8px;
   --el-input-border-color: var(--claude-control-border);
   --el-input-hover-border-color: var(--claude-control-hover);
-  --el-input-focus-border-color: var(--claude-accent);
+  --el-input-focus-border-color: var(--claude-ink);
   --el-input-bg-color: var(--claude-card);
   --el-input-text-color: var(--claude-ink);
   --el-input-placeholder-color: var(--claude-muted-light);
@@ -39,17 +39,19 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-h1 { font-family: var(--claude-serif); }
+h1 { font-family: var(--claude-sans); font-weight: 400; letter-spacing: -0.02em; }
 
 button, input, textarea, select { font-family: inherit; font-variant-numeric: inherit; }
-a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible,
+a:focus-visible, button:focus-visible, input:focus-visible,
 select:focus-visible, [tabindex]:focus-visible,
-.el-button:focus-visible, .el-textarea__inner:focus-visible {
+.el-button:focus-visible {
   outline: 2px solid var(--claude-accent);
   outline-offset: 4px;
 }
 
-.el-input__inner:focus-visible {
+.el-input__inner:focus-visible,
+.el-textarea__inner:focus-visible,
+textarea:focus-visible {
   outline: none;
 }
 
@@ -74,15 +76,15 @@ input:-webkit-autofill:active {
   color: var(--claude-ink);
 }
 .el-button {
-  border-radius: 6px;
+  border-radius: 999px;
   font-weight: 400;
-  transition: background-color .18s, border-color .18s, color .18s;
+  transition: background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
 }
 .el-button--default:not(.is-disabled):hover,
 .el-button--default:not(.is-disabled):focus,
 .el-button--default:not(.is-disabled):active {
   background: var(--claude-surface);
-  border-color: var(--claude-control-hover);
+  border-color: var(--claude-ink);
   color: var(--claude-ink);
 }
 .el-button--primary {
@@ -93,16 +95,16 @@ input:-webkit-autofill:active {
 .el-button--primary:not(.is-disabled):hover,
 .el-button--primary:not(.is-disabled):focus,
 .el-button--primary:not(.is-disabled):active {
-  background: #383530;
-  border-color: #383530;
+  background: #2A2E35;
+  border-color: #2A2E35;
   color: var(--claude-card);
 }
 .el-button--primary.is-disabled,
 .el-button--primary.is-disabled:hover,
 .el-button--primary.is-disabled:focus,
 .el-button--primary.is-disabled:active {
-  background: #B8B2A8;
-  border-color: #B8B2A8;
+  background: #C4C8D0;
+  border-color: #C4C8D0;
 }
 .el-button--text, .el-button.is-link:not(.el-button--danger):not(.el-button--success):not(.el-button--warning) { color: var(--claude-accent); }
 .el-button--text:not(.is-disabled):hover,
@@ -193,7 +195,7 @@ input:-webkit-autofill:active {
 .el-radio__inner:hover, .el-checkbox__inner:hover,
 .el-checkbox__input.is-focus .el-checkbox__inner { border-color: var(--claude-muted); }
 
-.el-loading-mask { background: rgba(250, 249, 245, .78); }
+.el-loading-mask { background: rgba(255, 255, 255, .82); }
 .el-loading-spinner .path { stroke: var(--claude-accent); }
 .el-loading-spinner .el-loading-text, .el-loading-spinner i { color: var(--claude-muted); }
 
@@ -231,7 +233,6 @@ input:-webkit-autofill:active {
 .workspace .metric .el-card__body { padding: 24px; }
 .workspace .quick h3 { font-weight: 500; }
 .chat-page .composer .el-textarea__inner { border: 0; box-shadow: none; padding: 4px; resize: vertical; }
-.chat-page .composer:focus-within { outline: 2px solid var(--claude-accent); outline-offset: 1px; }
 
 @media (max-width: 600px) {
   .navbar .right-menu { padding-right: 12px !important; font-size: 12px; }
