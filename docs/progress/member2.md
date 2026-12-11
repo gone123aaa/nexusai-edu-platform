@@ -4,33 +4,37 @@
 
 ## 当前状态（2026-12-11）
 
-- 分支 `sales_assistant`，基于 `main` `10e604b`；阶段 2 第一批（分类树接口 + domain 核心）已完成并提交。
-- 全量门禁通过：`pytest` 148 passed、`ruff`、`lint-imports` 9 kept / 0 broken、前端 lint + build。
+- 分支 `sales_assistant`，基于 `main` `312ac91`（阶段 2 第一批已随 PR !14 合入）。
+- 本轮完成：前端公共聊天组件骨架（`useChatStream.js` / `ChatPanel.vue` / `sseParser.js`），待 PR 合并后通知组员 3 接入。
+- 全量门禁通过：`pytest` 148 passed、`ruff`、`lint-imports` 9-0、前端 lint + build。
 
 ## 已完成
 
-- `GET /api/v1/sales/subjects` 垂直切片：domain 解析 → `SubjectTreePort` → JSON 加载器（校验 + 进程内缓存）→ application 服务 → Pydantic schema → 路由；`data` 为一级分类数组。
-- domain 模型：`Intent` / `ContactType` / `FollowStatus` / `DirectionStep` / `OptionLevel` / `FallbackReason` / `SubjectNode` / `SubjectTree` / `SubjectSelection` / `SubjectOption` / `CourseCard`（无 price/lessonNum）/ `FaqHit` / `ContactCandidate` / `LeadDraft` / `StoredLead` / `ConversationState` / `IntentDecision` / `ChatFacts`。
-- domain 纯函数：`parse_subject_tree` / `find_root` / `find_child` / `apply_hints` / `next_step` / `selection_for` / `build_options` / `detect_contacts` / `validate_contact` / `fallback_text` / `to_course_card`。
-- 9 个端口（分类器、分类树、课程、FAQ、回复生成、线索、VIP、会话记录、会话状态）。
-- `tests/sales_assistant/` 52 个新用例（分类树/非法载荷、选择推进、联系方式、兜底话术、时长换算、loader、API 冒烟）。
+### 后端（阶段 2 第一批，已合入）
 
-## 已确认决策
+- `GET /api/v1/sales/subjects` 垂直切片：domain 解析 → `SubjectTreePort` → JSON 加载器（校验 + 缓存）→ application 服务 → schema → 路由；`data` 为一级分类数组。
+- domain 模型与纯函数：`Intent` / `ContactType` / `FollowStatus` / `SubjectTree` / `SubjectSelection` / `CourseCard`（无 price/lessonNum）/ `FaqHit` / `LeadDraft` / `ConversationState` / `ChatFacts`；`parse_subject_tree` / `apply_hints` / `next_step` / `selection_for` / `build_options` / `detect_contacts` / `validate_contact` / `fallback_text` / `to_course_card`。
+- 9 个端口；`tests/sales_assistant/` 52 个用例。
 
-- D-13 题型常量对营销无影响；D-18 FAQ 用 `EmbeddingsPort` + 本地 JSON 索引；D-20 `subjects.json` 唯一来源 + `GET /sales/subjects`；D-29 `sources` / `subjectOptions` 与统一溯源结构。
-- `pyproject.toml` 的 import-linter 误报已由组长修复（`allow_indirect_imports = true`）。
+### 前端公共聊天组件（本轮新增）
+
+- `frontend/src/views/chat/components/sseParser.js`：纯 JS 增量 SSE 解析（CRLF 跨读取、多行 data、注释/id/retry 忽略、terminated 后停止、EOF 截断、非法 JSON 报 protocol）。
+- `frontend/src/views/chat/components/useChatStream.js`：`useChatStream({ url, headers, signal, onDelta, onDone, onError, onFinally })` → `{ start, abort, streaming }`；fetch + `TextDecoder(stream:true)`；错误统一 `{ kind, status?, code?, message, traceId? }`；40101 不跳转、由页面处理。
+- `frontend/src/views/chat/components/ChatPanel.vue`：纯展示；props `messages/loading/error/placeholder/disabled/emptyText`，emits `send/retry/stop/source-click`；溯源渲染 `title/snippet/score`。
 
 ## 运行的测试（真实结果）
 
 - `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 148 / lint-imports 9-0 / frontend lint / frontend build）
-- `.venv\Scripts\python.exe -m pytest -q` → **148 passed**
+- SSE 解析器 Node 冒烟（临时脚本，9 个用例，未入库）：整帧/任意字符切分/CRLF 跨读/中文多字节字节级切分/注释与未知事件/多行 data/EOF 截断/非法 JSON/终止后停止 —— **全部通过**
+- `npm run lint` → 0 error（仅存量 `SvgIcon` 的 v-html warning）
+- `npm run build` → 成功
 
 ## 下一步
 
-1. 等 PR 合并；合并后按需 rebase。
-2. 阶段 2 剩余：FAQ 切块纯函数（配合 `data/faq/faq.md`）。
+1. 本 PR 合并后通知组员 3：pull main 即可 import 两个组件。
+2. 阶段 2 剩余：`domain/faq_chunking.py` + `data/faq/faq.md`。
 3. 阶段 3：`SalesChatService` 编排（注入 Fake 端口）+ 多轮分类引导 + 留资。
-4. 前端：`frontend/src/views/chat/components/`（`useChatStream.js`、`ChatPanel.vue`）+ `views/chat/sales/`。
+4. 前端：`views/chat/index.vue`（标签容器）+ `views/chat/sales/` 营销页。
 
 ## 复现与环境备注
 
