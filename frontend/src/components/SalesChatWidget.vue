@@ -322,32 +322,35 @@ onBeforeUnmount(() => {
 
 @media (max-width: 768px) {
   .sales-modal-backdrop {
-    padding: 12px;
+    padding: 0;
+    align-items: stretch;
   }
 
   .sales-modal {
-    width: calc(100vw - 24px);
-    height: 84vh;
-    border-radius: 14px;
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: none;
+    border-radius: 0;
   }
 
   .sales-modal-header {
-    padding: 14px 16px;
+    padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
   }
 
   .sales-modal-body :deep(.chat-list) {
-    padding: 16px;
+    padding: 14px 12px;
   }
 
   .sales-modal-body :deep(.composer) {
-    padding: 12px 14px;
+    padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
   }
-}
 
-@media (max-width: 480px) {
   .sales-fab {
+    width: 54px;
+    height: 54px;
     right: 16px;
-    bottom: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
   }
 }
 

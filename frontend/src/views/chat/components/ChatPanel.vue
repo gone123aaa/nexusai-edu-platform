@@ -583,4 +583,49 @@ watch(
     visibility: hidden;
   }
 }
+
+@media (max-width: 640px) {
+  .chat-list {
+    padding: 14px 12px;
+    gap: 14px;
+  }
+
+  .bubble {
+    max-width: 88%;
+    padding: 10px 13px;
+    border-radius: 12px;
+  }
+
+  .bubble-text {
+    font-size: 14.5px;
+    line-height: 1.65;
+  }
+
+  .composer {
+    padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .composer-inner {
+    padding: 8px 10px 8px 12px;
+    gap: 8px;
+  }
+
+  /* 16px prevents iOS Safari automatic zoom-in on input focus */
+  .composer-input {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  .action-button {
+    min-width: 62px;
+    height: 34px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+
+  .chat-error {
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+}
 </style>

@@ -201,9 +201,9 @@ async function handleLogout() {
 @media (max-width: 800px) {
   .nav-wrap {
     grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: 56px 38px;
-    padding: 0 24px;
-    gap: 0 16px;
+    grid-template-rows: 52px 40px;
+    padding: 0 16px;
+    gap: 0 12px;
   }
 
   .main-nav {
@@ -215,12 +215,19 @@ async function handleLogout() {
     border-top: 1px solid var(--claude-border);
   }
 
+  .main-nav a {
+    min-height: 40px;
+    font-size: 13px;
+  }
+
   .is-transparent:not(.is-frosted) .main-nav { border-color: #ffffff24; }
-  .nav-account { grid-column: 2; grid-row: 1; gap: 10px; }
+  .nav-account { grid-column: 2; grid-row: 1; gap: 8px; }
+  .nickname { max-width: 88px; }
 }
 
 @media (max-width: 480px) {
-  .brand { font-size: 19px; letter-spacing: 1px; }
+  .brand { font-size: 17px; letter-spacing: 1px; }
+  .nickname { max-width: 72px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

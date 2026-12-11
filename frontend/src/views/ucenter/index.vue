@@ -177,11 +177,12 @@ h1 { margin: 0 0 32px; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; li
 .profile-feedback p { color: var(--claude-muted); }
 .profile-loading { min-height: 160px; }
 @media (max-width: 760px) {
-  .ucenter-page { width: calc(100% - 32px); padding: 32px 0 56px; }
-  .profile-card { padding: 20px; }
+  .ucenter-page { width: calc(100% - 24px); padding: 24px 0 48px; }
+  .profile-card { padding: 18px 16px; }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metric + .metric { border-left: none; }
-  .account-details { grid-template-columns: minmax(0, 1fr); }
+  .account-details { grid-template-columns: minmax(0, 1fr); padding: 4px 16px 10px; }
+  .account-field { grid-template-columns: 84px minmax(0, 1fr); padding: 14px 0; }
   .account-field:nth-last-child(-n+2) { border-bottom: 1px solid var(--claude-border); }
   .account-field:last-child { border-bottom: none; }
 }

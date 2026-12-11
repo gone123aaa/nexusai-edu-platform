@@ -52,11 +52,25 @@
 
     <main class="chat-main">
       <header class="chat-head">
-        <h1>{{ activeTitle }}</h1>
-        <el-button v-if="hasToken" :icon="Plus" @click="newConversation">新建会话</el-button>
+        <div class="chat-head-left">
+          <el-button
+            v-if="hasToken"
+            class="mobile-history-btn"
+            size="small"
+            :icon="ChatLineSquare"
+            @click="mobileHistoryOpen = true"
+          >
+            会话
+          </el-button>
+          <h1>{{ activeTitle }}</h1>
+        </div>
+        <el-button v-if="hasToken" class="new-chat-btn" :icon="Plus" @click="newConversation">
+          新建会话
+        </el-button>
         <el-button
           v-else
           type="primary"
+          size="small"
           @click="router.push({ path: '/login', query: { redirect: '/chat?tab=teaching' } })"
         >
           登录后使用答疑
@@ -87,6 +101,50 @@
       />
     </main>
 
+    <el-drawer
+      v-model="mobileHistoryOpen"
+      title="学习会话"
+      direction="ltr"
+      size="min(320px, 84vw)"
+    >
+      <div class="mobile-drawer-head">
+        <el-button type="primary" :icon="Plus" style="width: 100%" @click="handleMobileNew">
+          新建答疑会话
+        </el-button>
+      </div>
+      <div v-loading="conversationLoading" class="conversation-list mobile-drawer-list">
+        <button
+          v-for="conversation in conversations"
+          :key="conversation.conversationId"
+          class="conversation-item"
+          :class="{ active: conversation.conversationId === conversationId }"
+          type="button"
+          @click="handleMobileSelect(conversation)"
+        >
+          <span class="conversation-title">{{ conversation.title || '未命名会话' }}</span>
+          <span class="conversation-preview">{{ conversation.lastMessage }}</span>
+          <span class="conversation-meta">
+            {{ conversation.messageCount }} 条 · {{ formatDate(conversation.updatedAt) }}
+          </span>
+          <span
+            class="delete-action"
+            role="button"
+            tabindex="0"
+            aria-label="删除会话"
+            @click.stop="removeConversation(conversation)"
+            @keydown.enter.stop="removeConversation(conversation)"
+          >
+            <el-icon><Delete /></el-icon>
+          </span>
+        </button>
+
+        <div v-if="!conversationLoading && !conversations.length" class="history-empty">
+          <el-icon><ChatLineSquare /></el-icon>
+          <p>还没有历史会话</p>
+        </div>
+      </div>
+    </el-drawer>
+
     <el-drawer v-model="sourceVisible" title="课件溯源" size="min(520px, 92vw)">
       <template v-if="selectedSource">
         <div class="source-detail">
@@ -97,6 +155,10 @@
             <div>
               <dt>课件</dt>
               <dd>{{ selectedSource.docName || '-' }}</dd>
+            </div>
+            <div v-if="selectedSource.pageLabel">
+              <dt>原 PDF 页码</dt>
+              <dd>{{ selectedSource.pageLabel }}</dd>
             </div>
             <div>
               <dt>章节</dt>
@@ -143,6 +205,7 @@ const error = ref(null)
 const lastQuestion = ref('')
 const sourceVisible = ref(false)
 const selectedSource = ref(null)
+const mobileHistoryOpen = ref(false)
 const hasToken = computed(() => Boolean(getToken()))
 
 const activeTitle = computed(() => {
@@ -198,6 +261,16 @@ function newConversation() {
   messages.value = []
   error.value = null
   lastQuestion.value = ''
+}
+
+function handleMobileNew() {
+  mobileHistoryOpen.value = false
+  newConversation()
+}
+
+async function handleMobileSelect(conversation) {
+  mobileHistoryOpen.value = false
+  await selectConversation(conversation)
 }
 
 async function loadConversations(page = 1) {
@@ -409,8 +482,31 @@ onBeforeUnmount(() => abort())
   font-size: 15px;
 }
 
+.chat-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
 .chat-head h1 {
   font-size: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-history-btn {
+  display: none;
+  flex-shrink: 0;
+}
+
+.mobile-drawer-head {
+  margin-bottom: 12px;
+}
+
+.mobile-drawer-list {
+  padding: 0;
 }
 
 .conversation-list {
@@ -572,42 +668,40 @@ onBeforeUnmount(() => abort())
   font-size: 14px;
 }
 
-@media (max-width: 760px) {
+@media (hover: none) {
+  .delete-action {
+    opacity: 0.72;
+  }
+}
+
+@media (max-width: 768px) {
   .teaching-chat {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     min-height: 0;
-    overflow-y: auto;
+    border: none;
+    border-radius: 0;
   }
 
   .history {
-    max-height: 160px;
-    border-right: 0;
-    border-bottom: 1px solid var(--claude-border);
+    display: none;
   }
 
-  .history-head {
-    padding: 12px 14px;
-  }
-
-  .conversation-list {
-    display: flex;
-    gap: 8px;
-    overflow-x: auto;
-    overflow-y: hidden;
-  }
-
-  .conversation-item {
-    min-width: 210px;
-    margin-bottom: 0;
+  .mobile-history-btn {
+    display: inline-flex;
   }
 
   .chat-head {
-    padding: 16px;
+    padding: 10px 12px;
   }
 
-  .chat-head .el-button {
-    display: none;
+  .chat-head h1 {
+    font-size: 15px;
+  }
+
+  .new-chat-btn {
+    padding: 6px 10px;
+    font-size: 12px;
   }
 }
 </style>
