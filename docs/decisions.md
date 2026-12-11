@@ -294,6 +294,14 @@
   2. **一期不引入 RabbitMQ**：单台 ECS 上 RabbitMQ 内存与运维成本过高；一期通过 **MySQL 8 + Redis 7 + uvicorn 多 Worker + Nginx（`proxy_read_timeout 180s`、`proxy_buffering off`）** 应对并发。
   3. **二期演进预留**：若后续出现高并发考试排队需求，复用已有 Redis 配合轻量异步队列（如 ARQ）将出题接口演进为异步任务轮询，不另增重型 MQ。
 
+### D-35 生产部署目标变更为腾讯云轻量应用服务器 Ubuntu 4C4G（已确认，2026-12-11）
+
+- **背景**：项目组最终部署主机调整为腾讯云轻量应用服务器（广州，Ubuntu，4 核 4GB 内存，40GB 系统盘），并要求线上继续使用本地 BGE-M3 ONNX 向量模型。
+- **结论**：
+  1. **部署形态**：采用 `docker-compose.yml` 编排 4 容器（`nginx` + `backend` + `mysql:8.0` + `redis:7-alpine`），数据库由 `alembic` 基线迁移自动建表。
+  2. **4C4G 内存与模型约束**：MySQL 8 通过 `deploy/mysql/my.cnf` 限制 `innodb_buffer_pool_size=256M`、`performance_schema=OFF`（`mem_limit: 512m`）；Redis 限制 `maxmemory 128mb`（`mem_limit: 192m`）；后端 `UVICORN_WORKERS=2`（`mem_limit: 2600m`）并只读挂载宿主机 `models/bge-m3`；宿主机开启 4GB Swap 兜底。
+  3. **Marker PDF 转换不打入 Linux 生产镜像**：生产管理台日常支持直接上传 Markdown 入库，PDF 转换在本地 Windows 完成后上传 Markdown（避免 4C4G 内存与 40GB 磁盘超载）。
+
 ---
 
 ## 附录 A　外部课程系统接口实测（2026-12-10）

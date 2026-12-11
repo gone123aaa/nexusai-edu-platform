@@ -1,0 +1,108 @@
+# Production Docker Compose for Tencent Cloud Lighthouse (Ubuntu 4C4G / 40GB SSD)
+# Usage:
+#   cp .env.prod.example .env.prod   # fill real secrets
+#   docker compose --env-file .env.prod up -d --build
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: mbz-mysql
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-mbz}
+      MYSQL_USER: ${MYSQL_USER:-mbz}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      TZ: UTC
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./deploy/mysql/my.cnf:/etc/mysql/conf.d/mbz.cnf:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+
+  redis:
+    image: redis:7-alpine
+    container_name: mbz-redis
+    restart: unless-stopped
+    mem_limit: 192m
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: mbz-backend:latest
+    container_name: mbz-backend
+    restart: unless-stopped
+    mem_limit: 2600m
+    env_file:
+      - path: ${ENV_FILE:-.env.prod}
+        required: true
+    environment:
+      APP_ENV: prod
+      DATABASE_URL: mysql+pymysql://${MYSQL_USER:-mbz}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE:-mbz}?charset=utf8mb4
+      REDIS_URL: redis://redis:6379/0
+      MEMORY_BACKEND: redis
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-bge_m3}
+      BGE_M3_MODEL_PATH: /app/models/bge-m3
+      KNOWLEDGE_STORAGE_DIR: /app/storage/knowledge
+      TEACHING_INDEX_PATH: /app/storage/teaching/vector_index.json
+      SALES_FAQ_INDEX_PATH: /app/storage/sales_faq_index.json
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-2}
+    volumes:
+      - ./models:/app/models:ro
+      - ./storage:/app/storage
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8008/health', timeout=5)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: mbz-nginx
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./frontend/dist:/usr/share/nginx/html:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  mysql_data:
+  redis_data:

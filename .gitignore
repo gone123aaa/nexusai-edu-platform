@@ -6,15 +6,21 @@ venv/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+.import_linter_cache/
 .coverage
+.coverage.*
 coverage.xml
 htmlcov/
 *.egg-info/
 
-# ---- 本地配置与密钥（只提交 .env.example） ----
+# ---- 本地配置与密钥（只提交 .env.example / .env.prod.example） ----
 /.env
 /.env.*
 !/.env.example
+!/.env.prod.example
+*.pem
+*.key
+deploy/nginx/ssl/
 # 前端 .env.development / .env.production 只放非敏感配置，可以入库；本地覆盖用 .local
 *.local
 
@@ -44,6 +50,7 @@ docs/team/tasks/
 node_modules/
 dist/
 frontend/coverage/
+frontend-legacy/
 docs/ui-baseline/
 
 # ---- 编辑器与系统文件 ----
