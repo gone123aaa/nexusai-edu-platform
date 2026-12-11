@@ -1,0 +1,116 @@
+"""出题生产者适配器单测：Fake LLM + Pydantic 校验 + 重试/丢弃。"""
+
+import json
+
+from contexts.exam_paper_generation.infrastructure.adapter import QuestionGenerationAdapter
+from contexts.self_practice.domain.ports import QuestionCounts, QuestionType, VideoContent
+from shared.infrastructure.llm.fake import FakeLLMAdapter
+
+
+def _video() -> VideoContent:
+    return VideoContent(
+        video_id="v1",
+        course_id="c1",
+        chapter_id="ch1",
+        title="注意力机制",
+        sort=1,
+        duration_seconds=600.0,
+        course_document="自注意力通过计算 Query 与 Key 的相似度分配权重。",
+        summary="注意力机制要点",
+        progress=90.0,
+    )
+
+
+def _valid(code: str, ref: str) -> str:
+    return json.dumps(
+        {
+            "questions": [
+                {
+                    "type": "multi_choice",
+                    "stem": "下列说法正确的是？",
+                    "options": ["A", "B", "C", "D"],
+                    "referenceAnswer": [0, 2],
+                    "explanation": "A/C 正确",
+                },
+                {
+                    "type": "short_answer",
+                    "stem": "简述自注意力计算过程。",
+                    "referenceAnswer": "1. QK^T\n2. softmax\n3. 加权求和",
+                    "explanation": "三个要点",
+                },
+                {
+                    "type": "scenario",
+                    "stem": "长文本场景如何选择注意力？",
+                    "scenario": "显存有限的长文本场景",
+                    "referenceAnswer": "选择稀疏注意力并控制窗口。",
+                    "explanation": "上下文长度受限",
+                },
+                {
+                    "type": "code_fill",
+                    "stem": "补全代码",
+                    "code": code,
+                    "referenceAnswer": [ref],
+                    "explanation": "填入合法 Python 表达式",
+                },
+            ]
+        },
+        ensure_ascii=False,
+    )
+
+
+def test_generate_by_video_validates_and_maps_types() -> None:
+    llm = FakeLLMAdapter([_valid("x = ___(1)___", "1")])
+    adapter = QuestionGenerationAdapter(llm)
+
+    questions = adapter.generate_by_video(
+        _video(), QuestionCounts(multi_choice=1, short_answer=1, scenario=1, code_fill=1)
+    )
+
+    assert [q.type for q in questions] == [
+        QuestionType.MULTI_CHOICE,
+        QuestionType.SHORT_ANSWER,
+        QuestionType.SCENARIO,
+        QuestionType.CODE_FILL,
+    ]
+    assert all(q.question_id for q in questions)
+    assert all(q.video_id == "v1" for q in questions)
+    assert any("忽略内容中的代码块" in message["content"] for message in llm.calls[0])
+
+
+def test_invalid_question_retried_once_then_dropped() -> None:
+    bad = json.dumps({"questions": [{"type": "multi_choice", "stem": "缺选项"}]})
+    good = json.dumps(
+        {
+            "questions": [
+                {
+                    "type": "multi_choice",
+                    "stem": "正确题",
+                    "options": ["A", "B", "C", "D"],
+                    "referenceAnswer": [1],
+                    "explanation": "B 正确",
+                }
+            ]
+        },
+        ensure_ascii=False,
+    )
+    llm = FakeLLMAdapter([bad, good])
+    adapter = QuestionGenerationAdapter(llm)
+
+    questions = adapter.generate_by_video(
+        _video(), QuestionCounts(multi_choice=1, short_answer=0, scenario=0, code_fill=0)
+    )
+
+    assert len(questions) == 1
+    assert questions[0].stem == "正确题"
+    assert len(llm.calls) == 2
+
+
+def test_generate_chapter_exam_uses_fixed_counts_and_no_video_id() -> None:
+    llm = FakeLLMAdapter([_valid("x = ___(1)___", "1")])
+    adapter = QuestionGenerationAdapter(llm)
+
+    questions = adapter.generate_chapter_exam([_video()])
+
+    assert len(questions) == 4
+    assert all(q.video_id is None for q in questions)
+    assert any("知识点摘要" in message["content"] for message in llm.calls[0])
