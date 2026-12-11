@@ -2,6 +2,17 @@
 
 > 保持简短、以最新状态为主。新增记录写在上方，旧记录可滚动精简。
 
+## 2026-12-11｜P2 Day2 domain 层（TDD，已通过门禁）
+
+- 分支 `feat/self_practice-domain`，基于最新 main（`7bd5f4e`）；组长已合并放行 P2。
+- 采用 TDD：先写失败单测（红灯）再实现（绿灯）。新增 61 个测试，全量 pytest **140 passed**。
+- `self_practice/domain`：`models.py`（共享类型，题型从 shared re-export D-13）、`ports.py`（5 个端口 Protocol + 类型 re-export）、`rules.py`（8 个纯函数：count_chars / check_duration / select_completed / split_shortfall / remaining_quota / summarize_score / merge_document / to_frontend_question）。
+- `exam_paper_generation/domain/counting_rules.py`：plan_counts（D-10 题量映射，1500–4000 闭区间含 4000）、code_fill_quota（30% 向下取整至少 1）、plan_chapter_exam_counts（20/5/1/1）、validate_code_fill（空位连续编号 + ast.parse）。
+- `exam_grading/domain/grade_rules.py`：normalize_code_answer（引号等价/大小写敏感）、grade_multi_choice（集合全等）、grade_code_fill（逐空比例 ROUND_HALF_UP / 仅全对 is_correct）、subjective_is_correct（>=0.6）。
+- 测试文件加 `sp_` 前缀避免与组员4 `test_models.py`/`test_rules.py` 的 pytest 扁平模块名冲突。
+- 门禁：CHECK PASSED（ruff / format / pytest 140 / lint-imports 9 kept / frontend lint / build 全绿）；lint-imports 验证生产者只依赖 ports、domain 不依赖框架。
+- 本阶段仅 domain 纯函数 + 端口，**未写 application/infrastructure/interface**；停在阶段边界等授权进 P3。
+
 ## 2026-12-11｜fix/self_practice-contracts（组长 !8 审查必改项）
 
 - 契约冻结 PR `!8` 已由组长合入 main；本分支修 !8 审查发现的必改项，**修完才进 P2**。
