@@ -1,0 +1,65 @@
+import json
+
+import pytest
+
+from contexts.sales_assistant.domain.models import ConversationState, Intent
+from contexts.sales_assistant.infrastructure.intent_classifier import LlmIntentClassifier
+from shared.common.exception.base import LLMUnavailableError
+from shared.infrastructure.llm.fake import FakeLLMAdapter
+
+
+def test_classify_parses_json_and_returns_hints() -> None:
+    llm = FakeLLMAdapter(
+        [json.dumps({"intent": "course_intro", "parentHint": "人工智能", "childHint": None})]
+    )
+    classifier = LlmIntentClassifier(llm)
+
+    decision = classifier.classify("人工智能有哪些课", ConversationState("c1"))
+
+    assert decision.intent is Intent.COURSE_INTRO
+    assert decision.parent_hint == "人工智能"
+    assert decision.child_hint is None
+    assert len(llm.calls) == 1
+    messages = llm.calls[0]
+    assert messages[0]["role"] == "system"
+    assert "意图分类器" in messages[0]["content"]
+    assert messages[1]["role"] == "user"
+    assert "人工智能有哪些课" in messages[1]["content"]
+
+
+def test_classify_retries_once_after_invalid_json() -> None:
+    llm = FakeLLMAdapter(["not-json", json.dumps({"intent": "study_faq"})])
+    classifier = LlmIntentClassifier(llm)
+
+    decision = classifier.classify("学习周期多久", ConversationState("c1"))
+
+    assert decision.intent is Intent.STUDY_FAQ
+    assert len(llm.calls) == 2
+
+
+def test_classify_falls_back_to_direction_guide_after_two_failures() -> None:
+    llm = FakeLLMAdapter(["not-json", "still-not-json"])
+    classifier = LlmIntentClassifier(llm)
+
+    decision = classifier.classify("随便问问", ConversationState("c1"))
+
+    assert decision.intent is Intent.DIRECTION_GUIDE
+    assert decision.parent_hint is None
+    assert decision.child_hint is None
+    assert len(llm.calls) == 2
+
+
+def test_classify_propagates_llm_unavailable() -> None:
+    classifier = LlmIntentClassifier(FakeLLMAdapter(error=LLMUnavailableError("down")))
+
+    with pytest.raises(LLMUnavailableError):
+        classifier.classify("你好", ConversationState("c1"))
+
+
+def test_classify_treats_blank_hints_as_none() -> None:
+    llm = FakeLLMAdapter([json.dumps({"intent": "direction_guide", "parentHint": "  "})])
+    classifier = LlmIntentClassifier(llm)
+
+    decision = classifier.classify("想学编程", ConversationState("c1"))
+
+    assert decision.parent_hint is None

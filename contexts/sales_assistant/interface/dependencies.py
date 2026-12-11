@@ -3,9 +3,31 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
-from contexts.sales_assistant.application.services import SubjectTreeService
+from contexts.sales_assistant.application.services import (
+    SalesChatService,
+    SubjectTreeService,
+)
+from contexts.sales_assistant.infrastructure.course_catalog import MbzCourseCatalog
+from contexts.sales_assistant.infrastructure.faq_index import JsonFaqIndexRetriever
+from contexts.sales_assistant.infrastructure.intent_classifier import LlmIntentClassifier
+from contexts.sales_assistant.infrastructure.reply_generator import LlmReplyGenerator
+from contexts.sales_assistant.infrastructure.repositories import (
+    SqlConversationLogRepository,
+    SqlLeadRepository,
+)
+from contexts.sales_assistant.infrastructure.state import MemoryConversationStateStore
 from contexts.sales_assistant.infrastructure.subject_tree import JsonSubjectTreeLoader
+from contexts.sales_assistant.infrastructure.vip import LoggingVipReporter
+from shared.infrastructure.config import get_settings
+from shared.infrastructure.db.session import get_session_factory
+from shared.infrastructure.embeddings import get_embeddings
+from shared.infrastructure.external.mbz_client import MbzClient
+from shared.infrastructure.llm.factory import get_llm
+from shared.infrastructure.memory.in_memory import InMemoryStore
+
+_FAQ_INDEX_PATH = Path(__file__).resolve().parents[3] / "storage" / "sales_faq_index.json"
 
 
 @lru_cache(maxsize=1)
@@ -16,3 +38,29 @@ def get_subject_tree_port() -> JsonSubjectTreeLoader:
 
 def get_subject_tree_service() -> SubjectTreeService:
     return SubjectTreeService(get_subject_tree_port())
+
+
+@lru_cache(maxsize=1)
+def get_memory_store() -> InMemoryStore:
+    """Shared in-process store for conversation state (sales only)."""
+    return InMemoryStore()
+
+
+@lru_cache(maxsize=1)
+def get_sales_chat_service() -> SalesChatService:
+    """Build the chat use case once per process; tests override this dependency."""
+    settings = get_settings()
+    llm = get_llm(settings)
+    session_factory = get_session_factory(settings)
+    return SalesChatService(
+        tree_port=get_subject_tree_port(),
+        classifier=LlmIntentClassifier(llm),
+        catalog=MbzCourseCatalog(MbzClient.from_settings(settings)),
+        faq_retriever=JsonFaqIndexRetriever(_FAQ_INDEX_PATH, get_embeddings(settings)),
+        reply_generator=LlmReplyGenerator(llm),
+        lead_repository=SqlLeadRepository(session_factory),
+        vip_reporter=LoggingVipReporter(session_factory),
+        conversation_log=SqlConversationLogRepository(session_factory),
+        state_store=MemoryConversationStateStore(get_memory_store()),
+        faq_score_threshold=settings.sales_faq_score_threshold,
+    )

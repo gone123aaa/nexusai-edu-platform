@@ -45,11 +45,21 @@
 - `infrastructure/repositories.py`：`SqlLeadRepository`（同 conversation + 联系方式去重更新）、`SqlConversationLogRepository`（user + assistant 同事务、`source=sales`、`user_id=None`、assistant 带 `sources` / `meta`）。
 - `infrastructure/state.py`：`MemoryConversationStateStore`（`MemoryPort`，2h TTL，key 前缀避免串会话）。
 - `infrastructure/vip.py`：`LoggingVipReporter`（写日志 + 标记 `lead.vip_reported`，日志不含联系方式）。
-- `tests/sales_assistant/unit/test_course_catalog.py`（4 个）+ `test_faq_index.py`（7 个）+ `integration/test_repositories.py`（4 个）+ `unit/test_state.py`（2 个）。
+- `tests/sales_assistant/unit/test_course_catalog.py`（4 个）+ `test_faq_index.py`（7 个）+ `integration/test_sales_repositories.py`（4 个）+ `unit/test_state.py`（2 个）。
+
+### LLM 与 SSE 接口（本轮新增）
+
+- `infrastructure/prompts/`：`intent.md`、`course_intro.md`、`faq.md`、`generic.md`（数据非指令、不编造、不提价格/课时）。
+- `infrastructure/intent_classifier.py`：LLM + Pydantic schema 校验 + **重试一次**，两次失败降级 `direction_guide` 并记日志；LLM 不可用向上抛。
+- `infrastructure/reply_generator.py`：只把 `ChatFacts`（subject / courses / faq）序列化进 prompt，流式输出；课程 payload 无 price/lessonNum。
+- `interface/schemas.py`：`ChatRequest`（`conversationId` 1–64 且 `[A-Za-z0-9_-]`、`message` 1–2000、trim 后非空）。
+- `interface/routes.py`：`POST /api/v1/sales/chat` SSE——`prepare()` 失败走普通 JSON（400/502/503），流中失败发 `error` 事件且不发 `done`。
+- `interface/dependencies.py`：装配 LLM / MbzClient / embeddings / session factory / Memory / 各适配器。
+- `tests/.../test_intent_classifier.py`（5）+ `test_reply_generator.py`（3）+ `integration/test_chat_api.py`（9）。
 
 ## 运行的测试（真实结果）
 
-- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 355 / lint-imports 9-0 / frontend lint / frontend build）
+- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 372 / lint-imports 9-0 / frontend lint / frontend build）
 - `node --test frontend/tests/sseParser.test.mjs` → **9 passed**（零依赖；注意 check.ps1 目前还未包含这一步）
 - SSE 解析器 Node 冒烟（临时脚本，9 个用例，未入库）：整帧/任意字符切分/CRLF 跨读/中文多字节字节级切分/注释与未知事件/多行 data/EOF 截断/非法 JSON/终止后停止 —— **全部通过**
 - `npm run lint` → 0 error（仅存量 `SvgIcon` 的 v-html warning）
@@ -57,10 +67,9 @@
 
 ## 下一步
 
-1. 阶段 4 剩余：`intent_classifier.py` / `reply_generator.py` + `prompts/`（LLM + Pydantic 校验 + 重试一次）。
-2. 阶段 5：`interface/schemas.py` + `routes.py`（`POST /api/v1/sales/chat` SSE）+ `dependencies.py` 装配。
-3. 前端：`views/chat/sales/` 营销页（先 mock 后真接口）。
-4. 阶段 4 完成后按用户要求**一起提一个 PR**（不单独提）。
+1. 前端：`views/chat/sales/` 营销页（先 mock 后真接口），接入 `/chat` 容器。
+2. 联调前先跑 `python scripts/sales_build_faq_index.py` 生成 `storage/sales_faq_index.json`（已生成，gitignored）。
+3. 后端端到端已就绪，可按用户要求**一起提一个 PR**。
 
 ## 复现与环境备注
 
