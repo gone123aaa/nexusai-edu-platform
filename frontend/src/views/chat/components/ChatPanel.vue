@@ -18,6 +18,8 @@
             ></span>
           </p>
 
+          <slot name="extra" :message="message" />
+
           <ul
             v-if="message.role === 'assistant' && message.sources && message.sources.length > 0"
             class="source-list"

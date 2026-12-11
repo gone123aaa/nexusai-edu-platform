@@ -40,16 +40,13 @@
         <template v-else-if="items.length">
           <article v-for="item in items" :key="item.id" class="course-card">
             <div class="cover">
-              <el-image v-if="item.cover" class="cover-image" :src="item.cover" fit="cover" alt="">
+              <el-image class="cover-image" :src="resolveCourseCover(item)" fit="cover" alt="">
                 <template #error>
                   <div class="cover-fallback" aria-hidden="true">
                     <el-icon><Reading /></el-icon>
                   </div>
                 </template>
               </el-image>
-              <div v-else class="cover-fallback" aria-hidden="true">
-                <el-icon><Reading /></el-icon>
-              </div>
             </div>
             <div class="course-body">
               <div class="pills">
@@ -112,7 +109,12 @@ import SiteHeader from '@/components/SiteHeader.vue'
 import CourseDetailDrawer from '@/components/CourseDetailDrawer.vue'
 import { useUserStore } from '@/stores/user'
 import { getUsersCourseList } from '@/api/mbz'
-import { findSubjectMeta, formatDurationMinutes, stripHtml } from '@/constants/subjects'
+import {
+  findSubjectMeta,
+  formatDurationMinutes,
+  resolveCourseCover,
+  stripHtml
+} from '@/constants/subjects'
 import { parseTime } from '@/utils'
 
 const router = useRouter()

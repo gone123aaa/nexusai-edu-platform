@@ -176,7 +176,7 @@ def test_questions_and_leads_endpoints(admin_client: TestClient, admin_engine) -
     assert updated.json()["data"]["status"] == "deprecated"
 
     leads = admin_client.get("/api/v1/admin/leads", headers=_hdr(admin))
-    assert leads.json()["data"]["items"][0]["contactValue"] == "138****8000"
+    assert leads.json()["data"]["items"][0]["contactValue"] == "13800138000"
 
     followed = admin_client.patch(
         "/api/v1/admin/leads/lead-001/follow",

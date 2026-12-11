@@ -17,7 +17,6 @@ from contexts.admin_console.domain.models import (
     QuestionItem,
 )
 from shared.common.util.date_util import to_iso_utc
-from shared.common.util.string_util import mask_phone
 from shared.infrastructure.db.models import (
     AdminUser,
     ConversationMessage,
@@ -273,14 +272,11 @@ def _to_question_item(row: PracticeQuestion) -> QuestionItem:
 
 
 def _to_lead_item(row: Lead) -> LeadItem:
-    value = row.contact_value or ""
-    if row.contact_type == "phone":
-        value = mask_phone(value)
     return LeadItem(
         lead_id=str(row.lead_id),
         conversation_id=str(row.conversation_id),
         contact_type=row.contact_type,
-        contact_value=value,
+        contact_value=row.contact_value or "",
         intent_direction=row.intent_direction,
         remark=row.remark,
         vip_reported=bool(row.vip_reported),

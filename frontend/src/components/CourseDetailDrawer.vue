@@ -10,16 +10,13 @@
     <div v-if="course" class="drawer-layout">
       <div class="drawer-content">
         <div class="cover">
-          <el-image v-if="course.cover" class="cover-image" :src="course.cover" fit="cover" alt="">
+          <el-image class="cover-image" :src="resolveCourseCover(course)" fit="cover" alt="">
             <template #error>
               <div class="cover-fallback" aria-hidden="true">
                 <el-icon><Reading /></el-icon>
               </div>
             </template>
           </el-image>
-          <div v-else class="cover-fallback" aria-hidden="true">
-            <el-icon><Reading /></el-icon>
-          </div>
         </div>
         <div class="pills">
           <span v-if="subjectMeta.parentTitle" class="yj-pill yj-pill--accent">{{ subjectMeta.parentTitle }}</span>
@@ -49,7 +46,12 @@
 import { computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Reading } from '@element-plus/icons-vue'
-import { findSubjectMeta, formatDurationMinutes, stripHtml } from '@/constants/subjects'
+import {
+  findSubjectMeta,
+  formatDurationMinutes,
+  resolveCourseCover,
+  stripHtml
+} from '@/constants/subjects'
 import { parseTime } from '@/utils'
 
 const props = defineProps({

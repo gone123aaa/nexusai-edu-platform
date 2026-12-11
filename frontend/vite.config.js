@@ -28,7 +28,9 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/api': {
           target: backendTarget,
-          changeOrigin: true
+          changeOrigin: true,
+          timeout: 180000,
+          proxyTimeout: 180000
         },
         '/educenter': {
           target: mbzApiTarget,

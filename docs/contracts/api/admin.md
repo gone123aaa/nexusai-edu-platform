@@ -249,7 +249,7 @@
         "leadId": "lead-001",
         "conversationId": "conv-sales-001",
         "contactType": "phone",
-        "contactValue": "138****1234",
+        "contactValue": "13800138000",
         "intentDirection": "大模型应用开发岗",
         "remark": "想了解进阶班课表",
         "vipReported": false,
@@ -268,6 +268,8 @@
 ```
 
 **可能返回的错误码**：`40000`、`40100`、`40300`。
+
+> **联系方式展示约定（D-32，2026-12-11 修订）**：本接口仅对已鉴权的 `admin` / `sales` 角色开放，为便于销售直接跟进回访，`contactValue` 返回完整联系方式（不再对手机号脱敏）；日志中仍严禁记录完整联系方式。
 
 ---
 

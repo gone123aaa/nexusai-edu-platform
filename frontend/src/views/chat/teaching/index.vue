@@ -60,8 +60,24 @@
           <h1>{{ activeTitle }}</h1>
           <p>回答依据课件片段生成，点击溯源可查看章节位置。</p>
         </div>
-        <el-button :icon="Plus" @click="newConversation">新建会话</el-button>
+        <el-button v-if="hasToken" :icon="Plus" @click="newConversation">新建会话</el-button>
+        <el-button
+          v-else
+          type="primary"
+          @click="router.push({ path: '/login', query: { redirect: '/chat?tab=teaching' } })"
+        >
+          登录后使用答疑
+        </el-button>
       </header>
+
+      <el-alert
+        v-if="!hasToken"
+        type="info"
+        show-icon
+        :closable="false"
+        title="课后答疑需要登录学员账号后使用，请先登录。"
+        style="margin-bottom: 12px"
+      />
 
       <ChatPanel
         class="chat-panel"
@@ -192,6 +208,11 @@ function newConversation() {
 }
 
 async function loadConversations(page = 1) {
+  if (!getToken()) {
+    conversations.value = []
+    conversationTotal.value = 0
+    return
+  }
   conversationLoading.value = true
   try {
     const { data } = await listTeachingConversations(page, conversationPageSize)

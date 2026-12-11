@@ -35,15 +35,13 @@
         <el-table-column label="封面" width="90" align="center">
           <template #default="{ row }">
             <el-image
-              v-if="row.cover"
-              :src="row.cover"
-              :preview-src-list="[row.cover]"
+              :src="resolveCourseCover(row)"
+              :preview-src-list="[resolveCourseCover(row)]"
               fit="cover"
               class="cover-thumb"
             >
               <template #error><span class="cover-fallback">图</span></template>
             </el-image>
-            <span v-else class="cover-fallback">图</span>
           </template>
         </el-table-column>
       </el-table>
@@ -66,6 +64,7 @@
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { fetchCourses } from '../api'
+import { resolveCourseCover } from '@/constants/subjects'
 
 const items = ref([])
 const total = ref(0)

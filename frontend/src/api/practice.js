@@ -17,6 +17,7 @@ export function startPractice(courseId, videoIds) {
     url: '/practice/start',
     method: 'post',
     data: { courseId, videoIds },
+    timeout: 150000,
     silent: true
   })
 }
@@ -26,6 +27,7 @@ export function startChapterExam(courseId, chapterId) {
     url: '/practice/chapter-exam',
     method: 'post',
     data: { courseId, chapterId },
+    timeout: 150000,
     silent: true
   })
 }
@@ -35,6 +37,7 @@ export function submitPractice(practiceId, answers) {
     url: '/practice/submit',
     method: 'post',
     data: { practiceId, answers },
+    timeout: 90000,
     silent: true
   })
 }

@@ -38,8 +38,8 @@
         role="tabpanel"
         aria-label="答疑助手"
       >
-        <component :is="teachingView" v-if="teachingView" />
-        <div v-else class="chat-placeholder">
+        <component :is="teachingView" v-if="teachingView && teachingActivated" />
+        <div v-else-if="!teachingView" class="chat-placeholder">
           <p>答疑助手即将上线，先去看看课程吧。</p>
         </div>
       </section>
@@ -66,6 +66,12 @@ const defaultTab = getToken() ? 'teaching' : 'sales'
 const active = ref(route.query.tab === 'sales' || route.query.tab === 'teaching'
   ? route.query.tab
   : defaultTab)
+// 游客默认进营销标签时延迟挂载答疑组件，避免未登录即触发 /teaching/conversations 401 跳转
+const teachingActivated = ref(active.value === 'teaching')
+
+watch(active, (tab) => {
+  if (tab === 'teaching') teachingActivated.value = true
+})
 
 // 两个标签页由各自负责人提供。用 glob 兼容“页面尚未合入”的过渡期：
 // 文件存在时自动接入、无需再改本文件；不存在时显示占位内容。

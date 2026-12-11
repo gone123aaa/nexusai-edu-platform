@@ -4,7 +4,7 @@
       <div>
         <p class="eyebrow">线索管理 · FR-028</p>
         <h1>线索列表</h1>
-        <p class="subtitle">手机号已脱敏展示，可更新跟进状态与备注</p>
+        <p class="subtitle">查看学员完整联系方式，可更新跟进状态与备注</p>
       </div>
     </header>
 

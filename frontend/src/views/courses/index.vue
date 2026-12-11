@@ -61,16 +61,13 @@
         <div v-else-if="items.length" class="course-grid">
           <article v-for="item in items" :key="item.id" class="course-card" @click="openDetails(item)">
             <div class="cover">
-              <el-image v-if="item.cover" class="cover-image" :src="item.cover" fit="cover" alt="">
+              <el-image class="cover-image" :src="resolveCourseCover(item)" fit="cover" alt="">
                 <template #error>
                   <div class="cover-fallback" aria-hidden="true">
                     <el-icon><Reading /></el-icon>
                   </div>
                 </template>
               </el-image>
-              <div v-else class="cover-fallback" aria-hidden="true">
-                <el-icon><Reading /></el-icon>
-              </div>
               <span class="yj-pill yj-pill--muted cover-badge">{{ item.parentTitle || '精品课程' }}</span>
             </div>
             <div class="course-body">
@@ -120,7 +117,14 @@ import { Reading } from '@element-plus/icons-vue'
 import SiteHeader from '@/components/SiteHeader.vue'
 import CourseDetailDrawer from '@/components/CourseDetailDrawer.vue'
 import { getFrontCourseList } from '@/api/mbz'
-import { subjectTree, loadSubjectTree, findSubjectMeta, formatDurationMinutes, stripHtml } from '@/constants/subjects'
+import {
+  subjectTree,
+  loadSubjectTree,
+  findSubjectMeta,
+  formatDurationMinutes,
+  resolveCourseCover,
+  stripHtml
+} from '@/constants/subjects'
 
 const route = useRoute()
 const router = useRouter()

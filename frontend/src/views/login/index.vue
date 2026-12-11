@@ -13,7 +13,7 @@
       <p class="eyebrow">码帮主学院 · 账号登录</p>
       <h2>欢迎登录</h2>
       <p class="muted">使用手机号与密码登录，同步你的已购课程与学习档案</p>
-      <el-form :model="form" @submit.prevent="submit">
+      <el-form :model="form" label-width="64px" label-position="left" @submit.prevent="submit">
         <el-form-item label="手机号" for="login-mobile" :error="errors.mobile">
           <el-input
             id="login-mobile"

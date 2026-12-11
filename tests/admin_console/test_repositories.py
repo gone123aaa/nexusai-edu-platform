@@ -1,4 +1,4 @@
-"""Repository tests: phone masking, source isolation, and id/ISO mapping."""
+"""Repository tests: lead contact visibility (D-32), source isolation, and id/ISO mapping."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -111,19 +111,19 @@ def test_question_list_filter_and_status_update(admin_engine) -> None:
         assert repo.find_by_id("q-missing") is None
 
 
-def test_lead_phone_is_masked_and_follow_updates(admin_engine) -> None:
+def test_lead_returns_full_contact_and_follow_updates(admin_engine) -> None:
     with Session(admin_engine) as session:
         _seed_leads(session)
         repo = SqlLeadRepository(session)
         page = repo.list_leads(None, None, None, 1, 20)
         assert page.total == 1
-        assert page.items[0].contact_value == "138****8000"
+        assert page.items[0].contact_value == "13800138000"
 
         updated = repo.update_follow("lead-001", "contacted", "已电话沟通")
         assert updated is not None
         assert updated.follow_status == "contacted"
         assert updated.follow_note == "已电话沟通"
-        assert updated.contact_value == "138****8000"
+        assert updated.contact_value == "13800138000"
 
 
 def test_conversation_source_isolation_and_sources_passthrough(admin_engine) -> None:

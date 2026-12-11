@@ -10,7 +10,45 @@
       @retry="retry"
       @stop="stop"
       @source-click="showSource"
-    />
+    >
+      <template #extra="{ message }">
+        <div
+          v-if="message.role === 'assistant' && message.subjectOptions && message.subjectOptions.length > 0"
+          class="option-chips"
+        >
+          <button
+            v-for="opt in message.subjectOptions"
+            :key="opt.id"
+            type="button"
+            class="option-chip"
+            :disabled="streaming"
+            @click="send(opt.title)"
+          >
+            {{ opt.title }}
+          </button>
+        </div>
+
+        <div
+          v-if="message.role === 'assistant' && message.courses && message.courses.length > 0"
+          class="course-cards"
+        >
+          <article
+            v-for="course in message.courses"
+            :key="course.courseId"
+            class="sales-course-card"
+          >
+            <div class="course-card-head">
+              <strong class="course-card-title">{{ course.title }}</strong>
+              <span v-if="course.durationMinutes" class="course-card-meta">
+                约 {{ course.durationMinutes }} 分钟
+              </span>
+            </div>
+            <p v-if="course.description" class="course-card-desc">{{ course.description }}</p>
+            <router-link class="course-card-link" to="/courses">去课程中心查看 →</router-link>
+          </article>
+        </div>
+      </template>
+    </ChatPanel>
 
     <el-dialog v-model="sourceVisible" :title="activeSource?.title || 'FAQ 来源'" width="520px">
       <p class="source-text">{{ activeSource?.snippet }}</p>
@@ -54,6 +92,8 @@ const { start, abort, streaming } = useChatStream({
     if (!last) return
     last.status = 'done'
     last.sources = data.sources ?? []
+    last.courses = Array.isArray(data.courses) ? data.courses : []
+    last.subjectOptions = Array.isArray(data.subjectOptions) ? data.subjectOptions : []
     if (data.messageId) last.id = data.messageId
   },
   onError(streamError) {
@@ -72,12 +112,21 @@ function send(text) {
   if (!normalized || streaming.value) return
   error.value = null
   lastQuestion.value = normalized
-  messages.value.push({ id: nextId('user'), role: 'user', text: normalized, sources: [] })
+  messages.value.push({
+    id: nextId('user'),
+    role: 'user',
+    text: normalized,
+    sources: [],
+    courses: [],
+    subjectOptions: []
+  })
   messages.value.push({
     id: nextId('assistant'),
     role: 'assistant',
     text: '',
     sources: [],
+    courses: [],
+    subjectOptions: [],
     status: 'streaming'
   })
   start({ conversationId, message: normalized })
@@ -98,6 +147,8 @@ function retry() {
     role: 'assistant',
     text: '',
     sources: [],
+    courses: [],
+    subjectOptions: [],
     status: 'streaming'
   })
   start({ conversationId, message: lastQuestion.value })
@@ -120,6 +171,77 @@ function formatScore(score) {
 <style scoped>
 .sales-chat {
   height: 100%;
+}
+
+.option-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.option-chip {
+  padding: 5px 12px;
+  color: var(--claude-accent);
+  font-size: 13px;
+  background: var(--claude-card);
+  border: 1px solid var(--claude-border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.option-chip:hover:not(:disabled) {
+  border-color: var(--claude-accent);
+}
+
+.option-chip:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.course-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sales-course-card {
+  padding: 12px 14px;
+  background: var(--claude-card);
+  border: 1px solid var(--claude-border);
+  border-radius: 10px;
+}
+
+.course-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.course-card-title {
+  color: var(--claude-ink);
+  font-size: 14px;
+}
+
+.course-card-meta {
+  flex: none;
+  color: var(--claude-muted);
+  font-size: 12px;
+}
+
+.course-card-desc {
+  margin: 6px 0 8px;
+  color: var(--claude-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.course-card-link {
+  color: var(--claude-accent);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .source-text {
