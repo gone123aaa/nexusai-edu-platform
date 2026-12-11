@@ -68,3 +68,29 @@ def test_grade_exception_degrades_to_pending_review() -> None:
     assert result.is_correct is None
     assert result.score is None
     assert result.feedback == "待人工复核"
+
+
+def test_empty_subjective_answer_is_zero_without_llm_call() -> None:
+    """gr-006：空白答卷确定性判 0，不调用 LLM（避免千问误判满分）。"""
+    # Fake 无预置响应：若实现误调 LLM 会 IndexError，从而验证「兜底未触网」。
+    llm = FakeLLMAdapter([])
+    adapter = GradingAdapter(llm)
+
+    result = adapter.grade(_question(QuestionType.SHORT_ANSWER, "封装、继承、多态。"), "")
+
+    assert result.status is GradeStatus.GRADED
+    assert result.score == 0.0
+    assert result.is_correct is False
+    assert llm.calls == []
+
+
+def test_whitespace_only_answer_is_zero_without_llm_call() -> None:
+    """纯空白同样视为空答案。"""
+    llm = FakeLLMAdapter([])
+    adapter = GradingAdapter(llm)
+
+    result = adapter.grade(_question(QuestionType.SCENARIO, "参考思路"), "   \n\t  ")
+
+    assert result.score == 0.0
+    assert result.is_correct is False
+    assert llm.calls == []

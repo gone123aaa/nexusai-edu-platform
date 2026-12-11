@@ -8,7 +8,7 @@
 提供自主练习与章节考试两大场景：选已学完视频 → 出题 → 作答 → 批改 → 记录回顾。
 分层遵循 interface → application → domain ← infrastructure；`exam_paper_generation` 与 `exam_grading` 作为生产者，只在 interface 装配点被导入（D-23）。题型枚举与映射唯一来源为 `shared/common/constants/question_types.py`（D-13），本模块只 re-export。全程可用 Fake 端口联调；真实调用前须按 §9.2 先跑评估并记录基线。
 
-**真实 LLM 的 provider**（开发者 2026-12-11 指定）：系统环境变量 `ALI_KEY` 已设置时优先用**千问 flash**（`qwen-flash`，OpenAI 兼容模式 `https://dashscope.aliyuncs.com/compatible-mode/v1`，本地适配器 `infrastructure/qwen_llm.py`，不改动组长维护的 `shared/`）；未设置时回退到 `LLM_PROVIDER=deepseek`。读取 `ALI_KEY` 收敛在 `ali_key_from_env()` 单点，domain/application 不接触环境变量；若组长后续把千问纳入 `shared` 装配，可整体删除本模块适配器。自动化测试一律 Fake，不触网。
+**真实 LLM 的 provider**：统一走 `get_llm(settings)`，只由本地 `.env` 的 `LLM_PROVIDER` 决定，**无环境变量静默劫持**（组长 review 意见）。想用**千问 flash** 时在 `.env` 配：`LLM_PROVIDER=deepseek`、`DEEPSEEK_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1`、`DEEPSEEK_API_KEY=<dashscope key>`、`DEEPSEEK_MODEL=qwen-flash`——shared 的 `DeepSeekAdapter` 本身即 OpenAI 兼容适配器，无需单独适配器。不设 `ALI_KEY`、不改组长维护的 `shared/`。自动化测试一律 Fake，不触网。
 
 ## 关键口径
 
@@ -36,13 +36,12 @@
 | `contexts/self_practice/application/service.py` | 六用例编排：available_videos / start / chapter_exam / submit / history / detail | `PracticeService`、`_allocate_shortfall` |
 | `contexts/self_practice/infrastructure/mbz_adapter.py` | mbz 视频列表 / 已购课程适配器；大整数 id 转字符串，token 不落库 | `MbzVideoContentAdapter`、`MbzPurchasedCourseAdapter` |
 | `contexts/self_practice/infrastructure/repository.py` | SQLAlchemy 仓储：会话/题目/作答三表事务写入；复用题查主键只建关联；UTC 时间；练习题随机复用 | `SqlPracticeRepository` |
-| `contexts/self_practice/infrastructure/qwen_llm.py` | 千问 flash 本地联调适配器（OpenAI 兼容模式，key 读系统变量 ALI_KEY，不改 shared） | `QwenLLMAdapter`、`ali_key_from_env`、`build_qwen_llm` |
 | `contexts/exam_paper_generation/infrastructure/adapter.py` | 出题生产者：按题型分批调用 LLM，Pydantic 校验失败重试一次后丢弃，`question_id` 交仓储回填 | `QuestionGenerationAdapter` |
 | `contexts/exam_paper_generation/infrastructure/prompts/question_prompt.py` | 出题 prompt：type 四值枚举、防注入声明、`___(N)___` 唯一挖空、SRS §8.3.14 | `build_messages` |
 | `contexts/exam_grading/infrastructure/adapter.py` | 批改生产者：客观题确定性判分，主观题走 LLM，异常降级 pending_review | `GradingAdapter` |
 | `contexts/exam_grading/infrastructure/prompts/grading_prompt.py` | 主观题批改 prompt：只输出 JSON，阈值由 domain 决定 | `build_messages` |
 | `contexts/self_practice/interface/schemas.py` | REST schema：camelCase alias ↔ DTO | `StartRequest`、`SubmitRequest`、`StartOut`、`SubmitOut`、`HistoryOut`、`DetailOut` |
-| `contexts/self_practice/interface/dependencies.py` | 唯一装配点（D-23）：身份 + token、mbz / 仓储 / 出题 / 批改 / 配置注入；`_llm_for` 按 ALI_KEY 选千问或 shared 装配 | `PracticeActor`、`current_practice_actor`、`get_practice_service`、`_llm_for` |
+| `contexts/self_practice/interface/dependencies.py` | 唯一装配点（D-23）：身份 + token、mbz / 仓储 / 出题 / 批改 / 配置注入；出题/批改统一走 `get_llm(settings)` | `PracticeActor`、`current_practice_actor`、`get_practice_service` |
 | `contexts/self_practice/interface/routes.py` | 6 个 REST 路由（`/api/v1/practice/*`），统一 `ok()` 响应 | `available_videos`、`start`、`chapter_exam`、`submit`、`history`、`detail` |
 | `tests/self_practice/fakes.py` | 全内存 Fake 端口（联调全程 Fake 约定） | `FakeVideoContentPort`、`FakeQuestionGenerationPort`、`FakeGradingPort`、`FakePracticeRepository`、`make_video`、`make_question` |
 | `tests/self_practice/unit/test_sp_models.py` | 领域模型不可变性 / 题型 re-export | — |
@@ -67,13 +66,12 @@
 | `eval/runners/self_practice_question_eval.py` | 出题评估 runner：真实 LLM + 确定性评分（合格率 / 题型 / 数量 / 结构 / 注入），写结果与可选基线 | `validate_dataset`、`score_questions`、`evaluate_sample`、`aggregate_metrics` |
 | `eval/runners/self_practice_grading_eval.py` | 批改一致性 runner：多次运行分数极差 + 区间 / 状态 / 正确性判定 | `validate_dataset`、`score_result`、`consistency_metrics`、`aggregate_metrics` |
 | `tests/self_practice/unit/test_eval_datasets.py` | 两个评估集结构与评分规则的离线测试（不调用真实 LLM） | — |
-| `tests/self_practice/unit/test_qwen_llm.py` | 千问适配器离线测试：常量、空 key 报错、env 读取、provider 选择（不触网） | — |
-| `eval/runners/self_practice_e2e_live.py` | 脚本级端到端验收（真 token + 千问 + 真 SQLite，TestClient 走完整闭环 6 段；凭据只读环境变量、单次登录复用、不回显不落盘） | `main`、`_select_contiguous`、`_answer_for`、`CountingLLM` |
+| `eval/runners/self_practice_e2e_live.py` | 脚本级端到端验收（真 token + 真 SQLite，TestClient 走完整闭环 6 段；LLM 走 get_llm(settings)，凭据只读环境变量、单次登录复用、不回显不落盘） | `main`、`_select_contiguous`、`_answer_for`、`CountingLLM` |
 | `eval/results/self_practice/e2e_live_report.json` | 端到端验收脱敏报告（题数/题型/分数/待复核/各段累计调用；无 token） | — |
 
 ## 评估运行（§9.2）
 
-**推荐（千问 flash）**：在系统环境变量设置 `ALI_KEY`（`sk-...` 形式的 dashscope key，不写入 `.env`、不提交），runner 会自动检测并选用 `qwen-flash`；无需改 `LLM_PROVIDER`。备选 DeepSeek：在本地 `.env` 配 `LLM_PROVIDER=deepseek` 与 `DEEPSEEK_API_KEY`。真实调用前须先告知开发者预计调用次数、征得同意后再执行：
+**统一走 `get_llm(settings)`**，provider 只由本地 `.env` 的 `LLM_PROVIDER` 决定（无环境变量静默劫持）。想用**千问 flash**：在 `.env` 配 `LLM_PROVIDER=deepseek`、`DEEPSEEK_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1`、`DEEPSEEK_API_KEY=<dashscope key>`、`DEEPSEEK_MODEL=qwen-flash`（.env 不提交）。真实调用前须先告知开发者预计调用次数、征得同意后再执行：
 
 ```bash
 # 出题合格率（预计调用 = 题型数 × 样本数，重试最坏翻倍）
@@ -83,18 +81,18 @@ PYTHONUTF8=1 .venv/Scripts/python.exe eval/runners/self_practice_question_eval.p
 PYTHONUTF8=1 .venv/Scripts/python.exe eval/runners/self_practice_grading_eval.py --runs 3 --baseline-out eval/baselines/self_practice/grading_v1.json
 ```
 
-- runner 输出的 `llmProvider=qwen`、`model=qwen-flash` 会写入结果与基线摘要，便于对照。
+- runner 输出的 `llmProvider`、`model`（取自 `.env` 的 provider / model，配成千问时为 `deepseek` / `qwen-flash`）写入结果与基线摘要，便于对照。
 - `--allow-fake` 仅离线跑通流程，fake 结果不得作为质量基线。
 - 原始结果写入 `eval/results/`（不入库）；基线摘要写 `eval/baselines/`（入库）。
 - 修改 prompt / 模型前先保存基线，改后用同一评估集对照，检查退化。
 
 ## 端到端验收（脚本级，替代浏览器验收）
 
-组长验收项①「真实 LLM + 测试账号的端到端与浏览器验收」以**脚本级端到端**覆盖：用 FastAPI `TestClient` 走与浏览器完全相同的 6 段 REST 路径（available-videos → start → submit → chapter-exam → submit → history/detail），真 token 透传 `X-Mbz-Token`、真 mbz 外部接口、真 SQLite 落库、千问 flash 出题/批改。与 pytest 自动化测试（一律 Fake、禁触网）严格隔离，本脚本仅在 §9.2 授权后手动运行。
+组长验收项①「真实 LLM + 测试账号的端到端与浏览器验收」以**脚本级端到端**覆盖：用 FastAPI `TestClient` 走与浏览器完全相同的 6 段 REST 路径（available-videos → start → submit → chapter-exam → submit → history/detail），真 token 透传 `X-Mbz-Token`、真 mbz 外部接口、真 SQLite 落库、真实 LLM 出题/批改（走 `get_llm(settings)`）。与 pytest 自动化测试（一律 Fake、禁触网）严格隔离，本脚本仅在 §9.2 授权后手动运行。
 
-凭据只从环境变量读取：`ALI_KEY`（千问 key）与 `MBZ_TOKEN`（单次登录 token），均不写入仓库/日志；脚本全程复用同一 token，避免高频登录风控。运行前需先单次登录注入 `MBZ_TOKEN`（用法见脚本 docstring）。脚本按 sort 选总时长落入 45–120 分钟的连续知识点区间，按 D-13 前端题型构造合法答案（不定项 `list[int]`、代码填空 `list[str]`、论述/场景 `string`）。
+凭据只从环境变量读取：`MBZ_TOKEN`（单次登录 token），不写入仓库/日志；脚本全程复用同一 token，避免高频登录风控。运行前需先单次登录注入 `MBZ_TOKEN`（用法见脚本 docstring），LLM 由 `.env` 的 `LLM_PROVIDER` 决定。脚本按 sort 选总时长落入 45–120 分钟的连续知识点区间，按 D-13 前端题型构造合法答案（不定项 `list[int]`、代码填空 `list[str]`、论述/场景 `string`）。
 
-**2026-12-11 实测结果**（`qwen-flash`，报告见 `eval/results/self_practice/e2e_live_report.json`）：
+**2026-12-11 实测结果**（当时以 `ALI_KEY` + 本地适配器跑的千问 flash；方案已按组长 review 改为 `.env` 配 `DeepSeekAdapter`，报告保留为历史证据，见 `eval/results/self_practice/e2e_live_report.json`）：
 
 | 段 | 结果 | 累计真实调用 |
 | --- | --- | --- |
@@ -107,3 +105,4 @@ PYTHONUTF8=1 .venv/Scripts/python.exe eval/runners/self_practice_grading_eval.py
 
 - 完整闭环通过，总计 **29 次真实千问调用**（出题 18 + 批改 11），无 `50001`、无降级。
 - 真实模型行为：练习出题 code_fill 批次曾一次校验失败重试后仍无有效题（adapter 返回空列表、不抛异常，故 `warnings` 为空）。得分偏低源于验收构造的固定答案与参考答案不匹配，非判分缺陷。
+- **gr-006 空答案满分已修**：`exam_grading` 在调用 LLM 前加确定性兜底（AGENTS.md §7）——主观题答案为空白/非字符串时记 0 分、不调用 LLM；已补单测（`test_grading_adapter.py`）。批改基线为兜底前记录，修复后 gr-006 应为 0 分；如需更新基线须重新授权真实调用。

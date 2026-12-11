@@ -2,6 +2,13 @@
 
 > 保持简短、以最新状态为主。新增记录写在上方，旧记录可滚动精简。
 
+## 2026-12-11｜P1 review 修订：回切 get_llm + 空答案兜底
+
+- 组长 review !45 两条意见，均已落实：
+  1. **删除 `qwen_llm.py` 与 `test_qwen_llm.py`**：`_llm_for` 的 ALI_KEY 静默劫持是真缺陷（本机有 ALI_KEY 时绕过 .env 的 LLM_PROVIDER=fake/deepseek）。统一回切 `get_llm(settings)`，provider 只由 .env 决定；想用千问 flash 在 .env 配 `LLM_PROVIDER=deepseek` + `DEEPSEEK_BASE_URL=百炼兼容地址` + `DEEPSEEK_API_KEY` + `DEEPSEEK_MODEL=qwen-flash`（shared 的 DeepSeekAdapter 本身即 OpenAI 兼容适配器，无需单独适配器）。两个 eval runner 与 e2e 脚本同步去掉千问分支。未改 shared/。
+  2. **gr-006 空答案满分已修**：`exam_grading` 在调 LLM 前加确定性兜底（AGENTS.md §7）——主观题答案空白/非字符串记 0.0 分、is_correct=False、不调用 LLM；补 2 例单测（空串/纯空白，Fake 空队列验证不触网）。批改基线为修复前记录，更新需重新授权调用。
+- README 同步；门禁复验全绿。待 rebase/push 更新 PR。
+
 ## 2026-12-11｜P1 完成：千问联调 / 评估基线 / 连续性 / 端到端验收
 
 - 分支 `feat/self_practice-p1`（基于最新 main `04be15b`）；P0 已合入（!35 / `e75e435`），已清理全部本地已合并分支。入口按钮由组员5合入（!37）。

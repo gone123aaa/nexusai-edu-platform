@@ -1,9 +1,11 @@
 """评估 self_practice 主观题批改一致性：分数区间、批改状态、多次运行稳定性。
 
-真实 LLM 评估的 provider 优先级：
-1. 系统环境变量 `ALI_KEY` 已设置 → 千问 flash（`qwen-flash`，OpenAI 兼容模式）；
-2. 否则 `.env` 配置 `LLM_PROVIDER=deepseek` 与 `DEEPSEEK_API_KEY` → DeepSeek；
-3. `--allow-fake` → Fake（仅离线跑通流程，fake 结果不能作为质量基线）。
+真实 LLM 评估统一走 `get_llm(settings)`（装配由 `.env` 的 `LLM_PROVIDER` 唯一决定，
+无环境变量静默劫持）。想用千问 flash：在 `.env` 配 `LLM_PROVIDER=deepseek`、
+`DEEPSEEK_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1`、
+`DEEPSEEK_API_KEY=<dashscope key>`、`DEEPSEEK_MODEL=qwen-flash`——shared 的
+DeepSeekAdapter 本身即 OpenAI 兼容适配器，无需单独适配器。`--allow-fake` → Fake
+（仅离线跑通流程，fake 结果不能作为质量基线）。
 
 ```bash
 PYTHONUTF8=1 .venv/Scripts/python.exe eval/runners/self_practice_grading_eval.py --runs 3
@@ -35,11 +37,6 @@ if str(REPO_ROOT) not in sys.path:
 
 from contexts.exam_grading.infrastructure.adapter import GradingAdapter  # noqa: E402
 from contexts.self_practice.domain.models import Question, QuestionType  # noqa: E402
-from contexts.self_practice.infrastructure.qwen_llm import (  # noqa: E402
-    QWEN_MODEL,
-    ali_key_from_env,
-    build_qwen_llm,
-)
 from shared.common.exception.base import LLMUnavailableError  # noqa: E402
 from shared.infrastructure.config import get_settings  # noqa: E402
 from shared.infrastructure.llm.factory import get_llm  # noqa: E402
@@ -89,24 +86,23 @@ class _CountingLLM:
 
 
 def resolve_llm(settings: Any, allow_fake: bool) -> tuple[Any, str, str]:
-    """按 provider 优先级返回 (llm, provider 名称, 模型名称)。
+    """返回 (llm, provider 名称, 模型名称)，统一走 get_llm(settings)。
 
-    - 系统环境变量 ALI_KEY 已设置 → 千问 flash（本地适配器，不改 shared）；
-    - 否则 LLM_PROVIDER=deepseek 且配置了 key → DeepSeek；
-    - allow_fake → Fake；否则拒绝。
+    provider 只由 `.env` 的 LLM_PROVIDER 决定，无环境变量静默劫持。千问 flash
+    通过在 .env 配 DEEPSEEK_BASE_URL/KEY/MODEL（走 deepseek 的 OpenAI 兼容适配器）
+    实现；allow_fake → Fake，否则拒绝。
     """
-    if ali_key_from_env():
-        return build_qwen_llm(timeout_seconds=settings.llm_timeout_seconds), "qwen", QWEN_MODEL
     provider = settings.llm_provider.strip().lower()
     if provider == "deepseek":
         if not settings.deepseek_api_key:
             raise SystemExit("LLM_PROVIDER=deepseek 但未配置 DEEPSEEK_API_KEY，请在本地 .env 设置")
-        return get_llm(settings), "deepseek", settings.deepseek_model
+        return get_llm(settings), provider, settings.deepseek_model
     if allow_fake:
         return get_llm(settings), provider, "fake"
     raise SystemExit(
-        f"当前 LLM_PROVIDER={provider} 且未设置系统环境变量 ALI_KEY；"
-        "真实评估请配置 ALI_KEY（千问 flash）或改用 deepseek；仅联调流程时加 --allow-fake"
+        f"当前 LLM_PROVIDER={provider}，真实评估请在 .env 配置 "
+        "LLM_PROVIDER=deepseek + DEEPSEEK_API_KEY（千问 flash 亦走此路径）；"
+        "仅联调流程时加 --allow-fake"
     )
 
 

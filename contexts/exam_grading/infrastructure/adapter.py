@@ -73,6 +73,10 @@ class GradingAdapter:
             )
 
     def _grade_subjective(self, question: Question, answer: object) -> tuple[float, str]:
+        # 确定性兜底（AGENTS.md §7）：空白答卷不交给 LLM，避免千问把空答案判满分
+        # （gr-006 真实评估发现）。非字符串或纯空白一律记 0 分、不调用 LLM。
+        if not isinstance(answer, str) or not answer.strip():
+            return 0.0, "答案为空，按 0 分计"
         payload: dict[str, Any] = {
             "stem": question.stem,
             "scenario": question.scenario,
