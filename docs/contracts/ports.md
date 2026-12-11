@@ -238,6 +238,6 @@ class PracticeRepository(Protocol):
 
 | 项 | 口径 | 依据 |
 | --- | --- | --- |
-| 「已学完」阈值 | 读 `get_settings().video_completed_progress_threshold`（默认 `0.8`，`0–1` 刻度，不硬编码）；判定写成纯函数 `select_completed(videos, threshold)`；联调用 Fake 数据 | D-19 T1，组长拍板 2026-12-11 |
+| 「已学完」阈值 | 读 `get_settings().video_completed_progress_threshold`（默认 `80.0`，`0–100` 百分制刻度，不硬编码）；判定写成纯函数 `select_completed(videos, threshold)` | D-19 T1，组长实测确认 2026-12-11 |
 | 业务错误码 40010 / 40011 / 40012 | 用 `BadRequestError("...", code=ErrorCode.PRACTICE_DURATION_OUT_OF_RANGE / VIDEO_CONTENT_MISSING / EXAM_NO_CONTENT)`，不新增异常类 | 组长拍板 2026-12-11 |
 | 主观题 `is_correct` 阈值 0.6、分值精度 2 位小数 | 本模块自定，已记入 `docs/progress/member1.md` | AGENTS.md §2 已批准范围内小细节 |
