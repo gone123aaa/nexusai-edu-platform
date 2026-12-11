@@ -1,22 +1,56 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { useAdminStore } from '../stores/admin'
+import { getAdminToken } from '../utils/auth'
 
 const adminRoutes = [
-  {
-    path: '/',
-    redirect: '/login'
-  },
+  { path: '/', redirect: '/login' },
   {
     path: '/login',
     name: 'AdminLogin',
-    component: () => import('@/admin/views/Login.vue'),
+    component: () => import('../views/Login.vue'),
     meta: { title: '管理员登录' }
   },
   {
     path: '/dashboard',
-    name: 'AdminDashboard',
-    component: () => import('@/admin/views/Dashboard.vue'),
-    meta: { title: '控制台' }
-  }
+    component: () => import('../views/Dashboard.vue'),
+    // 重定向到 profile 由守卫兜底：守卫先 fetchMe 再放行，避免此时 role/menus 尚未就绪。
+    redirect: { name: 'AdminProfile' },
+    meta: { title: '控制台', requiresAuth: true },
+    children: [
+      {
+        path: 'courses',
+        name: 'courses',
+        component: () => import('../views/Courses.vue'),
+        meta: { title: '课程管理', module: 'courses' }
+      },
+      {
+        path: 'questions',
+        name: 'questions',
+        component: () => import('../views/Questions.vue'),
+        meta: { title: '题目管理', module: 'questions' }
+      },
+      {
+        path: 'leads',
+        name: 'leads',
+        component: () => import('../views/Leads.vue'),
+        meta: { title: '线索管理', module: 'leads' }
+      },
+      {
+        path: 'conversations',
+        name: 'conversations',
+        component: () => import('../views/Conversations.vue'),
+        meta: { title: '会话管理', module: 'conversations' }
+      },
+      {
+        path: 'profile',
+        name: 'AdminProfile',
+        component: () => import('../views/Profile.vue'),
+        meta: { title: '账号信息' }
+      }
+    ]
+  },
+  { path: '/:pathMatch(.*)*', redirect: '/dashboard' }
 ]
 
 const adminRouter = createRouter({
@@ -24,8 +58,36 @@ const adminRouter = createRouter({
   routes: adminRoutes
 })
 
-adminRouter.beforeEach((to) => {
+adminRouter.beforeEach(async (to) => {
   document.title = (to.meta?.title ? `${to.meta.title} · ` : '') + '码帮智后台管理'
+
+  const store = useAdminStore()
+  const hasToken = getAdminToken()
+
+  if (to.meta?.requiresAuth) {
+    if (!hasToken) {
+      return { name: 'AdminLogin', query: { redirect: to.fullPath } }
+    }
+    if (!store.user) {
+      try {
+        await store.fetchMe()
+      } catch {
+        store.reset()
+        return { name: 'AdminLogin', query: { redirect: to.fullPath } }
+      }
+    }
+    const moduleKey = to.meta?.module
+    if (moduleKey && !store.can(moduleKey)) {
+      ElMessage.warning('当前角色无权访问该模块')
+      return { name: 'AdminProfile' }
+    }
+    return true
+  }
+
+  if (to.name === 'AdminLogin' && hasToken && store.user) {
+    return { name: 'AdminProfile' }
+  }
+  return true
 })
 
 export default adminRouter
