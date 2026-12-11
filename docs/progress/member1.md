@@ -2,6 +2,16 @@
 
 > 保持简短、以最新状态为主。新增记录写在上方，旧记录可滚动精简。
 
+## 2026-12-11｜P0 组长验收缺陷修复（分小 PR 第一批）
+
+- 分支 `feat/self_practice-p0-fixes`（基于 main `875ef40`）。按组长验收反馈修 P0 缺陷，P1（入口对接/真 LLM 联调/eval/README）另排。
+- P0-1 题库复用与题量（D-09/D-10）：`service.start()` 改为按题型先 `find_reusable_questions`，缺口经 `split_shortfall` + `_allocate_shortfall` 按视频均匀分摊，每次只传该视频应出题量，杜绝 N 倍题量；`repository.create_session()` 用查主键判断复用题（只建关联不重复入库），考试题 `origin=session_type` 不污染复用池；`_to_question()` 去掉对 JSON 列的重复 json.loads。
+- P0-2 出题 prompt/校验（ACC-012）：`question_prompt.py` 明确 `type` 四值、防注入声明、`___(N)___` 唯一连续编号、SRS §8.3.14 约束；`adapter._validate_item` 归一 type（兼容存储名/前端别名）后比对，不预填 question_id（仓储回填）；CODE_FILL 布尔优先级加括号；`counting_rules.validate_code_fill` 不再 pop(0) 改入参。
+- P0-3 前后端联调：`session.vue` 主观题按契约提交 string（非数组）；`index.vue`/`exam/index.vue` 去 Fake 文案；`result.vue` 展示选项文本/场景内容、选择题按文本显示作答；`mock/practice.js` 视频时长调到约 48 分钟可发起练习、pending_review 不计入 fullScore；`service.py` 默认阈值 `0.8→80.0`，测试 Fake progress 同步 0–100 刻度；章节考试出题异常不再落 0 题空会话占额；`_iso(None)` 已返回 ""（无需改）。
+- 测试：新增 `test_p0_regressions.py`（复用/题量上限/阈值刻度/考试不空落库）及仓储复用隔离、prompt、validate 不修改入参等回归；`fakes.py` progress 默认 100.0。
+- 门禁：后端 ruff 通过、pytest **332 passed**、lint-imports 9 kept；前端 lint 0 error（既有 warning 1）、build 通过（8.29s）。
+- 未提交、未推送；等待授权分 PR 收口。
+
 ## 2026-12-11｜P5 前端练习/考试页（Fake 联调，门禁全绿）
 
 - P4 PR（!26）已合入 main；从最新 `origin/main`（`2673c8d`）新建 `feat/self_practice-frontend`，本地 main 快进 8 提交。
@@ -12,7 +22,7 @@
 - 页面：`practice/index.vue`（勾选已学完视频、45–120 分钟即时拦截、起始会话存 sessionStorage）、`session.vue`（四种题型渲染、未作答确认、提交后跳结果）、`result.vue`（得分/正确率/待复核、`pending_review` 不计分）、`history.vue`（按类型筛选、回顾跳转）、`exam/index.vue`（考试入口、27 题说明）。
 - 视觉：沿用 `--claude-*` 变量与 `.yj-heading/.eyebrow/.subtitle` 风格，顶部导航不动，移动端响应式。
 - 门禁：前端 lint 0 errors（仅既有 SvgIcon v-html warning）、前端 build 通过（8.70s，practice/exam/session/result/history chunk 均产出）；后端 pytest 281 passed、ruff 通过、lint-imports 9 kept 0 broken。
-- 未提交、未推送；等待授权 commit / push / PR。
+- 已提交 `a76569d`、已推送；PR !29 已合入 main（`875ef40`），远端分支由合并流程删除。至此组员 1 负责的 P2/P3/P4/P5 全部完成并合并。
 
 ## 2026-12-11｜P4 infrastructure + interface（TDD，后端门禁全绿）
 

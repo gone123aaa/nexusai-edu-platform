@@ -40,7 +40,7 @@ def make_service(
     max_minutes=120,
     practice_limit=2,
     exam_limit=1,
-    threshold=0.8,
+    threshold=80.0,
 ):
     return PracticeService(
         video_content=FakeVideoContentPort(videos or []),
@@ -60,7 +60,7 @@ def make_service(
 
 class TestAvailableVideos:
     def test_filters_completed_and_sets_title(self) -> None:
-        videos = [make_video("1", progress=0.9), make_video("2", progress=0.5)]
+        videos = [make_video("1", progress=90.0), make_video("2", progress=50.0)]
         result = make_service(videos=videos).available_videos(TOKEN, COURSE)
         assert result.course_title == "课程一"
         assert [v.video_id for v in result.videos] == ["1"]
@@ -79,7 +79,7 @@ class TestAvailableVideos:
             max_minutes=120,
             practice_daily_limit=2,
             exam_daily_limit=1,
-            progress_threshold=0.8,
+            progress_threshold=80.0,
         )
         with pytest.raises(FE):
             service.available_videos(TOKEN, COURSE)
@@ -120,15 +120,15 @@ class TestStart:
 
     def test_not_completed_video_excluded(self) -> None:
         # 未学完视频不纳入；剩下已学完视频时长不足 → 40010
-        videos = [make_video("1", duration=3000.0, progress=0.5)]
+        videos = [make_video("1", duration=3000.0, progress=50.0)]
         with pytest.raises(BadRequestError) as exc:
             make_service(videos=videos).start(TOKEN, STUDENT, COURSE, ["1"])
         assert exc.value.code == ErrorCode.PRACTICE_DURATION_OUT_OF_RANGE
 
     def test_threshold_from_config(self) -> None:
-        videos = [make_video("1", duration=3000.0, progress=0.7)]
-        # 阈值 0.6 时 0.7 算已学完 → 通过
-        result = make_service(videos=videos, threshold=0.6).start(TOKEN, STUDENT, COURSE, ["1"])
+        videos = [make_video("1", duration=3000.0, progress=70.0)]
+        # 阈值 60 时 70 算已学完 → 通过
+        result = make_service(videos=videos, threshold=60.0).start(TOKEN, STUDENT, COURSE, ["1"])
         assert result.session_type == "practice"
 
     def test_llm_unavailable_propagates_for_start(self) -> None:

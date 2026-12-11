@@ -86,3 +86,10 @@ class TestValidateCodeFill:
         # 填回后语法不合法 → 失败
         code = "def f(:\n    return ___(1)___\n"
         assert validate_code_fill(code, ["1"]) is False
+
+    def test_does_not_mutate_answer_input(self) -> None:
+        # P0 反馈：不要用 pop(0) 原地改入参（应保持纯函数）。
+        code = "x = ___(1)___\ny = ___(2)___\n"
+        answers = ["1", "2"]
+        validate_code_fill(code, answers)
+        assert answers == ["1", "2"]

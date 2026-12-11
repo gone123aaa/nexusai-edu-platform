@@ -160,3 +160,62 @@ def test_sql_repository_round_trip() -> None:
         assert len(history) == 1
         assert history[0].status == "submitted"
     engine.dispose()
+
+
+def test_reused_question_not_reinserted_and_exam_origin_isolated() -> None:
+    # P0 反馈：复用题（已有 question_id）只建关联不重复入库；考试题 origin 不污染复用池。
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        repo = SqlPracticeRepository(db)
+        existing = Question(
+            question_id="reused-q",
+            video_id="v1",
+            type=QuestionType.MULTI_CHOICE,
+            stem="旧题",
+            options=["a", "b", "c", "d"],
+            scenario=None,
+            code=None,
+            reference_answer=[0],
+            explanation="解析",
+        )
+        practice_session = _session("p-reuse")
+        repo.create_session(practice_session, [existing])
+        assert len(repo.get_questions("p-reuse")) == 1
+
+        # 第二次会话复用同一道题：不应主键冲突、题库仍只有 1 题。
+        second = _session("p-reuse2")
+        repo.create_session(second, [existing])
+        assert len(repo.get_questions("p-reuse2")) == 1
+
+        from sqlalchemy import select
+
+        from shared.infrastructure.db.models import PracticeQuestion as PQ
+
+        all_questions = list(db.scalars(select(PQ)).all())
+        assert len(all_questions) == 1
+
+        # 考试题 origin 用 session_type，不写 practice，find_reusable 查不到。
+        base_session = _session("e1")
+        exam_session = PracticeSession(**{**base_session.__dict__, "session_type": "chapter_exam"})
+        fresh = Question(
+            question_id=None,
+            video_id=None,
+            type=QuestionType.MULTI_CHOICE,
+            stem="考试新题",
+            options=["a", "b", "c", "d"],
+            scenario=None,
+            code=None,
+            reference_answer=[0],
+            explanation="解析",
+        )
+        repo.create_session(exam_session, [fresh])
+        exam_rows = list(db.scalars(select(PQ).where(PQ.question_id == fresh.question_id)).all())
+        assert exam_rows[0].origin == "chapter_exam"
+        # 复用池只认 origin=practice，考试题不会被 find_reusable 捞出。
+        reusable_ids = {
+            q.question_id
+            for q in repo.find_reusable_questions(["v1", "ignored"], QuestionType.MULTI_CHOICE, 10)
+        }
+        assert fresh.question_id not in reusable_ids
+    engine.dispose()
