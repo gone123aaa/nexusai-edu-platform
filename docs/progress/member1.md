@@ -2,6 +2,14 @@
 
 > 保持简短、以最新状态为主。新增记录写在上方，旧记录可滚动精简。
 
+## 2026-12-11｜fix/self_practice-contracts（组长 !8 审查必改项）
+
+- 契约冻结 PR `!8` 已由组长合入 main；本分支修 !8 审查发现的必改项，**修完才进 P2**。
+- `practice.md`：时长下限 `4500→2700 秒`；`/start` 示例 `totalDurationSeconds 1055.83→3115.6`；`/chapter-exam` 补完整响应示例与每日限额前置；`/start` 补「过滤已学完视频」前置；`/submit` LLM 不可用降级 `pending_review`（不再返回 50001）；阈值口径改 `get_settings().video_completed_progress_threshold`（默认 0.8）。
+- `ports.md`：`PracticeSession` 补 `submitted_at/total_score/full_score/pending_review_count`；`PracticeSummary` 补 `status`；`PracticeRepository` 补 `get_questions/get_answers`；代码填空 `is_correct = 答对空数==总空数`；§5 开放项按组长拍板更新。
+- 删除越界文件 `docs/team/member1.md` 并移除本文件对它的引用（组长指示）。
+- 门禁：ruff / pytest 26 / lint-imports 9 kept / frontend lint / frontend build 全 PASS（重装前端依赖后）。
+
 ## 2026-12-10｜P1 Day1 契约冻结（进行中，待组长审核）
 
 **当前阶段**：P1 契约定稿已写入，等待开发者转交组长审核冻结；**未开始任何 Python 代码改动**。
@@ -22,7 +30,7 @@
 
 **已确认决策（开发者，2026-12-10）**
 - 联调全程 Fake：`FakeLLMAdapter` + Fake 端口 + 录制脱敏响应；不真实调用 DeepSeek / mbz 网络；本阶段不写、不跑 `@pytest.mark.live`。
-- 一切以 `docs/team/member1.md` 为准；`shared/` 与 `models/practice.py` 不直接改，需要改走变更申请。
+- 一切以 `AGENTS.md`、`docs/decisions.md` 及组长统一裁决为准；`shared/` 与 `models/practice.py` 不直接改，需要改走变更申请。
 
 **本模块自行决定（AGENTS.md §2 已批准范围内，待组长复核）**
 - 主观题 `isCorrect = score >= 0.6`；分值精度 2 位小数（ROUND_HALF_UP）。

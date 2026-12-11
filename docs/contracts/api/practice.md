@@ -93,8 +93,8 @@ X-Mbz-Token: <学员外部 token>
 ```
 
 - `durationSeconds` 单位秒、带小数，前端展示时换算为分钟（D-19）。
-- 「已学完」用 `progress >= VIDEO_COMPLETED_PROGRESS_THRESHOLD` 判定；阈值由配置提供，当前测试账号 progress 为 0（D-19 T1），联调用 Fake 数据覆盖。
-- 前端展示的时长是秒，前端勾选后即时计算累计时长并拦截（4500–7200 秒）；后端在 start 时再校验一次（D-08）。
+- 「已学完」用 `progress >= get_settings().video_completed_progress_threshold` 判定（默认 `0.8`，按 `0–1` 刻度，**不硬编码**）；当前测试账号 progress 为 0（D-19 T1），联调用 Fake 数据覆盖。
+- 前端展示的时长是秒，前端勾选后即时计算累计时长并拦截（2700–7200 秒，即 45–120 分钟）；后端在 start 时再校验一次（D-08）。
 
 **错误码**：`40000`（缺 courseId）、`40101`（缺/过期 token）、`40300`（未购该课程）、`50002`（外部系统不可用）。
 
@@ -102,7 +102,7 @@ X-Mbz-Token: <学员外部 token>
 
 ## 2. POST /api/v1/practice/start
 
-**作用**：发起自主练习。校验顺序固定：**每日限额 → 时长范围 → 读取视频内容 → 复用/出题**（D-08）。被拒请求不占用每日次数、不调用 LLM。
+**作用**：发起自主练习。前置步骤与校验顺序固定：**每日限额 → 已购校验 → 过滤已学完视频 → 时长范围 → 读取视频内容 → 复用/出题**（D-08）。其中「过滤已学完视频」指后端对每个 `videoId` 校验 `progress >= get_settings().video_completed_progress_threshold`（默认 0.8），未学完的视频不纳入出题；被拒请求不占用每日次数、不调用 LLM。
 
 **请求**：
 
@@ -129,7 +129,7 @@ X-Mbz-Token: <学员外部 token>
   "data": {
     "practiceId": "3f9a2c10-7b4e-11f0-9a31-0242ac130003",
     "sessionType": "practice",
-    "totalDurationSeconds": 1055.83,
+    "totalDurationSeconds": 3115.6,
     "questions": [
       {
         "questionId": "q-9f3c1a7b",
@@ -184,7 +184,7 @@ X-Mbz-Token: <学员外部 token>
 
 ## 3. POST /api/v1/practice/chapter-exam
 
-**作用**：发起章节考试。校验已购 → 读取课程全部视频 `summary` → 过滤空摘要 → 固定 20/5/1/1 重新出题（不复用）→ 落库 `session_type = chapter_exam`（D-09 / D-10 / D-12）。
+**作用**：发起章节考试。校验顺序固定：**每日限额 → 已购校验 → 读取课程全部视频 `summary` → 过滤空摘要 → 固定 20/5/1/1 重新出题（不复用）→ 落库 `session_type = chapter_exam`**（D-08 / D-09 / D-10 / D-12）。先查每日限额，被拒请求不占用次数、不调用 LLM；考试每次重新出题，不复用历史题（D-09）。
 
 **请求**：
 
@@ -197,7 +197,62 @@ X-Mbz-Token: <学员外部 token>
 
 - `chapterId` 可选（D-12：考试按课程聚合，`chapterId` 仅作视频属性照实保存）。
 
-**成功响应 200**：结构与 `/start` 相同，`data.sessionType = "chapter_exam"`；`questions` 共 27 道（20 不定项 + 5 论述 + 1 代码填空 + 1 场景分析），不分组、不复用。示例从略，字段同 §2。
+**成功响应 200**：结构与 `/start` 相同，`data.sessionType = "chapter_exam"`；`questions` 共 27 道（20 不定项 + 5 论述 + 1 代码填空 + 1 场景分析），不分组、不复用。下面给出完整 data 骨架（4 种题型各列一项代表，其余题目结构相同、按固定题量补齐）：
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "traceId": "a41c6e9302bd",
+  "data": {
+    "practiceId": "8b1e4d20-7b4e-11f0-9a31-0242ac130003",
+    "sessionType": "chapter_exam",
+    "totalDurationSeconds": 0,
+    "questions": [
+      {
+        "questionId": "q-exam-01",
+        "videoId": null,
+        "type": "indefinite",
+        "stem": "关于 Transformer 的 Encoder 层，下列说法正确的是？",
+        "options": ["自注意力层后接前馈网络", "仅包含循环结构", "使用残差连接", "位置编码可缺省"],
+        "scenario": null,
+        "code": null
+      },
+      {
+        "questionId": "q-exam-21",
+        "videoId": null,
+        "type": "essay",
+        "stem": "简述自注意力机制的计算过程。",
+        "options": [],
+        "scenario": null,
+        "code": null
+      },
+      {
+        "questionId": "q-exam-26",
+        "videoId": null,
+        "type": "code",
+        "stem": "补全下方实现多头注意力的 Python 代码",
+        "options": [],
+        "scenario": null,
+        "code": "def multi_head(___(1)___, heads):\n    return ___(2)___"
+      },
+      {
+        "questionId": "q-exam-27",
+        "videoId": null,
+        "type": "scenario",
+        "stem": "作为算法工程师，如何为长文本场景选择注意力实现？",
+        "options": [],
+        "scenario": "角色：算法工程师；目标：为长文本选择合适注意力实现；约束：显存有限。",
+        "code": null
+      }
+    ],
+    "warnings": []
+  }
+}
+```
+
+- 章节考试按课程聚合摘要出题，题目不绑定单个视频，故 `videoId = null`；`totalDurationSeconds = 0`（考试不按时长校验，无时长概念）。
+- `questions` 实际返回 27 道：上方 4 项为各题型代表；完整结果为 20 道 `indefinite` + 5 道 `essay` + 1 道 `code` + 1 道 `scenario`。
 
 **错误码**：`40000`、`40012`（课程全部视频摘要为空，提示「该课程暂无可考内容」，FR-036）、`40101`、`40300`、`42900`（今日考试已发起 1 次）、`50001`、`50002`。
 
@@ -290,9 +345,10 @@ X-Mbz-Token: <学员外部 token>
 ```
 
 - 计分口径见 `docs/contracts/ports.md` §4.3：每题满分 1.0；代码填空按答对空数比例（2 位小数）；主观题 LLM 给 0–1 分；`pending_review` 题不计入 `totalScore`/`fullScore`，单列 `pendingReviewCount`。
-- 某题批改异常标记 `pending_review`，不阻塞其他题（ACC-013）；LLM 整体不可用时不伪装成无结果，返回 `50001`。
+- 某题批改异常标记 `pending_review`，不阻塞其他题（ACC-013）。**LLM 不可用时统一降级**：`grade()` 内部捕获 `LLMUnavailableError`，涉及的主观题按 `pending_review`（`is_correct=None`、`score=None`、`feedback="待人工复核"`）返回，**不返回 `50001`、不中断其他题**（architecture.md §5.3 / ports.md §4.4 / ACC-013）。客观题仍确定性判分，不受 LLM 影响。
+- 因此 `/submit` 的成功响应中可能出现全部主观题 `pending_review` 的情况；`pendingReviewCount` 据实累计，不计入 `totalScore`/`fullScore`。
 
-**错误码**：`40000`（答案缺失/重复/格式错）、`40101`、`40300`（会话不属于当前学员）、`40400`（practiceId 不存在）、`40900`（重复提交）、`50001`。
+**错误码**：`40000`（答案缺失/重复/格式错）、`40101`、`40300`（会话不属于当前学员）、`40400`（practiceId 不存在）、`40900`（重复提交）。注：`/submit` 不再返回 `50001`——LLM 不可用时按上条降级为 `pending_review`；`50001` 仅出现在出题类接口（`/start`、`/chapter-exam`）。
 
 ---
 
