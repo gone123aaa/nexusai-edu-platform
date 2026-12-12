@@ -7,7 +7,7 @@ alembic upgrade head
 echo "[mbz] Ensuring initial admin accounts exist..."
 python scripts/init_db.py
 
-WORKERS="${UVICORN_WORKERS:-2}"
+WORKERS="${UVICORN_WORKERS:-1}"
 echo "[mbz] Starting uvicorn on 0.0.0.0:8008 with ${WORKERS} workers..."
 exec uvicorn api.main:app \
     --host 0.0.0.0 \

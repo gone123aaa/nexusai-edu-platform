@@ -67,7 +67,7 @@ services:
       KNOWLEDGE_STORAGE_DIR: /app/storage/knowledge
       TEACHING_INDEX_PATH: /app/storage/teaching/vector_index.json
       SALES_FAQ_INDEX_PATH: /app/storage/sales_faq_index.json
-      UVICORN_WORKERS: ${UVICORN_WORKERS:-2}
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
     volumes:
       - ./models:/app/models:ro
       - ./storage:/app/storage
