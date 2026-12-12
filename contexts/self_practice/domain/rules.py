@@ -58,6 +58,26 @@ def score_weights_for_questions(questions: list[Question]) -> dict[QuestionType,
     return _SCORE_BANDS.get(essay_count)
 
 
+# 章节考试固定分值（开发者 2026-12-12 指定）：题量固定 20 不定项 + 5 论述 +
+# 1 代码填空 + 1 场景（D-10 / FR-037），单题满分按下表，合计恰好 100：
+#   20×2 + 5×4 + 1×20 + 1×20 = 100
+_EXAM_SCORE_WEIGHTS: dict[QuestionType, float] = {
+    QuestionType.MULTI_CHOICE: 2.0,
+    QuestionType.SHORT_ANSWER: 4.0,
+    QuestionType.CODE_FILL: 20.0,
+    QuestionType.SCENARIO: 20.0,
+}
+
+
+def exam_score_weights() -> dict[QuestionType, float]:
+    """返回章节考试各题型单题满分（固定分值，满分 100）。
+
+    与字数档位无关；调用方按 session_type 选择本函数或 score_weights_for_questions。
+    返回副本，避免调用方改动共享常量。
+    """
+    return dict(_EXAM_SCORE_WEIGHTS)
+
+
 def count_chars(text: str) -> int:
     """统计去掉所有空白后的字符数（D-10，出题与测试共用）。"""
     return sum(1 for ch in text if not ch.isspace())

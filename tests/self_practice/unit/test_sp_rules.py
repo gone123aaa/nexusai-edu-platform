@@ -21,6 +21,7 @@ from contexts.self_practice.domain.models import (
 from contexts.self_practice.domain.rules import (
     check_duration,
     count_chars,
+    exam_score_weights,
     is_contiguous_selection,
     merge_document,
     remaining_quota,
@@ -272,6 +273,29 @@ class TestScoreWeights:
         assert total == 14.0
         assert full == 14.0
         assert pending == 0
+
+    def test_exam_weights_fixed_values(self) -> None:
+        weights = exam_score_weights()
+        assert weights[QuestionType.MULTI_CHOICE] == 2.0
+        assert weights[QuestionType.SHORT_ANSWER] == 4.0
+        assert weights[QuestionType.CODE_FILL] == 20.0
+        assert weights[QuestionType.SCENARIO] == 20.0
+
+    def test_exam_weights_full_score_is_100(self) -> None:
+        # 固定题量 20/5/1/1 加权后满分恰好 100。
+        counts = {
+            QuestionType.MULTI_CHOICE: 20,
+            QuestionType.SHORT_ANSWER: 5,
+            QuestionType.CODE_FILL: 1,
+            QuestionType.SCENARIO: 1,
+        }
+        weights = exam_score_weights()
+        assert sum(counts[t] * weights[t] for t in counts) == 100.0
+
+    def test_exam_weights_returns_copy(self) -> None:
+        first = exam_score_weights()
+        first[QuestionType.MULTI_CHOICE] = 999.0
+        assert exam_score_weights()[QuestionType.MULTI_CHOICE] == 2.0
 
 
 class TestMergeDocument:

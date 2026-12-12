@@ -18,7 +18,7 @@
 - 复用：练习按题型复用 history active/practice 题，缺口按视频分摊生成（D-09/D-10）；考试每次重出，题 `origin=chapter_exam` 不进复用池。
 - 进度阈值：`get_settings().video_completed_progress_threshold = 80.0`，0–100 刻度（T1/D-19）。
 - 判分：多选题集合全等；代码填空逐空规范化 + ROUND_HALF_UP，仅全对 `is_correct=True`；主观题 `score >= 0.6`。
-- 计分：**自主练习百分制（满分 100）**，按论述题数反推字数档位注入题型权重——`<1500字` 选择/代码4/论述10/场景30、`1500–4000字` 4/4/8/20、`>4000字` 3/3/6/25；批改适配器给 0–1 比例，`submit` 按权重换算绝对分。代码填空归入选择题分值，三档满分均为 100。**章节考试**不走档位，维持每题 1.0（满分=题数）。（开发者 2026-12-12 指定）
+- 计分：**自主练习百分制（满分 100）**，按论述题数反推字数档位注入题型权重——`<1500字` 选择/代码4/论述10/场景30、`1500–4000字` 4/4/8/20、`>4000字` 3/3/6/25；批改适配器给 0–1 比例，`submit` 按权重换算绝对分。代码填空归入选择题分值，三档满分均为 100。**章节考试为固定分值百分制（满分 100）**：不定项 2、论述 4、代码填空 20、场景分析 20，题量固定 20/5/1/1 时合计 100。（开发者 2026-12-12 指定）
 - 降级：批改异常 / LLM 不可用 → `pending_review`，不计分、不返回 `50001`（ACC-013）；出题 LLM 不可用是接口级 `50001`。
 - 错误码：`40010` 时长越界、`40011` 无视频内容、`40012` 考试无内容、`42900` 限额。
 - JSON：对外 camelCase（D-24）；token 由 `X-Mbz-Token` 注入，前端不传 `studentId`（D-07）。
@@ -30,7 +30,7 @@
 | `contexts/self_practice/__init__.py` | 上下文包标记 | — |
 | `contexts/self_practice/domain/models.py` | 领域共享类型（frozen dataclass）；题型从 shared re-export | `QuestionType`、`GradeStatus`、`Question`、`QuestionCounts`、`VideoContent`、`GradeResult`、`PracticeSession`、`PracticeSummary` |
 | `contexts/self_practice/domain/ports.py` | 端口契约 + 类型 re-export | `QuestionGenerationPort`、`GradingPort`、`VideoContentPort`、`PurchasedCoursePort`、`PracticeRepository` |
-| `contexts/self_practice/domain/rules.py` | 确定性纯函数：时长校验、已学完筛选、sort 排序、区间连续判定、题量差额拆分、剩余限额、百分制档位权重、计分汇总、文档合并、题型转换 | `check_duration`、`select_completed`、`sort_videos_by_sort`、`is_contiguous_selection`、`split_shortfall`、`remaining_quota`、`score_weights_for_questions`、`summarize_score`、`merge_document`、`to_frontend_question` |
+| `contexts/self_practice/domain/rules.py` | 确定性纯函数：时长校验、已学完筛选、sort 排序、区间连续判定、题量差额拆分、剩余限额、百分制档位权重、考试固定分值、计分汇总、文档合并、题型转换 | `check_duration`、`select_completed`、`sort_videos_by_sort`、`is_contiguous_selection`、`split_shortfall`、`remaining_quota`、`score_weights_for_questions`、`exam_score_weights`、`summarize_score`、`merge_document`、`to_frontend_question` |
 | `contexts/exam_paper_generation/domain/counting_rules.py` | 题量映射（D-10）、代码填空 30%（D-11）、考试题量规划、代码填空 AST 校验 | `plan_counts`、`code_fill_quota`、`plan_chapter_exam_counts`、`validate_code_fill` |
 | `contexts/exam_grading/domain/grade_rules.py` | 判分纯函数：答案规范化、多选集合判分、逐空比例判分、主观题阈值 | `normalize_code_answer`、`grade_multi_choice`、`grade_code_fill`、`subjective_is_correct` |
 | `contexts/self_practice/application/dtos.py` | application ↔ interface 边界 DTO（不依赖框架） | `StartResult`、`SubmitResult`、`DetailResult`、`HistoryResult`、`FrontendQuestion` |
