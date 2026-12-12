@@ -13,12 +13,49 @@ from contexts.self_practice.domain.models import (
     GradeResult,
     GradeStatus,
     Question,
+    QuestionType,
     VideoContent,
     to_frontend_question_type,
 )
 
 # 计分保留小数位（§4.3）。
 SCORE_DIGITS = "0.01"
+
+# 自主练习百分制分值（开发者 2026-12-12 指定）：按字数档位给每种题型单题满分。
+# 档位由「论述题数」反推（D-10 题量映射中论述数 3/4/5 唯一对应三档）；
+# 代码填空归入选择题分档（否则三档满分均不为 100）。每档满分恰好 100。
+#   <1500 字：论述3 → 选择4 / 代码4 / 论述10 / 场景30
+#   1500–4000 字：论述4 → 选择4 / 代码4 / 论述8 / 场景20
+#   >4000 字：论述5 → 选择3 / 代码3 / 论述6 / 场景25
+_SCORE_BANDS: dict[int, dict[QuestionType, float]] = {
+    3: {
+        QuestionType.MULTI_CHOICE: 4.0,
+        QuestionType.CODE_FILL: 4.0,
+        QuestionType.SHORT_ANSWER: 10.0,
+        QuestionType.SCENARIO: 30.0,
+    },
+    4: {
+        QuestionType.MULTI_CHOICE: 4.0,
+        QuestionType.CODE_FILL: 4.0,
+        QuestionType.SHORT_ANSWER: 8.0,
+        QuestionType.SCENARIO: 20.0,
+    },
+    5: {
+        QuestionType.MULTI_CHOICE: 3.0,
+        QuestionType.CODE_FILL: 3.0,
+        QuestionType.SHORT_ANSWER: 6.0,
+        QuestionType.SCENARIO: 25.0,
+    },
+}
+
+
+def score_weights_for_questions(questions: list[Question]) -> dict[QuestionType, float] | None:
+    """按论述题数反推字数档位，返回各题型单题满分；无法判档返回 None（保持原计分）。
+
+    仅用于自主练习：章节考试论述题固定 5 会命中档 3，但调用方按 session_type 隔离。
+    """
+    essay_count = sum(1 for q in questions if q.type is QuestionType.SHORT_ANSWER)
+    return _SCORE_BANDS.get(essay_count)
 
 
 def count_chars(text: str) -> int:
@@ -118,7 +155,9 @@ def summarize_score(results: list[GradeResult]) -> tuple[float, float, int]:
     graded = [r for r in results if r.status is GradeStatus.GRADED]
     pending = sum(1 for r in results if r.status is GradeStatus.PENDING_REVIEW)
     total = _round2(sum((Decimal(str(r.score or 0.0)) for r in graded), Decimal(0)))
-    full = _round2(Decimal(len(graded)) * Decimal("1.0"))
+    # 满分按每题 full_score 求和：自主练习百分制权重由调用方在 submit 注入，
+    # 章节考试/未判档时每题仍为 1.0，行为与改造前一致。
+    full = _round2(sum((Decimal(str(r.full_score)) for r in graded), Decimal(0)))
     return total, full, pending
 
 

@@ -219,12 +219,21 @@ class PracticeRepository(Protocol):
 
 ### 4.3 计分规则
 
-- **单题满分 `full_score = 1.0`**（含全部四种题型）。
-- **不定项**：考生所选下标集合与正确下标集合完全一致得 1.0，否则 0.0（顺序无关）。
+- **自主练习为百分制**（开发者 2026-12-12 指定）：单题满分按字数档位与题型确定；批改适配器仍给出 `score ∈ [0,1]` 的比例，application 层 `/submit` 按权重放大为绝对分。档位由该题组的**论述题数**反推（D-10 题量映射中论述数 3/4/5 唯一对应三档）：
+
+  | 字数档位 | 论述题数 | 不定项/代码填空（单题） | 论述（单题） | 场景分析（单题） | 满分 |
+  |---|---|---|---|---|---|
+  | `< 1500` | 3 | 4 | 10 | 30 | 100 |
+  | `1500–4000` | 4 | 4 | 8 | 20 | 100 |
+  | `> 4000` | 5 | 3 | 6 | 25 | 100 |
+
+  代码填空归入选择题分值（否则三档满分不为 100）。`score_absolute = round(score_ratio × 权重, 2)`，`full_score = 权重`。无法判档（论述题数非 3/4/5）时保持每题 1.0 原行为。
+- **章节考试不走字数档位**：维持单题满分 `full_score = 1.0`，`fullScore = GRADED 题数`（D-10 / FR-037，固定 20/5/1/1）。
+- **不定项**：考生所选下标集合与正确下标集合完全一致得满分，否则 0.0（顺序无关）。
 - **代码填空**：`score = round(答对空数 / 总空数, 2)`，采用四舍五入（`ROUND_HALF_UP`），保留 2 位小数；`is_correct = (答对空数 == 总空数)`，即**仅全部空位答对才为 `True`，部分答对为 `False` 但仍按答对比例给分**（避免部分正确被误标为完全正确）。
 - **主观题（论述 / 场景）**：LLM 给出 `score ∈ [0, 1]`（2 位小数）与 `is_correct`；`is_correct = score >= 0.6`（阈值 0.6 为本模块自定，记入 `docs/progress/member1.md`）。
-- **待复核题**：`status = PENDING_REVIEW`、`is_correct = None`、`score = None`；**不计入** `totalScore` 与 `fullScore`，并在会话上单独累计 `pending_review_count`。
-- **汇总**：`totalScore = Σ 各 GRADED 题 score`；`fullScore = GRADED 题数 × 1.0`（不含待复核题），均保留 2 位小数。
+- **待复核题**：`status = PENDING_REVIEW`、`is_correct = None`、`score = None`；**不计入** `totalScore` 与 `fullScore`，并在会话上单独累计 `pending_review_count`（百分制下其单题 `full_score` 仍为对应权重，但因不计入汇总不影响 `fullScore`）。
+- **汇总**：`totalScore = Σ 各 GRADED 题（加权后）score`；`fullScore = Σ 各 GRADED 题 full_score`（不含待复核题），均保留 2 位小数。自主练习满分 100，章节考试满分 = 题数。
 
 ### 4.4 异常约定
 

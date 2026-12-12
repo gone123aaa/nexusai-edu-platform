@@ -46,8 +46,9 @@
           </div>
           <span v-if="videos.length">已学完视频 {{ videos.length }} 个</span>
         </div>
+        <p v-if="videos.length" class="selection-hint">知识点须按顺序连续选择，跳选不予选中</p>
         <template v-if="videos.length">
-          <el-checkbox-group :model-value="selected" class="video-list" @change="onSelectionChange">
+          <el-checkbox-group :key="groupKey" :model-value="selected" class="video-list" @change="onSelectionChange">
             <label
               v-for="video in videos"
               :key="video.videoId"
@@ -110,6 +111,7 @@ const selected = ref([])
 const loadingVideos = ref(false)
 const loaded = ref(false)
 const starting = ref(false)
+const groupKey = ref(0) // 跳选被拒时强制 remount，让 checkbox 回弹到受控值
 
 const selectedSeconds = computed(() =>
   videos.value
@@ -124,38 +126,52 @@ const diffMinutes = computed(() => {
 })
 const canStart = computed(() => Boolean(courseId.value) && selected.value.length > 0 && !outOfRange.value)
 
-// SRS FR-010：知识点按列表（后端已按 sort 排序）下标连续选择，不能跳选。
+// SRS FR-010：知识点按列表（后端已按 sort 排序）下标连续选择，每次只选一条，不能跳选。
 function onSelectionChange(next) {
-  if (!Array.isArray(next) || next.length === 0) {
-    selected.value = []
-    return
-  }
+  const list = Array.isArray(next) ? next : []
   const order = videos.value.map((v) => v.videoId)
-  const picked = [
-    ...new Set(next.map((id) => order.indexOf(id)).filter((i) => i >= 0)),
-  ].sort((a, b) => a - b)
-  if (!picked.length) {
-    selected.value = []
+  const prev = selected.value
+  const was = new Set(prev)
+  const is = new Set(list)
+  const added = list.filter((id) => !was.has(id))
+  const removed = prev.filter((id) => !is.has(id))
+
+  // 新增：只允许紧邻当前连续段的下一条（区间左右端点相邻），跳选拒绝并回弹
+  if (added.length) {
+    const idx = order.indexOf(added[0])
+    const prevIdx = prev.map((id) => order.indexOf(id)).filter((i) => i >= 0)
+    const canAdd = idx >= 0 && (
+      prevIdx.length === 0 ||
+      prevIdx.some((i) => i === idx - 1 || i === idx + 1)
+    )
+    if (!canAdd) {
+      groupKey.value += 1
+      ElMessage.warning('知识点必须连续选择，请先选择相邻的知识点')
+      return
+    }
+    selected.value = [...prev, added[0]]
     return
   }
-  const isAdding = next.some((id) => !selected.value.includes(id))
-  if (isAdding) {
+
+  // 取消：收缩为连续段（从最小下标起连续的部分），避免留下空洞
+  if (removed.length) {
+    const kept = [
+      ...new Set(list.map((id) => order.indexOf(id)).filter((i) => i >= 0)),
+    ].sort((a, b) => a - b)
     const contiguous = []
-    for (let i = picked[0]; i <= picked[picked.length - 1]; i += 1) {
-      contiguous.push(order[i])
+    for (let i = 0; i < kept.length && kept[i] === kept[0] + i; i += 1) {
+      contiguous.push(order[kept[i]])
     }
     selected.value = contiguous
     return
   }
-  const contiguous = []
-  for (let i = 0; i < picked.length && picked[i] === picked[0] + i; i += 1) {
-    contiguous.push(order[picked[i]])
-  }
-  selected.value = contiguous
+
+  selected.value = list
 }
 
+// 每个知识点右侧时长只显示整数（四舍五入）；累计时长仍用精确 durationSeconds 计算。
 function formatSeconds(value) {
-  return Number((Number(value || 0) / 60).toFixed(1))
+  return Math.round(Number(value || 0) / 60)
 }
 
 async function loadCourses() {
@@ -317,8 +333,9 @@ h1 { margin: 0; font-size: clamp(28px, 3.2vw, 40px); font-weight: 400; letter-sp
   color: var(--claude-muted);
   font-size: 12px;
 }
-.list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 .list-head > span { color: var(--claude-muted); font-size: 13px; }
+.selection-hint { margin: 0 0 14px; color: var(--claude-accent); font-size: 12px; }
 .video-list { display: grid; gap: 10px; }
 .video-item {
   display: flex;
