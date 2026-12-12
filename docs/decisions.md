@@ -302,6 +302,14 @@
   2. **4C4G 内存与模型约束**：MySQL 8 通过 `deploy/mysql/my.cnf` 限制 `innodb_buffer_pool_size=256M`、`performance_schema=OFF`（`mem_limit: 512m`）；Redis 限制 `maxmemory 128mb`（`mem_limit: 192m`）；后端 `UVICORN_WORKERS=2`（`mem_limit: 2600m`）并只读挂载宿主机 `models/bge-m3`；宿主机开启 4GB Swap 兜底。
   3. **Marker PDF 转换不打入 Linux 生产镜像**：生产管理台日常支持直接上传 Markdown 入库，PDF 转换在本地 Windows 完成后上传 Markdown（避免 4C4G 内存与 40GB 磁盘超载）。
 
+### D-36 站内学习时长统计与个人中心口径（已确认，2026-12-12）
+
+- **背景**：个人中心原展示外部 `mbz-edu.cn` `getMemberInfo` 返回的 `dayStudyTime` / `weekStudyTime` / `monthStudyTime` / `quarterStudyTime`，不计入本项目站内视频播放、自主练习与章节考试，导致登录有次数而学习时长恒为 0；且 `video_play_progress` 仅存最新断点位置，无法反推累计观看时长。
+- **结论**：
+  1. **新增日聚合表 `study_time_daily`**（`shared/infrastructure/db/models/analytics.py`，`UniqueConstraint(student_id, stat_date)`），按中国时区自然日记录站内视频有效观看秒数；同步提供 Alembic 增量迁移 `a7e3c5b19d4f`。
+  2. **练习/考试时长读取时实时汇总，提交时不跨上下文写表**：由 `learning_analytics` 在读取汇总接口时实时查询 `practice_session`（`status = 'submitted'`、`session_type IN ('practice', 'chapter_exam')`，单次封顶 120 分钟、按中国时区提交日归日），保持 `self_practice` 与 `learning_analytics` 上下文解耦。
+  3. **冻结两条新接口**（写入 `docs/contracts/api/analytics.md` §11）：`POST /api/v1/analytics/study-time/heartbeat` 与 `GET /api/v1/analytics/study-summary`，后端由组员 4 实现；前端 `learn/index.vue`（每 15 秒播放心跳）与 `ucenter/index.vue`（独立拉取并展示今日/本周/本月/本季学习时长，累计登录仍取外部 `loginTimes`）由组长侧完成接入。
+
 ---
 
 ## 附录 A　外部课程系统接口实测（2026-12-10）

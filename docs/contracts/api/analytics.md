@@ -1,9 +1,9 @@
 # 学情分析 API 契约（analytics）
 
-> 状态：**草案 v0.1（P1，待组长冻结）**。冻结前由组员 4 修改；冻结后只有组长可以修改。
+> 状态：**已由组长冻结（v1.1，2026-12-12 修订；v1.0 于 PR !19 / `4d25dd1` 冻结）**。修改需经组长变更申请。
 > 负责人：组员 4
-> 需求：FR-022、FR-023、FR-024、FR-038；验收：G-06
-> 决策依据：D-12（按课程统计）、D-24（camelCase / UTC）、D-26（外部 id 字符串）、D-31（最近活跃只取作答时间）
+> 需求：FR-022、FR-023、FR-024、FR-038；验收：G-06；扩展：D-36（站内学习时长统计）
+> 决策依据：D-12（按课程统计）、D-24（camelCase / UTC）、D-26（外部 id 字符串）、D-31（最近活跃只取作答时间）、D-36（站内学习时长统计）
 
 ## 1. 接口
 
@@ -191,3 +191,71 @@ LLM 归因失败**不返回 50001**：按 FR-024 在对应薄弱点上使用兜�
 - 薄弱点的最小样本数过滤。
 - 视频完成时间的比较（外部接口无此字段，D-31）。
 - 缓存：每次请求实时读取 mbz 与数据库。
+
+---
+
+## 11. 站内学习时长接口（D-36，2026-12-12 冻结）
+
+### 11.1 视频学习心跳上报：`POST /api/v1/analytics/study-time/heartbeat`
+
+- 鉴权：请求头 `X-Mbz-Token` 必填，缺失或失效返回 `40101`。
+- 请求 JSON：
+
+```json
+{
+  "courseId": "1947866074820304898",
+  "videoId": "1949536701256953858",
+  "seconds": 15
+}
+```
+
+- 字段校验：
+  - `courseId`、`videoId`：非空字符串（≤ 64 字符）。
+  - `seconds`：整数，`0 <= seconds <= 60`；超出或非整数返回 `40000`。
+- 成功响应：
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "acceptedSeconds": 15,
+    "todayVideoSeconds": 120
+  },
+  "traceId": "0f3c9a7e..."
+}
+```
+
+- 错误码：`40101`（凭证缺失/失效）、`40000`（参数非法）、`50002`（mbz 身份解析失败）、`50000`（其他未预期异常）。
+- 口径与并发要求：
+  - 按中国时区（`Asia/Shanghai`）归日落入 `study_time_daily` 表；
+  - 仅累计前端 `playing` 且页面可见状态的真实秒数；单次上限 60 秒；当日累计 `video_seconds` 不超过当日已过秒数（超出部分截断，返回实际 `acceptedSeconds`）；
+  - `seconds = 0` 视为合法 no-op，直接返回 `acceptedSeconds = 0` 与当前 `todayVideoSeconds`；
+  - 同账号并发心跳需防护唯一键首插冲突（捕获唯一约束冲突重试或原子累加）。
+
+### 11.2 个人中心学习时长汇总：`GET /api/v1/analytics/study-summary`
+
+- 鉴权：请求头 `X-Mbz-Token` 必填；无路径或查询参数（身份由 token 解析）。
+- 成功响应：
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "todaySeconds": 900,
+    "weekSeconds": 3600,
+    "monthSeconds": 7200,
+    "quarterSeconds": 9000
+  },
+  "traceId": "0f3c9a7e..."
+}
+```
+
+- 错误码：`40101`、`50002`、`50000`。
+- 统计口径：
+  - 区间起点按中国时区（`Asia/Shanghai`）计算：今日 00:00、本周一 00:00、当月 1 日 00:00、自然季度首日（1/4/7/10 月 1 日）00:00；
+  - 视频时长来自 `study_time_daily.video_seconds` 按日期区间汇总；
+  - 练习/考试时长在读取时实时汇总 `practice_session`（`status = 'submitted'`、`session_type IN ('practice', 'chapter_exam')`、`submitted_at` 落在中国时区对应 UTC 区间内），单次时长按 `max(0, min(int((submitted_at - started_at).total_seconds()), 7200))` 封顶 120 分钟，按提交日（中国时区）归日；
+  - 每日合计不超过 `86400` 秒；今日合计不超过当日已过秒数（`min(todayVideo + todayPractice, elapsedSecondsToday)`）；
+  - 后端统一返回秒数，前端展示口径：`0` 秒显示 `0 分钟`，`1–59` 秒显示 `不足 1 分钟`，其余向下取整显示分钟。
