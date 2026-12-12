@@ -7,7 +7,8 @@ export const MODULES = [
   { key: 'courses', title: '课程管理', roles: ['admin', 'teacher'] },
   { key: 'questions', title: '题目管理', roles: ['admin', 'teacher'] },
   { key: 'leads', title: '线索管理', roles: ['admin', 'sales'] },
-  { key: 'conversations', title: '会话管理', roles: ['admin', 'teacher', 'sales'] }
+  { key: 'conversations', title: '会话管理', roles: ['admin', 'teacher', 'sales'] },
+  { key: 'analytics', title: '学情看板', roles: ['admin', 'teacher'] }
 ]
 
 export const useAdminStore = defineStore('admin', {

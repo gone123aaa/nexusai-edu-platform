@@ -102,7 +102,13 @@ def test_login_success_and_bad_password() -> None:
     service = AdminAuthService(FakeUsers(cred), FakeHasher(), FakeTokens(), jwt_expire_minutes=480)
     result = service.login("admin", "Admin@123456")
     assert result["token"] == "fake-token"
-    assert result["user"]["menus"] == ["courses", "questions", "leads", "conversations"]
+    assert result["user"]["menus"] == [
+        "courses",
+        "questions",
+        "leads",
+        "conversations",
+        "analytics",
+    ]
 
     with pytest.raises(UnauthorizedError):
         service.login("admin", "wrong")

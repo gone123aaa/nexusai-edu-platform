@@ -97,6 +97,15 @@ class DanmakuListQuery(BaseModel):
     page_size: int = Field(default=20, ge=1, le=100, alias="pageSize")
 
 
+class PracticeSessionListQuery(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    student_id: str | None = Field(default=None, alias="studentId")
+    session_type: str | None = Field(default=None, alias="sessionType")
+    page: int = Field(default=1, ge=1)
+    page_size: int = Field(default=20, ge=1, le=100, alias="pageSize")
+
+
 __all__ = [
     "AdminRole",
     "ConversationListQuery",
@@ -108,6 +117,7 @@ __all__ = [
     "LeadFollowRequest",
     "LeadListQuery",
     "LoginRequest",
+    "PracticeSessionListQuery",
     "QuestionListQuery",
     "QuestionStatusRequest",
 ]

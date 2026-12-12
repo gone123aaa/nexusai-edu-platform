@@ -12,6 +12,7 @@ from fastapi import Depends, Header
 from contexts.admin_console.application.danmaku_service import AdminDanmakuService
 from contexts.admin_console.application.document_import_service import AdminDocumentImportService
 from contexts.admin_console.application.services import (
+    AdminAnalyticsService,
     AdminAuthService,
     AdminConversationService,
     AdminCourseService,
@@ -19,6 +20,7 @@ from contexts.admin_console.application.services import (
     AdminQuestionService,
 )
 from contexts.admin_console.domain.models import AdminRole
+from contexts.admin_console.infrastructure.analytics_repository import SqlAnalyticsReadRepository
 from contexts.admin_console.infrastructure.auth_adapter import (
     BcryptPasswordHasher,
     JwtTokenIssuer,
@@ -96,6 +98,10 @@ def get_danmaku_service(session: SessionDep) -> AdminDanmakuService:
     return AdminDanmakuService(SqlDanmakuRepository(session))
 
 
+def get_analytics_service(session: SessionDep) -> AdminAnalyticsService:
+    return AdminAnalyticsService(SqlAnalyticsReadRepository(session))
+
+
 @lru_cache(maxsize=4)
 def _cached_document_import_service(
     knowledge_dir: str,
@@ -159,3 +165,4 @@ AdminAll = Annotated[
 ]
 CourseReader = Annotated[dict, Depends(require_roles(AdminRole.ADMIN, AdminRole.TEACHER))]
 LeadReader = Annotated[dict, Depends(require_roles(AdminRole.ADMIN, AdminRole.SALES))]
+AnalyticsReader = Annotated[dict, Depends(require_roles(AdminRole.ADMIN, AdminRole.TEACHER))]

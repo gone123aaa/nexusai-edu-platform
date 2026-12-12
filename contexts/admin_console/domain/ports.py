@@ -2,6 +2,11 @@
 
 from typing import Any, Protocol
 
+from contexts.admin_console.domain.analytics_models import (
+    AnswerDetail,
+    PracticeSessionItem,
+    StudentSummary,
+)
 from contexts.admin_console.domain.models import (
     AdminCredential,
     ConversationDetail,
@@ -80,3 +85,21 @@ class ConversationRepository(Protocol):
     ) -> Page[ConversationItem]: ...
 
     def find_detail(self, conversation_id: str) -> ConversationDetail | None: ...
+
+
+class AnalyticsReadRepository(Protocol):
+    """FR-033 后台学情看板的本地练习表只读端口。"""
+
+    def list_students(self) -> list[StudentSummary]: ...
+
+    def find_student(self, student_id: str) -> StudentSummary | None: ...
+
+    def list_sessions(
+        self,
+        student_id: str | None,
+        session_type: str | None,
+        page: int,
+        page_size: int,
+    ) -> Page[PracticeSessionItem]: ...
+
+    def list_answers(self, practice_id: str) -> list[AnswerDetail]: ...

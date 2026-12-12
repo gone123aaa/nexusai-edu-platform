@@ -51,7 +51,9 @@
           </template>
         </el-table-column>
         <el-table-column prop="remark" label="备注" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="createdAt" label="创建时间" min-width="180" show-overflow-tooltip />
+        <el-table-column label="创建时间" min-width="180" show-overflow-tooltip>
+          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+        </el-table-column>
         <el-table-column label="操作" width="100" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openFollow(row)">跟进</el-button>
@@ -94,6 +96,7 @@
 import { reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { fetchLeads, updateLeadFollow } from '../api'
+import { formatTime } from '../utils/time'
 
 const followStatuses = [
   { value: 'new', label: '待跟进' },

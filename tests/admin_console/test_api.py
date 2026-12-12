@@ -30,8 +30,8 @@ def _hdr(token: str) -> dict[str, str]:
 
 def test_login_three_roles_and_me(admin_client: TestClient) -> None:
     expected = {
-        "admin": (["courses", "questions", "leads", "conversations"], "Admin@123456"),
-        "teacher": (["courses", "questions", "conversations"], "Teacher@123456"),
+        "admin": (["courses", "questions", "leads", "conversations", "analytics"], "Admin@123456"),
+        "teacher": (["courses", "questions", "conversations", "analytics"], "Teacher@123456"),
         "sales": (["leads", "conversations"], "Sales@123456"),
     }
     for username, (menus, password) in expected.items():

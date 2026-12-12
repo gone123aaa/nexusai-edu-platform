@@ -125,3 +125,20 @@
   - `/auth/me` 下发 menus 与侧边栏渲染一致；三角色控制台错误均为 **0**。
 - **视觉抽查**：`admin-admin-courses-1440.png` 侧边栏/顶栏角色标签/课程表格/封面兜底渲染正常。
 - **结论**：后台前端接入真实 API 端到端通过，无回归、无控制台错误，权限边界正确。
+
+## 11. 第三期 FR-033 学情与练习看板（2026-12-12）
+
+- **范围**：SRS 8.6.3 第三期第一阶段 FR-033「教师/管理人员视角学情与练习数据查看」，只读。三块规划（FR-033 看板 / FR-034 配置中心 / FR-035 监控）分批推进，本期先交付 FR-033。
+- **关键约束**：admin 侧无学员外部 token，学情只能基于本地 `practice_session/practice_answer/practice_question` 表统计；按「叶子上下文互相独立」契约，`admin_console` 不 import `learning_analytics`，统计纯函数在 `domain/analytics_rules.py` 自建（口径与 analytics 一致：已判分计入、4 位小数、无数据显示 null），可复用的 SQLAlchemy 模型属 shared 层正常使用。
+- **后端四层**：
+  - domain：`analytics_models.py`（StudentSummary/PracticeSessionItem/AnswerDetail）、`analytics_rules.py`（is_counted/overall_accuracy/scored_average）；`ports.py` 加 `AnalyticsReadRepository`。
+  - infrastructure：`analytics_repository.py` 只读仓储（学员对比聚合、会话列表分页、作答明细）。
+  - application：`services.py` 加 `AdminAnalyticsService` 4 方法，camelCase 转换。
+  - interface：`schemas.py` 加 `PracticeSessionListQuery`；`routes.py` 加 4 个 GET 接口；`dependencies.py` 加装配与 `AnalyticsReader`（admin/teacher）；`rules.py` 菜单 `analytics` 加给 admin/teacher（sales 无权限）。
+- **4 个接口**（`GET /api/v1/admin/analytics/...`）：`students` 多学员对比、`students/{studentId}` 单学员、`practice-sessions` 练习记录（分页/筛选）、`practice-sessions/{practiceId}/answers` 作答明细。
+- **前端**：`api/index.js` 加 4 封装；`stores/admin.js` MODULES 加 analytics；`router/index.js` 加子路由（meta.module=analytics）；`Dashboard.vue` 侧栏底部改 `FR-025~035`；新增 `views/Analytics.vue`（学员对比表 → 详情弹窗含练习记录 → 作答明细弹窗）。
+- **测试**：新增 `tests/admin_console/test_analytics.py`（4 测试：统计口径纯函数、学员对比与详情、会话/作答明细、sales 越权 40300）；更新 3 处旧菜单断言（rules/api/services 测试）以纳入 analytics。
+- **门禁**：`scripts/check.ps1` **CHECK PASSED** —— pytest **489 passed**、lint-imports **9 kept**、ruff/format PASS、frontend lint PASS（1 既有 warning）、build PASS（产物含 `Analytics-*.js`）。
+- **端到端**：Edge headless + CDP 三角色实测，admin/teacher 侧栏含「学情看板」且看板页正常渲染真实统计（正确率 50%/得分率 75%），sales 无该菜单且接口 40300；截图 `admin-admin-analytics-1440.png`。实测期间造的临时练习数据已清理（清理后 questions 接口恢复 200）。
+- **契约补充**：冻结契约 `admin.md` 的 FR-033 §2.11~2.14 补充文本写在 `.workbuddy/admin-contract-fr033-append.md`（本地排除、不入库），交组长合并（冻结契约只有组长能改）；`decisions.md` 新决策号同样交组长。
+- **下一步**：第三期第二阶段 FR-034 系统配置中心、第三阶段 FR-035 系统监控，待用户确认后按序推进。

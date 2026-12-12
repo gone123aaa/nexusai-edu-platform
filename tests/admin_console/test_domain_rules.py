@@ -15,8 +15,14 @@ def test_role_menus_follow_fr025() -> None:
         "questions",
         "leads",
         "conversations",
+        "analytics",
     )
-    assert menus_for_role(AdminRole.TEACHER) == ("courses", "questions", "conversations")
+    assert menus_for_role(AdminRole.TEACHER) == (
+        "courses",
+        "questions",
+        "conversations",
+        "analytics",
+    )
     assert menus_for_role(AdminRole.SALES) == ("leads", "conversations")
 
 
@@ -35,4 +41,4 @@ def test_to_identity_derives_menus_from_role() -> None:
     identity = to_identity("u-1", "teacher", AdminRole.TEACHER)
     assert identity.user_id == "u-1"
     assert identity.role == AdminRole.TEACHER
-    assert identity.menus == ("courses", "questions", "conversations")
+    assert identity.menus == ("courses", "questions", "conversations", "analytics")

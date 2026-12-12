@@ -30,7 +30,7 @@
           <span>账号信息</span>
         </el-menu-item>
       </el-menu>
-      <div class="sidebar-foot">第一期 · FR-025~029</div>
+      <div class="sidebar-foot">后台管理 · FR-025~035</div>
     </aside>
 
     <div class="admin-main">

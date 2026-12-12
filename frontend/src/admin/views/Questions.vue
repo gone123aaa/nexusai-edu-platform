@@ -42,7 +42,9 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="创建时间" min-width="180" show-overflow-tooltip />
+        <el-table-column label="创建时间" min-width="180" show-overflow-tooltip>
+          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+        </el-table-column>
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row.questionId)">详情</el-button>
@@ -107,6 +109,7 @@ import { reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { fetchQuestions, fetchQuestionDetail, updateQuestionStatus } from '../api'
 import { QUESTION_TYPES } from '@/constants/questionTypes'
+import { formatTime } from '../utils/time'
 
 const questionTypes = QUESTION_TYPES
 

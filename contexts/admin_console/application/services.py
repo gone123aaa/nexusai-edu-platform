@@ -8,6 +8,7 @@ from contexts.admin_console.domain.models import (
 )
 from contexts.admin_console.domain.ports import (
     AdminUserRepository,
+    AnalyticsReadRepository,
     ConversationRepository,
     CourseCatalog,
     LeadRepository,
@@ -206,6 +207,52 @@ class AdminConversationService:
         return _conversation_detail_to_dict(detail)
 
 
+class AdminAnalyticsService:
+    """FR-033 后台学情看板用例（只读）。"""
+
+    def __init__(self, analytics: AnalyticsReadRepository) -> None:
+        self._analytics = analytics
+
+    def list_students(self) -> dict:
+        items = self._analytics.list_students()
+        return {"items": [_student_to_dict(item) for item in items]}
+
+    def get_student(self, student_id: str) -> dict:
+        summary = self._analytics.find_student(student_id)
+        if summary is None:
+            raise NotFoundError("该学员暂无学情数据")
+        return _student_to_dict(summary)
+
+    def list_sessions(
+        self,
+        student_id: str | None,
+        session_type: str | None,
+        page: int,
+        page_size: int,
+    ) -> dict:
+        normalized = _validate_session_type(session_type)
+        result = self._analytics.list_sessions(student_id, normalized, page, page_size)
+        return {
+            "items": [_session_to_dict(item) for item in result.items],
+            "total": result.total,
+            "page": result.page,
+            "pageSize": result.page_size,
+        }
+
+    def list_answers(self, practice_id: str) -> dict:
+        return {
+            "items": [_answer_to_dict(item) for item in self._analytics.list_answers(practice_id)]
+        }
+
+
+def _validate_session_type(session_type: str | None) -> str | None:
+    if session_type is None:
+        return None
+    if session_type not in {"practice", "chapter_exam"}:
+        raise BadRequestError("sessionType 不合法")
+    return session_type
+
+
 def _validate_question_type(question_type: str | None) -> str | None:
     if question_type is None:
         return None
@@ -315,4 +362,45 @@ def _conversation_detail_to_dict(detail: ConversationDetail) -> dict:
             }
             for msg in detail.messages
         ],
+    }
+
+
+def _student_to_dict(item) -> dict:
+    return {
+        "studentId": item.student_id,
+        "sessionCount": item.session_count,
+        "submittedCount": item.submitted_count,
+        "answerCount": item.answer_count,
+        "overallAccuracy": item.overall_accuracy,
+        "averageScore": item.average_score,
+        "lastActiveAt": item.last_active_at.isoformat() if item.last_active_at else None,
+    }
+
+
+def _session_to_dict(item) -> dict:
+    return {
+        "practiceId": item.practice_id,
+        "studentId": item.student_id,
+        "sessionType": item.session_type,
+        "courseId": item.course_id,
+        "courseTitle": item.course_title,
+        "status": item.status,
+        "totalScore": item.total_score,
+        "fullScore": item.full_score,
+        "questionCount": item.question_count,
+        "createdAt": item.created_at,
+    }
+
+
+def _answer_to_dict(item) -> dict:
+    return {
+        "answerId": item.answer_id,
+        "questionId": item.question_id,
+        "questionType": item.question_type,
+        "stem": item.stem,
+        "gradeStatus": item.grade_status,
+        "isCorrect": item.is_correct,
+        "score": item.score,
+        "fullScore": item.full_score,
+        "answeredAt": item.answered_at,
     }

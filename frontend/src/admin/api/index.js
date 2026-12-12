@@ -106,3 +106,20 @@ export function fetchDanmakuList(params) {
 export function deleteDanmaku(danmakuId) {
   return request({ url: `/danmaku/${encodeURIComponent(danmakuId)}`, method: 'delete' })
 }
+
+// 学情看板（FR-033，只读）
+export function fetchAnalyticsStudents() {
+  return request({ url: '/analytics/students', method: 'get' })
+}
+
+export function fetchAnalyticsStudent(studentId) {
+  return request({ url: `/analytics/students/${encodeURIComponent(studentId)}`, method: 'get' })
+}
+
+export function fetchPracticeSessions(params) {
+  return request({ url: '/analytics/practice-sessions', method: 'get', params })
+}
+
+export function fetchPracticeAnswers(practiceId) {
+  return request({ url: `/analytics/practice-sessions/${encodeURIComponent(practiceId)}/answers`, method: 'get' })
+}

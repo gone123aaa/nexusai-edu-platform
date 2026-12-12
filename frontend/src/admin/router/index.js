@@ -43,6 +43,12 @@ const adminRoutes = [
         meta: { title: '会话管理', module: 'conversations' }
       },
       {
+        path: 'analytics',
+        name: 'analytics',
+        component: () => import('../views/Analytics.vue'),
+        meta: { title: '学情看板', module: 'analytics' }
+      },
+      {
         path: 'documents',
         name: 'documents',
         component: () => import('../views/Documents.vue'),

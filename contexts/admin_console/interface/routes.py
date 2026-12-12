@@ -11,6 +11,7 @@ from contexts.admin_console.application.document_import_service import (
     AdminDocumentImportService,
 )
 from contexts.admin_console.application.services import (
+    AdminAnalyticsService,
     AdminAuthService,
     AdminConversationService,
     AdminCourseService,
@@ -21,8 +22,10 @@ from contexts.admin_console.domain.models import AdminRole
 from contexts.admin_console.domain.rules import menus_for_role
 from contexts.admin_console.interface.dependencies import (
     AdminAll,
+    AnalyticsReader,
     CourseReader,
     LeadReader,
+    get_analytics_service,
     get_auth_service,
     get_conversation_service,
     get_course_service,
@@ -41,6 +44,7 @@ from contexts.admin_console.interface.schemas import (
     LeadFollowRequest,
     LeadListQuery,
     LoginRequest,
+    PracticeSessionListQuery,
     QuestionListQuery,
     QuestionStatusRequest,
 )
@@ -288,3 +292,43 @@ def delete_danmaku(
     service: Annotated[AdminDanmakuService, Depends(get_danmaku_service)],
 ) -> dict:
     return ok(service.delete_danmaku(danmaku_id))
+
+
+# ---- FR-033 学情与练习看板（只读） ----
+
+
+@router.get("/analytics/students")
+def list_analytics_students(
+    _claims: AnalyticsReader,
+    service: Annotated[AdminAnalyticsService, Depends(get_analytics_service)],
+) -> dict:
+    return ok(service.list_students())
+
+
+@router.get("/analytics/students/{student_id}")
+def get_analytics_student(
+    student_id: str,
+    _claims: AnalyticsReader,
+    service: Annotated[AdminAnalyticsService, Depends(get_analytics_service)],
+) -> dict:
+    return ok(service.get_student(student_id))
+
+
+@router.get("/analytics/practice-sessions")
+def list_practice_sessions(
+    query: Annotated[PracticeSessionListQuery, Query()],
+    _claims: AnalyticsReader,
+    service: Annotated[AdminAnalyticsService, Depends(get_analytics_service)],
+) -> dict:
+    return ok(
+        service.list_sessions(query.student_id, query.session_type, query.page, query.page_size)
+    )
+
+
+@router.get("/analytics/practice-sessions/{practice_id}/answers")
+def list_practice_answers(
+    practice_id: str,
+    _claims: AnalyticsReader,
+    service: Annotated[AdminAnalyticsService, Depends(get_analytics_service)],
+) -> dict:
+    return ok(service.list_answers(practice_id))
