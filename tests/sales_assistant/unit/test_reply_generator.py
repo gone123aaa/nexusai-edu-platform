@@ -112,3 +112,5 @@ def test_faq_prompt_instructs_partial_fact_answering_without_fabrication() -> No
     assert "部分" in system_prompt
     assert "不要编造" in system_prompt
     assert "不要提及" in system_prompt
+    assert "2–3 句" not in system_prompt
+    assert "完整" in system_prompt or "逐项" in system_prompt
