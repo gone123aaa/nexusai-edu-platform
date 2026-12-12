@@ -166,7 +166,13 @@ h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); }
 .scenario { margin: 0 0 12px; padding: 12px 14px; border-radius: 6px; background: var(--claude-surface); border: 1px solid var(--claude-border); color: var(--claude-muted); font-size: 13px; line-height: 1.7; }
 .options { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; }
 .options li { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--claude-border); font-size: 14px; line-height: 1.6; }
-.options li.is-answer { border-color: var(--claude-accent); background: var(--claude-surface); }
+.options li.is-answer {
+  border-color: #22c55e;
+  background: #c8f7d4;
+}
+.options li.is-answer .option-index {
+  color: #15803d;
+}
 .option-index { display: inline-block; width: 24px; color: var(--claude-accent); font-weight: 600; }
 .code-block { margin: 0 0 14px; padding: 14px 16px; border-radius: 6px; background: var(--claude-surface); border: 1px solid var(--claude-border); font-size: 13px; white-space: pre-wrap; overflow-x: auto; }
 .line { margin: 6px 0; font-size: 14px; line-height: 1.7; }

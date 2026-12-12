@@ -34,9 +34,15 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="userId" label="学员 ID" min-width="180" show-overflow-tooltip />
+        <el-table-column label="学员 / 游客" min-width="180" show-overflow-tooltip>
+          <template #default="{ row }">
+            {{ row.userId || (row.source === 'sales' ? '游客' : '-') }}
+          </template>
+        </el-table-column>
         <el-table-column prop="messageCount" label="消息数" width="90" align="center" />
-        <el-table-column prop="lastMessageAt" label="最后消息时间" min-width="180" show-overflow-tooltip />
+        <el-table-column label="最后消息时间" min-width="180" show-overflow-tooltip>
+          <template #default="{ row }">{{ formatTime(row.lastMessageAt) }}</template>
+        </el-table-column>
         <el-table-column label="操作" width="90" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row.conversationId)">详情</el-button>
@@ -65,7 +71,7 @@
           :class="msg.role === 'user' ? 'is-user' : 'is-assistant'"
         >
           <div class="chat-meta">
-            <span class="chat-role">{{ msg.role === 'user' ? '学员' : '助手' }}</span>
+            <span class="chat-role">{{ roleLabel(msg.role) }}</span>
             <time>{{ formatTime(msg.createTime) }}</time>
           </div>
           <div class="chat-bubble">{{ msg.message }}</div>
@@ -137,6 +143,13 @@ async function openDetail(conversationId) {
   } catch (err) {
     ElMessage.error(err?.message || '会话详情加载失败')
   }
+}
+
+function roleLabel(role) {
+  if (role === 'user') {
+    return detail.value?.source === 'sales' ? '游客' : '学员'
+  }
+  return '助手'
 }
 
 function formatTime(value) {

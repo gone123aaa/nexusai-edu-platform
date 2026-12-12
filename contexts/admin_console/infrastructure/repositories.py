@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, case, func, select
 from sqlalchemy.orm import Session
 
 from contexts.admin_console.domain.models import (
@@ -221,10 +221,15 @@ class SqlConversationRepository:
         )
 
     def find_detail(self, conversation_id: str) -> ConversationDetail | None:
+        role_order = case((ConversationMessage.role == "user", 0), else_=1)
         rows = self._session.scalars(
             select(ConversationMessage)
             .where(ConversationMessage.conversation_id == conversation_id)
-            .order_by(ConversationMessage.create_time.asc())
+            .order_by(
+                ConversationMessage.create_time.asc(),
+                role_order.asc(),
+                ConversationMessage.message_id.asc(),
+            )
         ).all()
         if not rows:
             return None
