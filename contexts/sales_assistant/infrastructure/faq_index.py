@@ -18,7 +18,7 @@ from shared.common.exception.base import InternalError
 from shared.infrastructure.embeddings import EmbeddingsPort
 
 INDEX_VERSION = 1
-SNIPPET_LIMIT = 200
+SNIPPET_LIMIT = 800
 
 
 def build_faq_index(

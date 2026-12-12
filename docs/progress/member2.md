@@ -41,7 +41,7 @@
 ### 基础设施（本轮新增）
 
 - `infrastructure/course_catalog.py`：`MbzCourseCatalog` 调用 `getFrontCourseList`（分页、`hasNext` 终止、最多 20 页），映射为 `CourseCard`（无 price/lessonNum，`description` 走 `strip_html`，时长秒转分钟）。
-- `infrastructure/faq_index.py`：`build_faq_index`（切块 → 向量 → JSON）+ `JsonFaqIndexRetriever`（余弦排序、top_k、`score` 截断到 ≥0、`snippet` ≤200、索引缺失/损坏抛 `InternalError`）。
+- `infrastructure/faq_index.py`：`build_faq_index`（切块 → 向量 → JSON）+ `JsonFaqIndexRetriever`（余弦排序、top_k、`score` 截断到 ≥0、`snippet` ≤800、索引缺失/损坏抛 `InternalError`）。
 - `scripts/sales_build_faq_index.py`：`data/faq/faq.md` → `storage/sales_faq_index.json`（默认 fake embeddings，真实索引跑一次即可）。
 - `infrastructure/repositories.py`：`SqlLeadRepository`（同 conversation + 联系方式去重更新）、`SqlConversationLogRepository`（user + assistant 同事务、`source=sales`、`user_id=None`、assistant 带 `sources` / `meta`）。
 - `infrastructure/state.py`：`MemoryConversationStateStore`（`MemoryPort`，2h TTL，key 前缀避免串会话）。
@@ -90,9 +90,15 @@
 - **Redis 真机**：Docker Desktop Redis 7（容器 `mbz-redis`）+ 本地 venv `redis 8.2.0`；`create_memory_store()` 写出键 `mbz:sales_assistant:state:*`，TTL 7200，JSON 含双边 `recentTurns`；`MEMORY_BACKEND=redis` 启动后端跑通一轮对话。
 - 公共层已合入（`!50`，`c92f8ff`）：`create_memory_store()` + D-33/D-34；`dependencies.py` 已改为按 `MEMORY_BACKEND=in_memory|redis` 装配，状态 JSON dict 可直接被 Redis 序列化。
 
+### FAQ 长条目修复（fix/sales-faq-full-snippet）
+
+- `faq_index.py`：`SNIPPET_LIMIT` 200 → **800**，避免多项服务/长流程在送 LLM 前被腰斩；补 600 字不截断与 900 字截到 800 的单测。
+- `prompts/faq.md`：去掉「2–3 句」硬压缩，改为按命中内容自然完整作答（单点简洁、多项要点逐项交代，仍纯文本、不编造、不提内部字眼）。
+- 测试：`tests/sales_assistant/unit/` 新增/更新 3 个用例，模块 **137 passed**。
+
 ## 运行的测试（真实结果）
 
-- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 462 / lint-imports 9-0 / frontend lint / frontend build）
+- `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 511 / lint-imports 9-0 / frontend lint / frontend build）
 - `node --test frontend/tests/sseParser.test.mjs` → **9 passed**（零依赖；注意 check.ps1 目前还未包含这一步）
 - SSE 解析器 Node 冒烟（临时脚本，9 个用例，未入库）：整帧/任意字符切分/CRLF 跨读/中文多字节字节级切分/注释与未知事件/多行 data/EOF 截断/非法 JSON/终止后停止 —— **全部通过**
 - `npm run lint` → 0 error（仅存量 `SvgIcon` 的 v-html warning）

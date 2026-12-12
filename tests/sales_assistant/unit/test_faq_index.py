@@ -75,8 +75,8 @@ def test_search_clamps_negative_cosine_to_zero(tmp_path) -> None:
     assert hits[0].score == 0.0
 
 
-def test_search_truncates_snippet_to_200_characters(tmp_path) -> None:
-    long_text = "长" * 300
+def test_search_truncates_snippet_to_800_characters(tmp_path) -> None:
+    long_text = "长" * 900
     chunks = (FaqChunk("faq-long", "长条目", ("章节", "长条目"), long_text),)
     embeddings = FixedEmbeddings([[1.0]], [1.0])
     index = build_faq_index(chunks, embeddings)
@@ -85,7 +85,21 @@ def test_search_truncates_snippet_to_200_characters(tmp_path) -> None:
 
     hits = JsonFaqIndexRetriever(path, embeddings).search("长条目")
 
-    assert len(hits[0].snippet) == 200
+    assert len(hits[0].snippet) == 800
+
+
+def test_search_keeps_long_faq_body_up_to_800_characters(tmp_path) -> None:
+    long_text = "多" * 600
+    chunks = (FaqChunk("faq-long", "长条目", ("章节", "长条目"), long_text),)
+    embeddings = FixedEmbeddings([[1.0]], [1.0])
+    index = build_faq_index(chunks, embeddings)
+    path = tmp_path / "index.json"
+    path.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
+
+    hits = JsonFaqIndexRetriever(path, embeddings).search("长条目")
+
+    assert hits[0].snippet == long_text
+    assert len(hits[0].snippet) == 600
 
 
 def test_search_returns_empty_for_empty_index(tmp_path) -> None:
