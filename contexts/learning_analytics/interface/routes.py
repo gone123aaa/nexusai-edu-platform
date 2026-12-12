@@ -1,4 +1,4 @@
-"""学情 REST 路由：学员学情总览（FR-022、FR-023、FR-024、FR-038）。"""
+"""学情 REST 路由：学员学情总览（FR-022、FR-023、FR-024、FR-038）与学习时长（D-36）。"""
 
 from __future__ import annotations
 
@@ -6,8 +6,17 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path
 
-from contexts.learning_analytics.interface.dependencies import ActorDep, ServiceDep
-from contexts.learning_analytics.interface.schemas import AnalyticsOverviewOut
+from contexts.learning_analytics.interface.dependencies import (
+    ActorDep,
+    ServiceDep,
+    StudyTimeServiceDep,
+)
+from contexts.learning_analytics.interface.schemas import (
+    AnalyticsOverviewOut,
+    StudyHeartbeatIn,
+    StudyHeartbeatOut,
+    StudySummaryOut,
+)
 from shared.infrastructure.web.response import ok
 
 router = APIRouter(prefix="/api/v1/analytics", tags=["analytics"])
@@ -29,3 +38,25 @@ def student_overview(
     """
     result = service.get_student_overview(student_id, actor.student_id, actor.token)
     return ok(AnalyticsOverviewOut.from_dto(result).model_dump(by_alias=True))
+
+
+@router.post("/study-time/heartbeat")
+def report_study_heartbeat(
+    payload: StudyHeartbeatIn,
+    actor: ActorDep,
+    service: StudyTimeServiceDep,
+) -> dict:
+    """上报一次视频有效播放心跳（契约 §11.1）。
+
+    `seconds = 0` 是合法 no-op；超过当日已过秒数的部分会被截断，
+    响应中的 `acceptedSeconds` 是实际计入值。
+    """
+    result = service.record_heartbeat(actor.student_id, payload.seconds)
+    return ok(StudyHeartbeatOut.from_dto(result).model_dump(by_alias=True))
+
+
+@router.get("/study-summary")
+def study_summary(actor: ActorDep, service: StudyTimeServiceDep) -> dict:
+    """查询当前学员今日 / 本周 / 本月 / 本季度学习时长（契约 §11.2）。"""
+    result = service.get_study_summary(actor.student_id)
+    return ok(StudySummaryOut.from_dto(result).model_dump(by_alias=True))

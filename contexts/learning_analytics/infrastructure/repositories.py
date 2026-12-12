@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from contexts.learning_analytics.domain.models import GradedAnswer
+from contexts.learning_analytics.domain.models import GradedAnswer, SubmittedSession
 from shared.common.constants.question_types import QuestionType
 from shared.infrastructure.db.models.practice import (
     PracticeAnswer,
@@ -116,6 +117,64 @@ class SqlAlchemyPracticeRecordReader:
                 )
             )
         return answers
+
+    def list_submitted_sessions(
+        self,
+        student_id: str,
+        session_types: Sequence[str],
+        submitted_from: datetime,
+        submitted_to: datetime | None = None,
+    ) -> list[SubmittedSession]:
+        """读取学员在提交时间范围内的已提交会话。
+
+        Args:
+            student_id: 学员 id（字符串）。
+            session_types: 参与统计的会话类型，例如 `("practice", "chapter_exam")`。
+            submitted_from: 提交时间下界（含，UTC）。
+            submitted_to: 提交时间上界（不含，UTC）；None 表示不限制。
+
+        Returns:
+            会话起止时间列表，按 `submitted_at` 升序、同一时间按 `practice_id` 升序；
+            没有记录时返回空列表。
+
+        数据库统一存 UTC（D-24）；SQLite 读出的 naive 时间按 UTC 处理，
+        具体时长与归日由 domain 纯函数计算（D-36）。
+        """
+        types = [str(item) for item in session_types]
+        if not types:
+            return []
+
+        statement = select(
+            PracticeSession.practice_id,
+            PracticeSession.started_at,
+            PracticeSession.submitted_at,
+        ).where(
+            PracticeSession.student_id == student_id,
+            PracticeSession.status == SUBMITTED_STATUS,
+            PracticeSession.session_type.in_(types),
+            PracticeSession.submitted_at.is_not(None),
+            PracticeSession.submitted_at >= submitted_from,
+        )
+        if submitted_to is not None:
+            statement = statement.where(PracticeSession.submitted_at < submitted_to)
+        statement = statement.order_by(
+            PracticeSession.submitted_at.asc(), PracticeSession.practice_id.asc()
+        )
+        rows = self._session.execute(statement).all()
+
+        sessions: list[SubmittedSession] = []
+        for row in rows:
+            if row.submitted_at is None or row.started_at is None:
+                _logger.warning("跳过缺少起止时间的会话：practice_id=%s", row.practice_id)
+                continue
+            sessions.append(
+                SubmittedSession(
+                    session_id=str(row.practice_id),
+                    started_at=row.started_at,
+                    submitted_at=row.submitted_at,
+                )
+            )
+        return sessions
 
 
 def _to_question_type(raw: Any) -> QuestionType | None:

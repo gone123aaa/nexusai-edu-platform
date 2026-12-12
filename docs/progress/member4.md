@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-**阶段：P7 — 真实链路端到端与浏览器验收已完成，待提交授权**
+**阶段：P9 — 学习时长后端两条接口与单测已完成，待提交授权**
 状态：**P1 完成并已按组长要求完成冻结前修改**：`开发文档.md` 重命名为 `README.md`；薄弱点改为先按原始比值判 `< 0.6` 再舍入；趋势 / 薄弱点过滤空 `courseId`；提取 `calculate_accuracy`；`grade_status` 改用 `GradeStatus` 枚举；契约 §4 引用改为 §5.7；端口 docstring 去掉 `SQLAlchemyError`。
 **P2 已完成**：`application/analytics_service.py` 编排身份校验、mbz 读取、本地作答读取、统计、逐项归因兜底；Fake 端口测试覆盖 40300、mbz 整体失败、归因单项兜底、题干去重/截断/上限、阈值注入。
 **进度刻度修正（2026-12-11）**：按组长 T1 实测结论，外部视频 `progress` 为 0–100、完成阈值 80.0；`VideoProgress` docstring、`count_completed_videos` 注释、应用服务注释、契约 §5.8 与相关单测已同步。`shared` 配置默认值 80.0 与 `practice.md` / `ports.md` 已由组长同步并合入 `main`（PR `!19`）。
@@ -21,6 +21,11 @@
 - 外部数据差异：该账号 8 个视频 `progress` 实测全为 `0.0`（`completedVideoCount=0`），与 D-19 R2 记录的 89–99 不符；属外部账号数据变化，本模块按真实值展示，未改代码。
 - 登录会话：上次缓存的 mbz token 对 `getMemberInfo` 有效，但 `loginCredentials` 返回 20001；重新真实登录一次后新 token 通过 `loginCredentials`。这解释了此前浏览器被路由守卫踢回登录页，不是前端缺陷。
 **P8 已完成（2026-12-12，提交 `216d6be` 并推送 `feat/frontend-analytics-trend-connect`，未提 PR）**：开发者反馈趋势图「一点一点的」。根因是 `chartData.js` 对缺失日期填 `null`，而 `index.vue` 用 `connectNulls: false`，稀疏数据下每条课程只剩孤立点。经 4 项确认后改动：① `connectNulls: true`，折线跨过无作答日期连接实际作答点，仍不补造数据；② 保留实际作答点，趋势标题补充「折线跨过无作答日期，仅连接实际作答点」；③ 新增 `resolveEndLabelVisibility`，同一结束日期上端点相差 < 6 个百分点时只保留靠前标签（ECharts `labelLayout` 不作用于 `line.endLabel`，只能自行判断）；④ 同步更新本进度文件口径。`node --test` **10 passed**，`npm run lint` 通过（仅既有 `vue/no-v-html` warning），`npm run build` 通过。已同步 `origin/main` `59e7edc`（他人对该页仅有移动端 CSS 改动，不冲突）。**注意**：在本机从盘符小写（`d:\...`）的 cwd 运行 build，会触发 Vite 6 的 Windows 盘符大小写问题（`SvgIcon` 的 `import.meta.glob` 解析出 `d:/...` 绝对路径）；从 `D:\...` 大写盘符运行即通过，与本次改动无关。
+**P9 已完成（2026-12-12，分支 `feat/learning_analytics-next`，基于 `origin/main` `88e4f0e`）**：按 D-36 批复实现学习时长后端，未提交。
+- 接口：`POST /api/v1/analytics/study-time/heartbeat`（`{courseId, videoId, seconds}` → `{acceptedSeconds, todayVideoSeconds}`）、`GET /api/v1/analytics/study-summary`（`{todaySeconds, weekSeconds, monthSeconds, quarterSeconds}`）。
+- 心跳：`seconds=0` 合法 no-op（不写库，返回当前 `todayVideoSeconds`）；非零按 `min(seconds, 60)` 再按当日已过秒数夹紧；双标签页并发首插由「唯一键冲突回滚重试」处理，更新用「读取值 + `WHERE video_seconds = 当前值` + `rowcount`」乐观并发，最多 3 次尝试。
+- 汇总：视频读 `study_time_daily`，练习 / 考试按 `practice_session.submitted_at`（UTC）实时读取已提交会话，换算中国时区提交日归日，单次 `max(0, min(delta, 7200))`；每日 ≤ 86400，今日 ≤ 当日已过秒数；读取起始日取 `min(本周一, 季度首日)`，避免跨季度周漏算。
+- 新增文件：`domain/study_time.py`、`application/study_time_service.py`、`infrastructure/study_time_repository.py`、4 个测试文件；修改 `domain/models.py`、`domain/ports.py`、`infrastructure/repositories.py`、`interface/{schemas,dependencies,routes}.py`、模块 README。均在本人归属范围内。
 
 ## 已确认的决策
 
@@ -46,6 +51,8 @@
 | 页面视觉 | `docs/ui-baseline/` 暂无学情看板截图，延续 `yuejiao-theme.scss` 暖纸色系 | 组长统一回复 2026-12-11 |
 | 前端入口 | 顶部导航 4 项不动，学情看板从「我的课程」内嵌入口进入 | 全员同步 2026-12-11 |
 | 图表方案 | ECharts 折线按课程展示正确率；折线跨过缺失日期连接实际作答点，不补造数据；端点标签重叠时自动隐藏，>8 门折叠「其他课程」 | dataviz 技能规则 + 契约 + 用户 2026-12-12 确认 |
+| 学习时长存储 | 新表 `study_time_daily` 只存视频秒数；练习 / 考试时长读取时实时汇总 `practice_session`，不跨上下文写表 | D-36（组长 2026-12-12 批复） |
+| 学习时长口径 | 中国时区自然日；心跳单次 ≤60 秒、`seconds=0` no-op；单次会话 `max(0, min(delta, 7200))`；每日 ≤86400、今日 ≤已过秒数 | D-36 + 契约 §11 |
 
 ## 本阶段改动的文件
 
@@ -81,6 +88,19 @@
 | `eval/baselines/learning_analytics/attribution_v1.json` | 新建，真实 DeepSeek 运行基线摘要（P6，入库） |
 | `tests/learning_analytics/unit/test_attribution_eval.py` | 新建，评估数据集 / 评分 / 聚合 / 重评分测试 16 条（P6） |
 | `docs/lessons/learning_analytics.md` | 新建，归因评估评分的误报与修复记录（P6） |
+| `contexts/learning_analytics/domain/study_time.py` | 新建，学习时长确定性纯函数：时区区间、心跳夹紧、会话封顶、四区间汇总（P9） |
+| `contexts/learning_analytics/domain/models.py` | 新增 `SubmittedSession` / `StudySummary` / `StudyHeartbeatResult`（P9） |
+| `contexts/learning_analytics/domain/ports.py` | `PracticeRecordReader.list_submitted_sessions`、新增 `StudyTimeStore` 端口（P9） |
+| `contexts/learning_analytics/application/study_time_service.py` | 新建，心跳 + 汇总用例编排（P9） |
+| `contexts/learning_analytics/infrastructure/study_time_repository.py` | 新建，`study_time_daily` 原子累加与并发首插重试（P9） |
+| `contexts/learning_analytics/infrastructure/repositories.py` | 新增 `list_submitted_sessions` 只读查询（P9） |
+| `contexts/learning_analytics/interface/schemas.py` | 新增 `StudyHeartbeatIn/Out`、`StudySummaryOut`（P9） |
+| `contexts/learning_analytics/interface/dependencies.py` | 新增学习时长仓储与用例装配（P9） |
+| `contexts/learning_analytics/interface/routes.py` | 新增两条学习时长路由（P9） |
+| `tests/learning_analytics/unit/test_study_time_rules.py` | 新建，domain 纯函数单测（P9） |
+| `tests/learning_analytics/unit/test_study_time_service.py` | 新建，Fake 端口编排测试（P9） |
+| `tests/learning_analytics/integration/test_study_time_repository.py` | 新建，临时 SQLite 仓储集成测试（P9） |
+| `tests/learning_analytics/api/test_study_time_api.py` | 新建，学习时长 API 测试（P9） |
 
 ## 环境与基线
 
@@ -96,6 +116,7 @@
 - P6 真实基线（2026-12-11，`LLM_PROVIDER=deepseek`、`DEEPSEEK_MODEL=deepseek-flash`）：11 条 × 1 轮 = **11 次调用**，`callCount=11`（无重试）。指标：`validRate=1.0`、`expectedTopicMentionRate=1.0`（9/9 适用）、`actionableRate=1.0`、`forbiddenViolationRate=0.0`、`failureCount=0`、`meanAttributionChars=60.4545`、`meanLatencyMs=1235.2909`。基线文件：`eval/baselines/learning_analytics/attribution_v1.json`。
 - P7 结束（分支 `feat/analytics-real-e2e`）：`node --test src/views/analytics/chartData.test.js` → **7 passed**；`scripts/check.ps1` 全绿（ruff check PASS / pytest 全量 PASS / lint-imports PASS / 前端 lint PASS / 前端 build PASS，build 仅有既有 chunk 警告）。真实 E2E：mbz 三个接口与 DeepSeek `chat/completions` 均 200，浏览器收到的 JSON 与 curl 一致；7 张状态截图覆盖桌面 / 移动端。
 - P8（2026-12-12，基于 `origin/main` `59e7edc`，提交 `216d6be`）：`pytest tests/learning_analytics -q` → **112 passed**；`node --test src/views/analytics/chartData.test.js` → **10 passed**；`npm run lint` 通过（仅 `SvgIcon/index.vue` 既有 `vue/no-v-html` warning，不属本模块）；`npm run build` 通过（仅既有 chunk >500kB warning；需从大写盘符 cwd 运行，见上）。未运行 `scripts/check.ps1` 全量（本次无后端改动，P7 时已全绿）。
+- P9（2026-12-12，基于 `origin/main` `88e4f0e`）：`pytest tests/learning_analytics -q` → **159 passed**（新增 23 + 9 + 15 = 47 条）；全量 `pytest -q` → **557 passed**；`lint-imports` → **9 kept, 0 broken**；`scripts/check.ps1` 全绿（ruff check / ruff format / pytest / lint-imports / 前端 lint / 前端 build）。
 - 评分修复后重评分命令（**不产生新 LLM 调用**）：`PYTHONUTF8=1 .venv/Scripts/python.exe eval/runners/analytics_attribution_eval.py --rescore --baseline-out eval/baselines/learning_analytics/attribution_v1.json`。
 - `ruff check` / `ruff format`：全部通过（只对本次改动文件执行）。
 - `lint-imports`：`9 kept, 0 broken`。
@@ -128,7 +149,10 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q
 - P6 的「编造课程名」只在课程标题缺失时用书名号 / 引号启发式检查；无引号的编造无法可靠识别，已在 runner docstring 说明。
 - 真实基线只有 11 条 × 1 轮，样本量小；指标反映本次 `deepseek-flash` + 当前提示词，不能外推为长期质量保证。修改提示词 / 模型后需重跑并对照基线。
 - 本地 `.env` 由开发者复制 `.env.example` 后配置；**`.env.example` 当前被写入了真实密钥且处于未提交修改状态**，该文件归组长所有，我不修改也不提交。提交前必须由开发者还原 `.env.example` 为占位符，避免密钥入库。
-- 分支：`feat/frontend-analytics-trend-connect`，基于 main `59e7edc`；提交 `216d6be` 已推送，待提 PR 合并。
+- 分支：`feat/learning_analytics-next`，基于 main `88e4f0e`；P9 改动**尚未提交**，待开发者授权。
+- P9 只在单测 / 集成测试（临时 SQLite）上用 Fake 与真实仓储验证；前端心跳与个人中心展示由组长侧接入，本模块**未做真实浏览器联调**，也未验证双标签页真实并发（并发首插用 monkeypatch 注入冲突模拟）。
+- `courseId` / `videoId` 按契约校验但当前不落库（D-36 日聚合只按学员 + 日期）；若后续要按课程统计视频时长，需另行变更。
+- 今日视频秒数上限由存储层按请求时刻的「当日已过秒数」保证；跨请求时钟回拨或客户端伪造大幅时间戳仍可能少计，但不超上限。
 - P6 的真实基线样本量小（11 条 × 1 轮），只代表当前 `deepseek-flash` + 当前提示词；改提示词 / 模型后需重跑对照。
 - 外部账号视频 `progress` 全为 0 的差异已记录（见 P7），若教研确认是数据问题，应由外部系统修复，本模块不兜底造数。
 - 登录页（`src/views/login/`）在 390×844 下横向溢出，密码框超视口、「注册新账号」被裁切；该文件归组员 5，我只报告，不修改。
@@ -136,7 +160,7 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q
 
 ## 下一步（待开发者授权）
 
-1. P7 / P8 改动已随 `216d6be` 推送到 `feat/frontend-analytics-trend-connect`；待提 PR 合并到 `main`。
-2. 提交前在最新 main 上跑一次全量 `scripts/check.ps1`（P8 目前只跑了前端 3 项）；P7 当时已全绿。
-3. 提交前提醒：确认 `.env.example` 已还原为占位符，且不 add `.env`。
-4. 若组长 / 开发者要求补充：可把「首次加载 → 加载中 / 刷新保留旧数据」纳入移动端截图回归；P5 入口按钮已在 main。
+1. P9 改动等待开发者审阅并授权提交；提交前确认 `.env.example` 已还原为占位符，且不 add `.env`、`*.db`。
+2. 授权后：提交并推送 `feat/learning_analytics-next`，提 PR；PR 描述附 `scripts/check.ps1` 输出（已全绿）。
+3. 可选真实联调：启动后端 `8008` + 前端 `5173`，用真实登录态验证「看视频 15 秒心跳 → 个人中心今日时长增长」，并观察双标签页同时播放时 `study_time_daily` 是否只累加一次。
+4. 若组长要求按课程统计视频时长，先走变更申请（需加 `course_id` 维度或新表），不在本分支自行扩表。

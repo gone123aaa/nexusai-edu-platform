@@ -8,13 +8,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from typing import Protocol
 
 from contexts.learning_analytics.domain.models import (
     GradedAnswer,
     PurchasedCourse,
+    SubmittedSession,
     VideoProgress,
 )
 
@@ -68,6 +70,61 @@ class PracticeRecordReader(Protocol):
 
         Returns:
             作答列表，按 `answered_at` 升序；没有记录时返回空列表。
+        """
+        ...
+
+    def list_submitted_sessions(
+        self,
+        student_id: str,
+        session_types: Sequence[str],
+        submitted_from: datetime,
+        submitted_to: datetime | None = None,
+    ) -> list[SubmittedSession]:
+        """读取学员在指定提交时间范围内的已提交会话。
+
+        Args:
+            student_id: 学员 id（字符串）。
+            session_types: 参与统计的会话类型。
+            submitted_from: 提交时间下界（含，UTC）。
+            submitted_to: 提交时间上界（不含，UTC）；None 表示不限制。
+
+        Returns:
+            会话起止时间列表，按 `submitted_at` 升序；没有记录时返回空列表。
+        """
+        ...
+
+
+class StudyTimeStore(Protocol):
+    """站内视频学习秒数的读写端口（`study_time_daily` 表）。"""
+
+    def get_video_seconds(self, student_id: str, stat_date: date) -> int:
+        """读取某学员某中国时区自然日的视频学习秒数。
+
+        Returns:
+            已累计秒数；没有记录时返回 0。
+        """
+        ...
+
+    def get_video_seconds_by_date(
+        self, student_id: str, start_date: date, end_date: date
+    ) -> Mapping[date, int]:
+        """读取日期区间（含两端）内每个有记录日期的视频学习秒数。"""
+        ...
+
+    def add_video_seconds(
+        self, student_id: str, stat_date: date, seconds: int, cap: int
+    ) -> tuple[int, int]:
+        """原子累加某日视频学习秒数。
+
+        Args:
+            student_id: 学员 id。
+            stat_date: 中国时区自然日。
+            seconds: 本次希望累加的秒数。
+            cap: 当日上限（今日已过秒数）。
+
+        Returns:
+            `(accepted_seconds, today_video_seconds)`：本次实际计入的秒数，
+            以及累加后的当日视频总秒数。并发首插冲突需由实现重试处理。
         """
         ...
 

@@ -174,3 +174,48 @@ class AnalyticsOverview:
     profile: LearningProfile
     mastery_trend: list[MasteryPoint]
     weak_points: list[WeakPoint]
+
+
+@dataclass(frozen=True)
+class SubmittedSession:
+    """一次已提交练习/考试会话的起止时间，用于计算作答时长（D-36）。
+
+    Attributes:
+        session_id: 会话 id（`practice_session.practice_id`）。
+        started_at: 开始作答时间（UTC 或 naive，naive 按 UTC 处理）。
+        submitted_at: 提交时间（同上）。
+    """
+
+    session_id: str
+    started_at: datetime
+    submitted_at: datetime
+
+
+@dataclass(frozen=True)
+class StudySummary:
+    """个人中心的学习时长汇总（D-36），单位统一为秒。
+
+    Attributes:
+        today_seconds: 今日学习秒数。
+        week_seconds: 本周（周一 00:00 起）学习秒数。
+        month_seconds: 本月（1 日 00:00 起）学习秒数。
+        quarter_seconds: 本自然季度（季度首日 00:00 起）学习秒数。
+    """
+
+    today_seconds: int
+    week_seconds: int
+    month_seconds: int
+    quarter_seconds: int
+
+
+@dataclass(frozen=True)
+class StudyHeartbeatResult:
+    """一次视频学习心跳的处理结果。
+
+    Attributes:
+        accepted_seconds: 本次实际计入的秒数（可能因当日上限被截断）。
+        today_video_seconds: 计入后当日的视频学习总秒数。
+    """
+
+    accepted_seconds: int
+    today_video_seconds: int
