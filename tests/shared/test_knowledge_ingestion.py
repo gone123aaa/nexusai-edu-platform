@@ -238,3 +238,35 @@ def test_publisher_supports_sales_target_and_bge_m3_index_isolation(tmp_path: Pa
     assert payload["embeddingDim"] == 1024
     assert len(payload["chunks"]) == 1
     assert payload["chunks"][0]["docName"] == "tuition.md"
+
+
+def test_publisher_keeps_sales_markdown_qa_entry_intact_up_to_1200_chars(tmp_path: Path) -> None:
+    settings = _make_settings(tmp_path)
+    publisher = KnowledgeIndexPublisher(
+        embeddings=FakeEmbeddings(dimension=16),
+        settings=settings,
+        embedding_provider="fake",
+    )
+    long_body = "。".join(f"第{i}条VIP教学服务说明内容详情" for i in range(1, 55))
+    assert 600 < len(long_body) < 1100
+    markdown = f"### 你们有哪些教学服务？\n{long_body}\n"
+
+    sales_res = publisher.publish(
+        target="sales",
+        markdown=markdown,
+        doc_name="faq.md",
+        doc_id="sales-qa-long",
+        revision="rev-1",
+        is_pdf=False,
+    )
+    assert sales_res.chunk_count == 1
+
+    teaching_res = publisher.publish(
+        target="teaching",
+        markdown=markdown,
+        doc_name="notes.md",
+        doc_id="teaching-md-long",
+        revision="rev-1",
+        is_pdf=False,
+    )
+    assert teaching_res.chunk_count >= 2
