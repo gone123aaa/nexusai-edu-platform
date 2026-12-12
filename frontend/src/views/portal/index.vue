@@ -4,17 +4,31 @@
     <main>
       <section ref="heroRef" class="hero" aria-labelledby="hero-title">
         <div class="hero-slides" aria-hidden="true">
+          <img
+            class="hero-poster"
+            :src="heroSlides[activeSlide].poster"
+            alt=""
+          >
+          <canvas
+            ref="heroCanvasRef"
+            class="hero-canvas"
+            :class="`slide-tone-${activeSlide}`"
+            @contextmenu.prevent
+          />
           <video
             v-for="(slide, index) in heroSlides"
             :key="slide.src"
             :ref="(el) => setHeroVideoRef(el, index)"
-            class="hero-video"
-            :class="{ 'is-active': activeSlide === index }"
+            class="hero-video-hidden"
             :src="visitedSlides[index] ? slide.src : undefined"
-            :poster="slide.poster"
             muted
             playsinline
             preload="none"
+            controlslist="nodownload noplaybackrate noremoteplayback"
+            disablepictureinpicture
+            disableremoteplayback
+            @contextmenu.prevent
+            @loadeddata="drawHeroFrame(index)"
             @timeupdate="updateHeroProgress(index, $event)"
             @ended="onHeroEnded(index)"
           />
@@ -170,8 +184,10 @@ const subjects = subjectTree
 
 const portalRoot = ref(null)
 const heroRef = ref(null)
+const heroCanvasRef = ref(null)
 const directionsRef = ref(null)
 const heroVideos = []
+let heroRafId = null
 
 const scrolled = ref(false)
 const activeSlide = ref(0)
@@ -230,11 +246,51 @@ function updateHeroVisibility() {
   heroHidden.value = document.hidden
 }
 
+function drawHeroFrame(index = activeSlide.value) {
+  if (index !== activeSlide.value) return
+  const video = heroVideos[index]
+  const canvas = heroCanvasRef.value
+  if (!video || !canvas || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+    return
+  }
+  if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+    canvas.width = video.videoWidth
+    canvas.height = video.videoHeight
+  }
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+  }
+}
+
+function stopHeroRenderLoop() {
+  if (heroRafId !== null) {
+    cancelAnimationFrame(heroRafId)
+    heroRafId = null
+  }
+}
+
+function startHeroRenderLoop() {
+  stopHeroRenderLoop()
+  const tick = () => {
+    const idx = activeSlide.value
+    const video = heroVideos[idx]
+    if (!heroCanRotate.value || !video || video.paused || video.ended) {
+      heroRafId = null
+      return
+    }
+    drawHeroFrame(idx)
+    heroRafId = requestAnimationFrame(tick)
+  }
+  heroRafId = requestAnimationFrame(tick)
+}
+
 function syncHeroPlayback() {
   const index = activeSlide.value
   const video = heroVideos[index]
   if (!video) return
   if (!heroCanRotate.value) {
+    stopHeroRenderLoop()
     video.pause()
     return
   }
@@ -249,7 +305,11 @@ function syncHeroPlayback() {
     if (!currentVideo || activeSlide.value !== index || !heroCanRotate.value) return
     currentVideo.muted = true
     const playback = currentVideo.play()
-    if (playback) playback.catch(() => {})
+    if (playback) {
+      playback.then(() => startHeroRenderLoop()).catch(() => {})
+    } else {
+      startHeroRenderLoop()
+    }
   })
 }
 
@@ -313,6 +373,7 @@ onBeforeUnmount(() => {
     }
   }
   if (revealObserver) revealObserver.disconnect()
+  stopHeroRenderLoop()
   heroVideos.forEach((video) => video?.pause())
 })
 </script>
@@ -339,7 +400,8 @@ onBeforeUnmount(() => {
 }
 
 .hero-shade,
-.hero-video {
+.hero-poster,
+.hero-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -350,24 +412,34 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   background: var(--claude-ink);
+  pointer-events: none;
+  user-select: none;
 }
 
-.hero-video {
+.hero-poster,
+.hero-canvas {
   object-fit: cover;
-  opacity: 0;
-  transition: opacity .4s ease;
+  pointer-events: none;
+  user-select: none;
 }
 
-.hero-video:nth-child(2) {
+.hero-canvas.slide-tone-1 {
   filter: brightness(.92);
 }
 
-.hero-video:nth-child(3) {
+.hero-canvas.slide-tone-2 {
   filter: brightness(.88);
 }
 
-.hero-video.is-active {
-  opacity: 1;
+.hero-video-hidden {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0.001;
+  pointer-events: none;
+  user-select: none;
 }
 
 .hero-shade {
