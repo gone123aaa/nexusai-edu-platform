@@ -130,3 +130,26 @@ def test_intent_prompt_separates_industry_and_career_faq_from_course_intro() -> 
     assert "行业岗位" in system_prompt
     assert "就业" in system_prompt
     assert "本平台" in system_prompt or "开设" in system_prompt
+
+
+def test_classify_includes_subject_descriptions() -> None:
+    class _DescTreePort:
+        def load(self):
+            return parse_subject_tree(
+                {
+                    "subjects": [
+                        {
+                            "id": "1",
+                            "title": "后端开发",
+                            "description": "覆盖 Java 核心、企业级框架、系统架构与全链路实战项目。",
+                            "children": [{"id": "11", "title": "框架技术"}],
+                        }
+                    ]
+                }
+            )
+
+    llm = FakeLLMAdapter([json.dumps({"intent": "course_intro", "parentHint": "后端开发"})])
+    classifier = LlmIntentClassifier(llm, tree_port=_DescTreePort())
+    classifier.classify("Java企业级框架在哪个方向学？", ConversationState("c1"))
+    payload = json.loads(llm.calls[0][1]["content"])
+    assert "企业级框架" in payload["subjectOptions"][0]["description"]

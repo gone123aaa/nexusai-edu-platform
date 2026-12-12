@@ -55,6 +55,7 @@ class LlmIntentClassifier:
             context["subjectOptions"] = [
                 {
                     "parent": root.title,
+                    "description": root.description,
                     "children": [child.title for child in root.children],
                 }
                 for root in tree.roots

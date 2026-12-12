@@ -329,6 +329,34 @@ def _classify_sales_offline(message: str, tree: SubjectTree) -> IntentDecision:
     return IntentDecision(Intent.DIRECTION_GUIDE)
 
 
+_TRACK_SUMMARIES: dict[str, str] = {
+    "大模型应用开发岗": (
+        "核心学习大模型 API 与提示词工程、RAG 知识库检索增强、"
+        "Agent 智能体工具调用与多智能体编排、以及企业级 AI 应用落地实战。"
+    ),
+    "大模型算法开发岗": (
+        "核心学习深度学习与 Transformer 架构原理、"
+        "大模型预训练与微调（SFT/LoRA）、强化学习对齐及推理部署优化。"
+    ),
+    "大模型公共知识": (
+        "核心学习人工智能与大模型通识基础、"
+        "Python 工程环境与数据处理、主流大模型能力体系与开发入门。"
+    ),
+    "JavaScript": "核心学习现代 JavaScript 语法核心、异步编程、DOM 交互与前端工程化实战。",
+    "jquery": "核心学习 jQuery 选择器、DOM 操作、事件机制与经典 Web 前端交互开发。",
+    "Java基础": "核心学习 Java 面向对象语法、集合与并发编程、JVM 基础及核心类库实践。",
+    "JavaEE": "核心学习 Servlet/Web 标准、企业级服务端开发规范与后端接口工程实践。",
+    "框架技术": "核心学习 Spring / Spring Boot / MyBatis 等主流 Java 企业级开发框架原理与实战。",
+    "操作系统与架构设计": (
+        "核心学习 Linux 操作系统原理、高并发分布式系统架构、微服务治理与性能优化。"
+    ),
+    "实战项目": "核心学习企业级后端全链路项目架构设计、业务模块开发、联调测试与上线部署。",
+    "数据库与JDBC": (
+        "核心学习关系型数据库建模设计、SQL 查询与索引调优、事务机制及 JDBC 数据访问开发。"
+    ),
+}
+
+
 class SalesHarness:
     def __init__(self, target: LLMPort | None):
         loader = JsonSubjectTreeLoader(SUBJECTS_PATH)
@@ -384,7 +412,11 @@ class SalesHarness:
             )
         elif selection:
             action = "courses"
-            answer = f"为您匹配 {selection.parent_title} - {selection.child_title} 方向课程介绍。"
+            summary = _TRACK_SUMMARIES.get(
+                selection.child_title, root.description if root else "系统化实战课程内容。"
+            )
+            title = f"{selection.parent_title} - {selection.child_title}"
+            answer = f"为您匹配「{title}」方向课程介绍：{summary}"
         else:
             action = next_step(state).value
             answer = direction_prompt(self.tree, state)
