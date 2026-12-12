@@ -203,6 +203,33 @@ def _answers_for(questions) -> list[dict]:
     return out
 
 
+def _exam_questions() -> list:
+    """章节考试标准题组：20 不定项 + 5 论述 + 1 代码填空 + 1 场景 = 27 题，满分 100。"""
+    from contexts.self_practice.domain.models import Question
+
+    def q(qid: str, qtype: QuestionType) -> Question:
+        return Question(
+            question_id=qid,
+            video_id="v1",
+            type=qtype,
+            stem="题干",
+            options=["a", "b"] if qtype is QuestionType.MULTI_CHOICE else [],
+            scenario=None,
+            code=None,
+            reference_answer=(
+                [0] if qtype in (QuestionType.MULTI_CHOICE, QuestionType.CODE_FILL) else "答案"
+            ),
+            explanation="",
+        )
+
+    return (
+        [q(f"m{i}", QuestionType.MULTI_CHOICE) for i in range(20)]
+        + [q(f"e{i}", QuestionType.SHORT_ANSWER) for i in range(5)]
+        + [q("c1", QuestionType.CODE_FILL)]
+        + [q("s1", QuestionType.SCENARIO)]
+    )
+
+
 class TestPercentScore:
     def test_practice_band1_full_100(self) -> None:
         questions = _band1_questions()
@@ -275,17 +302,82 @@ class TestPercentScore:
         assert s1.full_score == 30.0
         assert s1.score is None
 
-    def test_chapter_exam_not_weighted(self) -> None:
-        questions = _band1_questions()
-        session = make_session()
-        session = replace(session, session_type="chapter_exam")
+    def test_chapter_exam_full_100(self) -> None:
+        """章节考试固定分值：20×2 + 5×4 + 1×20 + 1×20 = 100。"""
+        questions = _exam_questions()
+        session = replace(make_session(), session_type="chapter_exam")
         repo = FakePracticeRepository(sessions=[session], questions=questions)
         result = make_service(questions=questions, repo=repo).submit(
             TOKEN, STUDENT, "p1", _answers_for(questions)
         )
-        # 章节考试保持每题 1.0，14 题 = 14 分
-        assert result.total_score == 14.0
-        assert result.full_score == 14.0
+        assert result.total_score == 100.0
+        assert result.full_score == 100.0
+        assert result.pending_review_count == 0
+        # 单题满分按题型落位
+        by_id = {r.question_id: r for r in result.results}
+        assert by_id["m0"].full_score == 2.0
+        assert by_id["e0"].full_score == 4.0
+        assert by_id["c1"].full_score == 20.0
+        assert by_id["s1"].full_score == 20.0
+
+    def test_chapter_exam_partial_score_weighted(self) -> None:
+        """考试部分得分：一道不定项给 0.5 → 总分 = 100 - 2×0.5 = 99。"""
+        questions = _exam_questions()
+        grading = FakeGradingPort()
+
+        def grade_impl(q, a):
+            score = 0.5 if q.question_id == "m0" else 1.0
+            return GradeResult(
+                question_id=q.question_id or "",
+                status=GradeStatus.GRADED,
+                is_correct=score >= 0.6,
+                score=score,
+                full_score=1.0,
+                feedback="",
+            )
+
+        grading.grade_impl = grade_impl
+        session = replace(make_session(), session_type="chapter_exam")
+        repo = FakePracticeRepository(sessions=[session], questions=questions)
+        result = make_service(questions=questions, grading=grading, repo=repo).submit(
+            TOKEN, STUDENT, "p1", _answers_for(questions)
+        )
+        assert result.total_score == 99.0
+        assert result.full_score == 100.0
+
+    def test_chapter_exam_pending_not_counted(self) -> None:
+        """考试场景题待复核不计入 → total=80, full=80, pending=1。"""
+        questions = _exam_questions()
+        grading = FakeGradingPort()
+
+        def grade_impl(q, a):
+            if q.question_id == "s1":
+                return GradeResult(
+                    question_id="s1",
+                    status=GradeStatus.PENDING_REVIEW,
+                    is_correct=None,
+                    score=None,
+                    full_score=1.0,
+                    feedback="待人工复核",
+                )
+            return GradeResult(
+                question_id=q.question_id or "",
+                status=GradeStatus.GRADED,
+                is_correct=True,
+                score=1.0,
+                full_score=1.0,
+                feedback="",
+            )
+
+        grading.grade_impl = grade_impl
+        session = replace(make_session(), session_type="chapter_exam")
+        repo = FakePracticeRepository(sessions=[session], questions=questions)
+        result = make_service(questions=questions, grading=grading, repo=repo).submit(
+            TOKEN, STUDENT, "p1", _answers_for(questions)
+        )
+        assert result.total_score == 80.0
+        assert result.full_score == 80.0
+        assert result.pending_review_count == 1
 
     def test_not_found(self) -> None:
         with pytest.raises(NotFoundError):

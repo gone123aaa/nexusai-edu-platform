@@ -344,7 +344,7 @@ X-Mbz-Token: <学员外部 token>
 }
 ```
 
-- 计分口径见 `docs/contracts/ports.md` §4.3：**自主练习为百分制**（满分 100），按字数档位给各题型单题满分：`<1500 字` 选择/代码 4、论述 10、场景 30；`1500–4000 字` 选择/代码 4、论述 8、场景 20；`>4000 字` 选择/代码 3、论述 6、场景 25。批改适配器给 0–1 比例，服务端按档位权重换算为绝对分。**章节考试仍每题满分 1.0**。代码填空按答对空数比例（2 位小数）；主观题 LLM 给 0–1 分；`pending_review` 题不计入 `totalScore`/`fullScore`，单列 `pendingReviewCount`。
+- 计分口径见 `docs/contracts/ports.md` §4.3：**自主练习为百分制**（满分 100），按字数档位给各题型单题满分：`<1500 字` 选择/代码 4、论述 10、场景 30；`1500–4000 字` 选择/代码 4、论述 8、场景 20；`>4000 字` 选择/代码 3、论述 6、场景 25。**章节考试为固定分值百分制**（满分 100）：不定项 2、论述 4、代码填空 20、场景分析 20（题量固定 20/5/1/1，合计 100）。批改适配器给 0–1 比例，服务端按权重换算为绝对分。代码填空按答对空数比例（2 位小数）；主观题 LLM 给 0–1 分；`pending_review` 题不计入 `totalScore`/`fullScore`，单列 `pendingReviewCount`。
 - 某题批改异常标记 `pending_review`，不阻塞其他题（ACC-013）。**LLM 不可用时统一降级**：`grade()` 内部捕获 `LLMUnavailableError`，涉及的主观题按 `pending_review`（`is_correct=None`、`score=None`、`feedback="待人工复核"`）返回，**不返回 `50001`、不中断其他题**（architecture.md §5.3 / ports.md §4.4 / ACC-013）。客观题仍确定性判分，不受 LLM 影响。
 - 因此 `/submit` 的成功响应中可能出现全部主观题 `pending_review` 的情况；`pendingReviewCount` 据实累计，不计入 `totalScore`/`fullScore`。
 

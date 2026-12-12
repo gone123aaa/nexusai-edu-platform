@@ -45,6 +45,7 @@ from contexts.self_practice.domain.ports import (
 from contexts.self_practice.domain.rules import (
     check_duration,
     count_chars,
+    exam_score_weights,
     is_contiguous_selection,
     merge_document,
     remaining_quota,
@@ -320,11 +321,14 @@ class PracticeService:
         if set(answer_map) != expected:
             raise BadRequestError("答案必须覆盖本次会话全部题目")
 
-        # 自主练习百分制（开发者 2026-12-12 指定）：按论述题数反推字数档位，
-        # 给每种题型注入单题满分权重；章节考试不走字数档位，保持每题 1.0。
-        weights = (
-            score_weights_for_questions(questions) if session.session_type == "practice" else None
-        )
+        # 百分制（开发者 2026-12-12 指定）：按会话类型选择单题满分权重。
+        # 自主练习按论述题数反推字数档位；章节考试用固定分值（满分 100）。
+        if session.session_type == "practice":
+            weights = score_weights_for_questions(questions)
+        elif session.session_type == "chapter_exam":
+            weights = exam_score_weights()
+        else:
+            weights = None
 
         graded: list[GradedAnswer] = []
         for question in questions:
