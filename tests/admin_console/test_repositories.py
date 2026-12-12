@@ -150,6 +150,41 @@ def test_conversation_source_isolation_and_sources_passthrough(admin_engine) -> 
         assert repo.find_detail("conv-missing") is None
 
 
+def test_conversation_detail_orders_user_before_assistant_when_same_second(admin_engine) -> None:
+    same_second = datetime(2026, 12, 12, 3, 21, 35, tzinfo=UTC)
+    with Session(admin_engine) as session:
+        # Insert assistant first with a smaller message_id to reproduce MySQL DATETIME truncation
+        session.add_all(
+            [
+                ConversationMessage(
+                    message_id="000-assistant",
+                    conversation_id="conv-same-sec",
+                    user_id=None,
+                    role="assistant",
+                    message="你好！我可以帮你了解课程方向。",
+                    source="sales",
+                    create_time=same_second,
+                ),
+                ConversationMessage(
+                    message_id="zzz-user",
+                    conversation_id="conv-same-sec",
+                    user_id=None,
+                    role="user",
+                    message="你好",
+                    source="sales",
+                    create_time=same_second,
+                ),
+            ]
+        )
+        session.commit()
+
+        repo = SqlConversationRepository(session)
+        detail = repo.find_detail("conv-same-sec")
+        assert detail is not None
+        assert [m.role for m in detail.messages] == ["user", "assistant"]
+        assert [m.message for m in detail.messages] == ["你好", "你好！我可以帮你了解课程方向。"]
+
+
 def test_empty_sources_returns_empty_page(admin_engine) -> None:
     with Session(admin_engine) as session:
         repo = SqlConversationRepository(session)

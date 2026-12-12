@@ -2,7 +2,7 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from contexts.teaching_assistant.domain.models import (
@@ -85,6 +85,7 @@ class SqlAlchemyConversationRepository:
             return ConversationSummaryPage((), page, page_size, int(total))
 
         conversation_ids = [str(row.conversation_id) for row in rows]
+        role_order = case((MessageModel.role == MessageRole.USER, 0), else_=1)
         messages = list(
             self._session.scalars(
                 select(MessageModel)
@@ -93,7 +94,11 @@ class SqlAlchemyConversationRepository:
                     MessageModel.source == TEACHING_SOURCE,
                     MessageModel.conversation_id.in_(conversation_ids),
                 )
-                .order_by(MessageModel.create_time.asc(), MessageModel.message_id.asc())
+                .order_by(
+                    MessageModel.create_time.asc(),
+                    role_order.asc(),
+                    MessageModel.message_id.asc(),
+                )
             )
         )
         grouped_messages: dict[str, list[MessageModel]] = defaultdict(list)
@@ -143,11 +148,16 @@ class SqlAlchemyConversationRepository:
         if not total:
             return None
 
+        role_order = case((MessageModel.role == MessageRole.USER, 0), else_=1)
         rows = list(
             self._session.scalars(
                 select(MessageModel)
                 .where(*base_filter)
-                .order_by(MessageModel.create_time.asc(), MessageModel.message_id.asc())
+                .order_by(
+                    MessageModel.create_time.asc(),
+                    role_order.asc(),
+                    MessageModel.message_id.asc(),
+                )
                 .offset((page - 1) * page_size)
                 .limit(page_size)
             )
