@@ -24,6 +24,7 @@ from contexts.self_practice.domain.rules import (
     is_contiguous_selection,
     merge_document,
     remaining_quota,
+    score_weights_for_questions,
     select_completed,
     sort_videos_by_sort,
     split_shortfall,
@@ -189,6 +190,88 @@ class TestSummarizeScore:
         assert total == 0.0
         assert full == 0.0
         assert pending == 1
+
+
+class TestScoreWeights:
+    @staticmethod
+    def _questions(n_essay: int) -> list[Question]:
+        return [
+            Question(
+                question_id=f"e{i}",
+                video_id="v1",
+                type=QuestionType.SHORT_ANSWER,
+                stem="s",
+                options=[],
+                scenario=None,
+                code=None,
+                reference_answer="答案",
+                explanation="",
+            )
+            for i in range(n_essay)
+        ]
+
+    def test_band1_by_3_essays(self) -> None:
+        weights = score_weights_for_questions(self._questions(3))
+        assert weights is not None
+        assert weights[QuestionType.MULTI_CHOICE] == 4.0
+        assert weights[QuestionType.CODE_FILL] == 4.0
+        assert weights[QuestionType.SHORT_ANSWER] == 10.0
+        assert weights[QuestionType.SCENARIO] == 30.0
+
+    def test_band2_by_4_essays(self) -> None:
+        weights = score_weights_for_questions(self._questions(4))
+        assert weights is not None
+        assert weights[QuestionType.SHORT_ANSWER] == 8.0
+        assert weights[QuestionType.SCENARIO] == 20.0
+
+    def test_band3_by_5_essays(self) -> None:
+        weights = score_weights_for_questions(self._questions(5))
+        assert weights is not None
+        assert weights[QuestionType.MULTI_CHOICE] == 3.0
+        assert weights[QuestionType.SHORT_ANSWER] == 6.0
+        assert weights[QuestionType.SCENARIO] == 25.0
+
+    def test_unknown_count_returns_none(self) -> None:
+        assert score_weights_for_questions(self._questions(0)) is None
+        assert score_weights_for_questions(self._questions(2)) is None
+
+    def test_each_band_full_score_is_100(self) -> None:
+        # 各档按 D-10 题量分布加权后满分恰好 100（代码填空归入选择题分值）。
+        band_counts = {
+            3: {
+                QuestionType.MULTI_CHOICE: 6,
+                QuestionType.CODE_FILL: 4,
+                QuestionType.SHORT_ANSWER: 3,
+                QuestionType.SCENARIO: 1,
+            },
+            4: {
+                QuestionType.MULTI_CHOICE: 7,
+                QuestionType.CODE_FILL: 5,
+                QuestionType.SHORT_ANSWER: 4,
+                QuestionType.SCENARIO: 1,
+            },
+            5: {
+                QuestionType.MULTI_CHOICE: 9,
+                QuestionType.CODE_FILL: 6,
+                QuestionType.SHORT_ANSWER: 5,
+                QuestionType.SCENARIO: 1,
+            },
+        }
+        for essay_count, counts in band_counts.items():
+            weights = score_weights_for_questions(self._questions(essay_count))
+            assert weights is not None
+            full = sum(counts[qtype] * weights[qtype] for qtype in counts)
+            assert full == 100.0
+
+    def test_summarize_uses_full_score_field(self) -> None:
+        weighted = [
+            GradeResult("q1", GradeStatus.GRADED, True, 4.0, 4.0, ""),
+            GradeResult("q2", GradeStatus.GRADED, True, 10.0, 10.0, ""),
+        ]
+        total, full, pending = summarize_score(weighted)
+        assert total == 14.0
+        assert full == 14.0
+        assert pending == 0
 
 
 class TestMergeDocument:

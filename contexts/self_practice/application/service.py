@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from contexts.self_practice.application.dtos import (
@@ -47,6 +48,7 @@ from contexts.self_practice.domain.rules import (
     is_contiguous_selection,
     merge_document,
     remaining_quota,
+    score_weights_for_questions,
     select_completed,
     sort_videos_by_sort,
     split_shortfall,
@@ -318,10 +320,23 @@ class PracticeService:
         if set(answer_map) != expected:
             raise BadRequestError("答案必须覆盖本次会话全部题目")
 
+        # 自主练习百分制（开发者 2026-12-12 指定）：按论述题数反推字数档位，
+        # 给每种题型注入单题满分权重；章节考试不走字数档位，保持每题 1.0。
+        weights = (
+            score_weights_for_questions(questions) if session.session_type == "practice" else None
+        )
+
         graded: list[GradedAnswer] = []
         for question in questions:
             raw = answer_map[question.question_id]
             result = self._grade_one(question, raw)
+            weight = (weights or {}).get(question.type)
+            if weight is not None:
+                result = replace(
+                    result,
+                    score=round(result.score * weight, 2) if result.score is not None else None,
+                    full_score=weight,
+                )
             graded.append(GradedAnswer(question_id=question.question_id, answer=raw, result=result))
 
         total, full, pending = summarize_score([g.result for g in graded])
