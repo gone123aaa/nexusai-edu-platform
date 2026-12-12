@@ -14,12 +14,16 @@ from typing import Annotated
 from fastapi import Depends, Header
 
 from contexts.learning_analytics.application.analytics_service import AnalyticsService
+from contexts.learning_analytics.application.study_time_service import StudyTimeService
 from contexts.learning_analytics.infrastructure.attribution_adapter import (
     LlmAttributionAdapter,
 )
 from contexts.learning_analytics.infrastructure.mbz_adapter import MbzStudyProgressAdapter
 from contexts.learning_analytics.infrastructure.repositories import (
     SqlAlchemyPracticeRecordReader,
+)
+from contexts.learning_analytics.infrastructure.study_time_repository import (
+    SqlAlchemyStudyTimeStore,
 )
 from shared.common.exception.base import InternalError, MbzTokenExpiredError
 from shared.infrastructure.config import Settings, get_settings
@@ -107,3 +111,19 @@ def get_analytics_service(
 
 
 ServiceDep = Annotated[AnalyticsService, Depends(get_analytics_service)]
+
+
+def get_study_time_store(session: SessionDep) -> SqlAlchemyStudyTimeStore:
+    """视频学习秒数端口：基于当前请求的 SQLAlchemy Session。"""
+    return SqlAlchemyStudyTimeStore(session)
+
+
+def get_study_time_service(
+    study_time_store: Annotated[SqlAlchemyStudyTimeStore, Depends(get_study_time_store)],
+    record_reader: Annotated[SqlAlchemyPracticeRecordReader, Depends(get_record_reader)],
+) -> StudyTimeService:
+    """组装学习时长用例（心跳上报 + 汇总）。"""
+    return StudyTimeService(study_time_store=study_time_store, record_reader=record_reader)
+
+
+StudyTimeServiceDep = Annotated[StudyTimeService, Depends(get_study_time_service)]
