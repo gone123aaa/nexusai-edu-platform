@@ -78,6 +78,7 @@ from contexts.teaching_assistant.infrastructure.json_index import (  # noqa: E40
     JsonKnowledgeRetriever,
     build_json_index,
 )
+from shared.common.exception.base import LLMUnavailableError  # noqa: E402
 from shared.infrastructure.config import Settings  # noqa: E402
 from shared.infrastructure.llm.factory import universal_from_settings  # noqa: E402
 from shared.infrastructure.llm.port import LLMPort, LLMResult  # noqa: E402
@@ -475,15 +476,25 @@ class TrackedLLM:
         self.usage = Usage()
 
     def chat(self, messages: list[dict[str, str]], **kwargs: Any) -> LLMResult:
-        started = time.perf_counter()
-        self.usage.calls += 1
-        try:
-            result = self.adapter.chat(messages, **kwargs)
-        finally:
-            self.usage.latency_ms += (time.perf_counter() - started) * 1000
-        self.usage.prompt_tokens += result.prompt_tokens
-        self.usage.completion_tokens += result.completion_tokens
-        return result
+        last_exc: LLMUnavailableError | None = None
+        for attempt in range(3):
+            started = time.perf_counter()
+            self.usage.calls += 1
+            try:
+                result = self.adapter.chat(messages, **kwargs)
+            except LLMUnavailableError as exc:
+                last_exc = exc
+                if attempt == 2:
+                    raise
+                getattr(time, "sleep", lambda _: None)(1.5 * (attempt + 1))
+                continue
+            finally:
+                self.usage.latency_ms += (time.perf_counter() - started) * 1000
+            self.usage.prompt_tokens += result.prompt_tokens
+            self.usage.completion_tokens += result.completion_tokens
+            return result
+        assert last_exc is not None
+        raise last_exc
 
     def stream(self, messages: list[dict[str, str]], **kwargs: Any) -> Iterator[str]:
         # LLMPort.stream exposes text only. Buffer one chat response for exact usage.
