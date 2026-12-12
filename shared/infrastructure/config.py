@@ -22,6 +22,11 @@ class Settings(BaseSettings):
 
     # LLM
     llm_provider: str = "fake"
+    llm_protocol: str = ""
+    llm_api_key: str = ""
+    llm_base_url: str = ""
+    llm_model: str = ""
+    llm_supports_json_mode: bool = True
     deepseek_api_key: str = ""
     deepseek_base_url: str = "https://api.deepseek.com/v1"
     deepseek_model: str = "deepseek-chat"
