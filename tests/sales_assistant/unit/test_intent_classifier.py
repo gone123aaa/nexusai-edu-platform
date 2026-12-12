@@ -118,3 +118,15 @@ def test_classify_treats_blank_hints_as_none() -> None:
     decision = classifier.classify("想学编程", ConversationState("c1"))
 
     assert decision.parent_hint is None
+
+
+def test_intent_prompt_separates_industry_and_career_faq_from_course_intro() -> None:
+    llm = FakeLLMAdapter([json.dumps({"intent": "study_faq"})])
+    classifier = LlmIntentClassifier(llm, tree_port=_TreePort())
+
+    classifier.classify("AI有哪些岗位？哪些前途好？", ConversationState("c1"))
+
+    system_prompt = llm.calls[0][0]["content"]
+    assert "行业岗位" in system_prompt
+    assert "就业" in system_prompt
+    assert "本平台" in system_prompt or "开设" in system_prompt

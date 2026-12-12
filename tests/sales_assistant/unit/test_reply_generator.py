@@ -94,3 +94,21 @@ def test_unknown_intent_falls_back_to_generic_prompt() -> None:
     list(generator.stream_reply(facts))
 
     assert "营销助手" in llm.calls[0][0]["content"]
+
+
+def test_faq_prompt_instructs_partial_fact_answering_without_fabrication() -> None:
+    llm = FakeLLMAdapter(["回答"])
+    generator = LlmReplyGenerator(llm)
+    facts = ChatFacts(
+        intent=Intent.ENROLLMENT_FAQ,
+        message="包就业吗？",
+        state=ConversationState("c1"),
+        faq_hits=(FaqHit("faq-1", "报名后老师能服务多久？", "服务期限直到你就业为止。", 0.58),),
+    )
+
+    list(generator.stream_reply(facts))
+
+    system_prompt = llm.calls[0][0]["content"]
+    assert "部分" in system_prompt
+    assert "不要编造" in system_prompt
+    assert "不要提及" in system_prompt

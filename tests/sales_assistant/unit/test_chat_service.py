@@ -445,3 +445,24 @@ def test_reply_failure_does_not_write_conversation_log() -> None:
         list(prepared.events())
 
     assert harness.log.calls == []
+
+
+def test_study_faq_retrieves_faq_even_after_subject_is_selected() -> None:
+    state = ConversationState("c1", parent_id="1", child_id="11")
+    hits = [FaqHit("faq-ai-roles", "AI有哪些岗位？哪些前途好？", "AI 岗位分三层。", 0.8)]
+    harness = Harness(
+        decision=IntentDecision(Intent.STUDY_FAQ),
+        courses=[CourseCard("c1", "示例课程", 88, "简介")],
+        faq_hits=hits,
+        replier=FakeReplier(["AI 岗位分三层"]),
+        state=state,
+    )
+
+    events = harness.run("AI有哪些岗位？哪些前途好？")
+
+    done = events[-1]
+    assert done.intent is Intent.STUDY_FAQ
+    assert done.sources == tuple(hits)
+    assert done.courses == ()
+    assert harness.catalog.calls == []
+    assert harness.faq.calls == [("AI有哪些岗位？哪些前途好？", 3)]
