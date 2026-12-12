@@ -3,7 +3,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { buildTrendChart, formatDateTime, formatPercent, truncateLabel } from './chartData.js'
+import {
+  buildTrendChart,
+  formatDateTime,
+  formatPercent,
+  resolveEndLabelVisibility,
+  truncateLabel
+} from './chartData.js'
 
 test('formatPercent: 比率转百分比，空值与非法值显示占位符', () => {
   assert.equal(formatPercent(0.6667), '66.7%')
@@ -86,6 +92,40 @@ test('buildTrendChart: 超过 8 门课程折叠为「其他课程」加权正确
   // 两门折叠课程各 4 题、正确率 0.25 → 加权后仍是 25%。
   assert.equal(other.data[0].value, 25)
   assert.equal(other.data[0].count, 8)
+})
+
+test('resolveEndLabelVisibility: 同一结束日期的近距离端点只保留第一个标签', () => {
+  const series = [
+    { name: 'A', isOther: false, data: [null, { date: '2026-12-11', value: 50 }, null] },
+    { name: 'B', isOther: false, data: [{ date: '2026-12-10', value: 75 }, { date: '2026-12-11', value: 53 }] },
+    { name: 'C', isOther: false, data: [{ date: '2026-12-11', value: 80 }] }
+  ]
+
+  assert.deepEqual(resolveEndLabelVisibility(series), [true, false, true])
+})
+
+test('resolveEndLabelVisibility: 结束日期不同或间距足够时都显示', () => {
+  const differentDates = [
+    { name: 'A', isOther: false, data: [{ date: '2026-12-10', value: 50 }] },
+    { name: 'B', isOther: false, data: [{ date: '2026-12-11', value: 50 }] }
+  ]
+  const farApart = [
+    { name: 'A', isOther: false, data: [{ date: '2026-12-11', value: 30 }] },
+    { name: 'B', isOther: false, data: [{ date: '2026-12-11', value: 70 }] }
+  ]
+
+  assert.deepEqual(resolveEndLabelVisibility(differentDates), [true, true])
+  assert.deepEqual(resolveEndLabelVisibility(farApart), [true, true])
+})
+
+test('resolveEndLabelVisibility: 其他课程、空系列与无有效点不显示标签', () => {
+  const series = [
+    { name: '其他课程', isOther: true, data: [{ date: '2026-12-11', value: 50 }] },
+    { name: '空系列', isOther: false, data: [null, null] },
+    { name: '无数据', isOther: false, data: [] }
+  ]
+
+  assert.deepEqual(resolveEndLabelVisibility(series), [false, false, false])
 })
 
 test('buildTrendChart: 空输入与缺日期数据不产生图表', () => {

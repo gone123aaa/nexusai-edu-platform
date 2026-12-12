@@ -20,6 +20,7 @@
 - 验收中发现并修复 2 个前端问题：① 趋势线尾标签（课程名）被画布右边缘裁切 → 新增 `truncateLabel` 并补 node:test；② 首次加载时遮罩下渲染「0 门 / 暂无已判分作答 / 暂无明显薄弱点」，把「还没查到」显示成「结果为否」→ 首次加载改为中立的「正在加载学情数据…」，刷新时才用旧数据 + 遮罩。
 - 外部数据差异：该账号 8 个视频 `progress` 实测全为 `0.0`（`completedVideoCount=0`），与 D-19 R2 记录的 89–99 不符；属外部账号数据变化，本模块按真实值展示，未改代码。
 - 登录会话：上次缓存的 mbz token 对 `getMemberInfo` 有效，但 `loginCredentials` 返回 20001；重新真实登录一次后新 token 通过 `loginCredentials`。这解释了此前浏览器被路由守卫踢回登录页，不是前端缺陷。
+**P8 已完成（2026-12-12，提交 `216d6be` 并推送 `feat/frontend-analytics-trend-connect`，未提 PR）**：开发者反馈趋势图「一点一点的」。根因是 `chartData.js` 对缺失日期填 `null`，而 `index.vue` 用 `connectNulls: false`，稀疏数据下每条课程只剩孤立点。经 4 项确认后改动：① `connectNulls: true`，折线跨过无作答日期连接实际作答点，仍不补造数据；② 保留实际作答点，趋势标题补充「折线跨过无作答日期，仅连接实际作答点」；③ 新增 `resolveEndLabelVisibility`，同一结束日期上端点相差 < 6 个百分点时只保留靠前标签（ECharts `labelLayout` 不作用于 `line.endLabel`，只能自行判断）；④ 同步更新本进度文件口径。`node --test` **10 passed**，`npm run lint` 通过（仅既有 `vue/no-v-html` warning），`npm run build` 通过。已同步 `origin/main` `59e7edc`（他人对该页仅有移动端 CSS 改动，不冲突）。**注意**：在本机从盘符小写（`d:\...`）的 cwd 运行 build，会触发 Vite 6 的 Windows 盘符大小写问题（`SvgIcon` 的 `import.meta.glob` 解析出 `d:/...` 绝对路径）；从 `D:\...` 大写盘符运行即通过，与本次改动无关。
 
 ## 已确认的决策
 
@@ -44,7 +45,7 @@
 | 前端请求 | 学情页只调自己后端，统一走 `src/utils/request/api.js`（自动带 `X-Mbz-Token`、处理 40101）；`mbz.js` 只用于外部系统 | 组长统一回复 2026-12-11 |
 | 页面视觉 | `docs/ui-baseline/` 暂无学情看板截图，延续 `yuejiao-theme.scss` 暖纸色系 | 组长统一回复 2026-12-11 |
 | 前端入口 | 顶部导航 4 项不动，学情看板从「我的课程」内嵌入口进入 | 全员同步 2026-12-11 |
-| 图表方案 | ECharts 折线按课程展示正确率；缺失日期断开、不伪造数据；≤4 门加端点标签，>8 门折叠「其他课程」 | dataviz 技能规则 + 契约 |
+| 图表方案 | ECharts 折线按课程展示正确率；折线跨过缺失日期连接实际作答点，不补造数据；端点标签重叠时自动隐藏，>8 门折叠「其他课程」 | dataviz 技能规则 + 契约 + 用户 2026-12-12 确认 |
 
 ## 本阶段改动的文件
 
@@ -71,9 +72,9 @@
 | `tests/learning_analytics/api/test_dependencies.py` | 新建，装配层测试：阈值来自配置、提示词可读（P4） |
 | `frontend/src/api/analytics.js` | 新建，学情接口封装（`silent: true`，页面自行渲染错误）（P5） |
 | `frontend/mock/analytics.js` | 新建，按冻结契约的 mock 数据（P5） |
-| `frontend/src/views/analytics/chartData.js` | 新建，趋势整理纯函数（分组 / 排序 / 折叠）；P7 新增 `truncateLabel` 修复尾标签裁切 |
-| `frontend/src/views/analytics/chartData.test.js` | 新建，node:test 回归用例；P7 增至 7 条（新增 `truncateLabel`） |
-| `frontend/src/views/analytics/index.vue` | 新建，学情看板页（ECharts 折线 + 画像 + 薄弱点）；P7 首次加载改为中立加载态、端点标签用 `truncateLabel`、grid 右留白 112 |
+| `frontend/src/views/analytics/chartData.js` | 新建，趋势整理纯函数（分组 / 排序 / 折叠）；P7 新增 `truncateLabel` 修复尾标签裁切；P8 新增 `resolveEndLabelVisibility` 防端点标签重叠 |
+| `frontend/src/views/analytics/chartData.test.js` | 新建，node:test 回归用例；P7 增至 7 条（新增 `truncateLabel`），P8 增至 10 条（新增 `resolveEndLabelVisibility` 3 条） |
+| `frontend/src/views/analytics/index.vue` | 新建，学情看板页（ECharts 折线 + 画像 + 薄弱点）；P7 首次加载改为中立加载态、端点标签用 `truncateLabel`、grid 右留白 112；P8 `connectNulls: true` + 端点标签防重叠 + 标题说明 |
 | `frontend/src/router/modules/analytics.js` | 改写，注册 `/analytics`（`requiresAuth`）（P5） |
 | `eval/datasets/learning_analytics/attribution_v1.json` | 新建，薄弱点归因小评估集 11 条（P6） |
 | `eval/runners/analytics_attribution_eval.py` | 新建，归因评估 runner（真实调用、确定性评分、`--rescore` 离线重评分）（P6） |
@@ -94,6 +95,7 @@
 - P6（分支 `feat/analytics-attribution-eval`，已 rebase 到 main `be9b9f0`）：`pytest tests/learning_analytics -q` → **112 passed**（评估测试 16 条）；`ruff check` / `ruff format --check` 对改动文件通过；`--allow-fake --sample-ids attr-001,attr-005` 跑通 CLI（fake 返回非 JSON，正确归类 `invalid_output`）。
 - P6 真实基线（2026-12-11，`LLM_PROVIDER=deepseek`、`DEEPSEEK_MODEL=deepseek-flash`）：11 条 × 1 轮 = **11 次调用**，`callCount=11`（无重试）。指标：`validRate=1.0`、`expectedTopicMentionRate=1.0`（9/9 适用）、`actionableRate=1.0`、`forbiddenViolationRate=0.0`、`failureCount=0`、`meanAttributionChars=60.4545`、`meanLatencyMs=1235.2909`。基线文件：`eval/baselines/learning_analytics/attribution_v1.json`。
 - P7 结束（分支 `feat/analytics-real-e2e`）：`node --test src/views/analytics/chartData.test.js` → **7 passed**；`scripts/check.ps1` 全绿（ruff check PASS / pytest 全量 PASS / lint-imports PASS / 前端 lint PASS / 前端 build PASS，build 仅有既有 chunk 警告）。真实 E2E：mbz 三个接口与 DeepSeek `chat/completions` 均 200，浏览器收到的 JSON 与 curl 一致；7 张状态截图覆盖桌面 / 移动端。
+- P8（2026-12-12，基于 `origin/main` `59e7edc`，提交 `216d6be`）：`pytest tests/learning_analytics -q` → **112 passed**；`node --test src/views/analytics/chartData.test.js` → **10 passed**；`npm run lint` 通过（仅 `SvgIcon/index.vue` 既有 `vue/no-v-html` warning，不属本模块）；`npm run build` 通过（仅既有 chunk >500kB warning；需从大写盘符 cwd 运行，见上）。未运行 `scripts/check.ps1` 全量（本次无后端改动，P7 时已全绿）。
 - 评分修复后重评分命令（**不产生新 LLM 调用**）：`PYTHONUTF8=1 .venv/Scripts/python.exe eval/runners/analytics_attribution_eval.py --rescore --baseline-out eval/baselines/learning_analytics/attribution_v1.json`。
 - `ruff check` / `ruff format`：全部通过（只对本次改动文件执行）。
 - `lint-imports`：`9 kept, 0 broken`。
@@ -126,7 +128,7 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q
 - P6 的「编造课程名」只在课程标题缺失时用书名号 / 引号启发式检查；无引号的编造无法可靠识别，已在 runner docstring 说明。
 - 真实基线只有 11 条 × 1 轮，样本量小；指标反映本次 `deepseek-flash` + 当前提示词，不能外推为长期质量保证。修改提示词 / 模型后需重跑并对照基线。
 - 本地 `.env` 由开发者复制 `.env.example` 后配置；**`.env.example` 当前被写入了真实密钥且处于未提交修改状态**，该文件归组长所有，我不修改也不提交。提交前必须由开发者还原 `.env.example` 为占位符，避免密钥入库。
-- 分支：`feat/analytics-real-e2e`，基于 main `04be15b`；P7 只有 3 个前端文件改动，尚未提交。
+- 分支：`feat/frontend-analytics-trend-connect`，基于 main `59e7edc`；提交 `216d6be` 已推送，待提 PR 合并。
 - P6 的真实基线样本量小（11 条 × 1 轮），只代表当前 `deepseek-flash` + 当前提示词；改提示词 / 模型后需重跑对照。
 - 外部账号视频 `progress` 全为 0 的差异已记录（见 P7），若教研确认是数据问题，应由外部系统修复，本模块不兜底造数。
 - 登录页（`src/views/login/`）在 390×844 下横向溢出，密码框超视口、「注册新账号」被裁切；该文件归组员 5，我只报告，不修改。
@@ -134,7 +136,7 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q
 
 ## 下一步（待开发者授权）
 
-1. P7 收尾已跑过全量 `scripts/check.ps1`：ruff check / pytest（全量）/ lint-imports / 前端 lint / 前端 build 全部 PASS（前端 build 有既有 chunk >500kB 警告）。
-2. P7 改动只有 3 个前端文件：`frontend/src/views/analytics/chartData.js`、`chartData.test.js`、`index.vue`，外加本进度文件。等开发者同意后再 commit / push / 提 PR。
+1. P7 / P8 改动已随 `216d6be` 推送到 `feat/frontend-analytics-trend-connect`；待提 PR 合并到 `main`。
+2. 提交前在最新 main 上跑一次全量 `scripts/check.ps1`（P8 目前只跑了前端 3 项）；P7 当时已全绿。
 3. 提交前提醒：确认 `.env.example` 已还原为占位符，且不 add `.env`。
 4. 若组长 / 开发者要求补充：可把「首次加载 → 加载中 / 刷新保留旧数据」纳入移动端截图回归；P5 入口按钮已在 main。

@@ -62,6 +62,7 @@
                   <span v-if="chartModel.foldedCount">
                     ；仅展示前 8 门课程，「其他课程」为其余课程的加权平均
                   </span>
+                  <span v-if="chartModel.hasData">；折线跨过无作答日期，仅连接实际作答点</span>
                 </p>
               </div>
             </div>
@@ -141,7 +142,13 @@ import { CanvasRenderer } from 'echarts/renderers'
 import SiteHeader from '@/components/SiteHeader.vue'
 import { getStudentOverview } from '@/api/analytics'
 import { useUserStore } from '@/stores/user'
-import { buildTrendChart, formatDateTime, formatPercent, truncateLabel } from './chartData'
+import {
+  buildTrendChart,
+  formatDateTime,
+  formatPercent,
+  resolveEndLabelVisibility,
+  truncateLabel
+} from './chartData'
 
 echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
 
@@ -236,6 +243,7 @@ function formatTooltip(params, model) {
 function buildOption(model) {
   const showLegend = model.series.length > 1
   const showEndLabel = model.series.length <= 4
+  const endLabelFlags = resolveEndLabelVisibility(model.series)
 
   return {
     color: [...SERIES_COLORS, OTHER_COLOR],
@@ -293,11 +301,12 @@ function buildOption(model) {
         data: item.data,
         symbol: 'circle',
         symbolSize: 8,
-        connectNulls: false,
+        // 缺失日期不补点、不补值，只让折线跨过空档连接实际作答点。
+        connectNulls: true,
         lineStyle: { width: 2, color },
         itemStyle: { color, borderColor: '#FFFFFF', borderWidth: 2 },
         endLabel:
-          showEndLabel && !item.isOther
+          showEndLabel && !item.isOther && endLabelFlags[index]
             ? {
                 show: true,
                 // 课程名可能很长，截断后完整名称仍可在 tooltip 中查看。

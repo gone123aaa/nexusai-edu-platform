@@ -2,6 +2,11 @@
 // 输入契约中的 masteryTrend 点，输出 ECharts 需要的日期轴与课程系列。
 const MAX_COURSE_SERIES = 8
 
+// 端点标签防重叠阈值（百分点）：同一结束日期上，两条线的终点值相差小于该值
+// 时视为标签会重叠，只保留排序靠前的标签。ECharts 的 labelLayout 不作用于
+// line.endLabel，因此在这里做确定性判断。
+const END_LABEL_MIN_GAP = 6
+
 /** 把 0–1 比率格式化为百分比，无数据返回「—」。 */
 export function formatPercent(value, digits = 1) {
   if (value === null || value === undefined) return '—'
@@ -76,6 +81,36 @@ export function buildTrendChart(points = []) {
     foldedCount: folded.length,
     hasData: dateList.length > 0
   }
+}
+
+/**
+ * 计算每条系列是否显示右侧端点标签。
+ * 同一结束日期上，若与前一条已保留系列的终点值相差小于 minGap 个百分点，
+ * 判定为会重叠并隐藏；不同日期或间距足够时都保留。「其他课程」不显示标签。
+ */
+export function resolveEndLabelVisibility(series = [], minGap = END_LABEL_MIN_GAP) {
+  const keptByDate = new Map()
+  return series.map((item) => {
+    if (!item || item.isOther) return false
+    const last = lastVisiblePoint(item.data)
+    if (!last) return false
+    const kept = keptByDate.get(last.date) ?? []
+    const overlaps = kept.some((value) => Math.abs(value - last.value) < minGap)
+    if (!overlaps) kept.push(last.value)
+    keptByDate.set(last.date, kept)
+    return !overlaps
+  })
+}
+
+function lastVisiblePoint(data = []) {
+  for (let index = data.length - 1; index >= 0; index -= 1) {
+    const point = data[index]
+    const value = Number(point?.value)
+    if (point && Number.isFinite(value)) {
+      return { value, date: point.date }
+    }
+  }
+  return null
 }
 
 function coursePoint(points, date) {

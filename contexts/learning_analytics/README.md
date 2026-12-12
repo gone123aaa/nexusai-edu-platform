@@ -36,11 +36,11 @@
 | `eval/runners/analytics_attribution_eval.py` | 归因评估 runner：调用真实 LLM、确定性评分、写原始结果与可选基线；`--rescore` 复用已有原始输出离线重评分 | `validate_dataset`、`score_attribution`、`evaluate_sample`、`aggregate_metrics`、`_rescore_existing`、`main` |
 | `frontend/src/api/analytics.js` | 学情看板接口封装（`silent: true`，studentId 经 `encodeURIComponent`） | `getStudentOverview` |
 | `frontend/mock/analytics.js` | 学情看板 Mock：按契约返回画像 / 趋势 / 薄弱点（`VITE_USE_MOCK=true` 生效） | 默认导出 `[{ method, url, handler }]` |
-| `frontend/src/views/analytics/chartData.js` | 图表纯函数：百分比 / 时间格式化、按课程分组趋势、超过 8 门折叠「其他课程」 | `formatPercent`、`formatDateTime`、`buildTrendChart` |
+| `frontend/src/views/analytics/chartData.js` | 图表纯函数：百分比 / 时间格式化、按课程分组趋势、超过 8 门折叠「其他课程」、长课程名截断、端点标签防重叠 | `formatPercent`、`formatDateTime`、`buildTrendChart`、`truncateLabel`、`resolveEndLabelVisibility` |
 | `frontend/src/views/analytics/chartData.test.js` | 图表纯函数 node:test 回归用例 | — |
 | `frontend/src/views/analytics/index.vue` | 学情看板页：画像指标卡、掌握度趋势折线（ECharts）、薄弱点、加载 / 空 / 错误状态 | — |
 | `frontend/src/router/modules/analytics.js` | 学情看板路由 `/analytics`（`requiresAuth`） | 默认导出路由数组 |
-| `docs/contracts/api/analytics.md` | 学情 API 契约（草案 v0.1，待组长冻结） | — |
+| `docs/contracts/api/analytics.md` | 学情 API 契约（已由组长冻结，PR `!19` 合入 main `4d25dd1`） | — |
 | `docs/progress/member4.md` | 本人进度、已确认决策、测试结果、下一步 | — |
 | `contexts/learning_analytics/README.md` | 本索引（原 `开发文档.md`） | — |
 
