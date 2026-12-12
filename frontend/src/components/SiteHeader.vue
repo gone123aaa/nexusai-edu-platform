@@ -4,7 +4,10 @@
     :class="{ 'is-transparent': transparent, 'is-frosted': transparent && frosted }"
   >
     <div class="nav-wrap">
-      <router-link class="brand" to="/">码帮主学院</router-link>
+      <router-link class="brand" to="/">
+        <img class="brand-logo" :src="brandLogo" alt="">
+        <span>码帮主学院</span>
+      </router-link>
       <nav class="main-nav" aria-label="主导航">
         <router-link
           v-for="link in links"
@@ -41,6 +44,7 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import brandLogo from '@/assets/brand-logo.png'
 import { useUserStore } from '@/stores/user'
 
 defineProps({
@@ -113,12 +117,23 @@ async function handleLogout() {
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   font-family: var(--claude-sans);
   justify-self: start;
   font-size: 19px;
   font-weight: 500;
   letter-spacing: 2.5px;
   white-space: nowrap;
+}
+
+.brand-logo {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  display: block;
 }
 
 .main-nav {
@@ -226,7 +241,8 @@ async function handleLogout() {
 }
 
 @media (max-width: 480px) {
-  .brand { font-size: 17px; letter-spacing: 1px; }
+  .brand { font-size: 17px; letter-spacing: 1px; gap: 8px; }
+  .brand-logo { width: 28px; height: 28px; }
   .nickname { max-width: 72px; }
 }
 
