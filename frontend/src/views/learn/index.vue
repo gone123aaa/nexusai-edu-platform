@@ -34,19 +34,29 @@
 
       <section v-else v-loading="loading" class="learn-grid">
         <div class="player-column">
-          <div ref="stageRef" class="video-stage" :class="{ 'is-fullscreen': isFullscreen }">
+          <div
+            ref="stageRef"
+            class="video-stage"
+            :class="{ 'is-fullscreen': isFullscreen, 'is-paused': isVideoPaused }"
+            @contextmenu.prevent
+          >
             <video
               v-if="activeVideoUrl"
               ref="videoRef"
               :key="activeVideoUrl"
-              class="video-player"
+              class="video-source-hidden"
               :src="activeVideoUrl"
-              controls
               playsinline
               webkit-playsinline="true"
-              preload="metadata"
+              preload="auto"
               referrerpolicy="no-referrer"
+              controlslist="nodownload noplaybackrate noremoteplayback"
+              disablepictureinpicture
+              disableremoteplayback
+              @contextmenu.prevent
               @loadedmetadata="handleLoadedMetadata"
+              @loadeddata="drawVideoFrame"
+              @canplay="drawVideoFrame"
               @timeupdate="handleTimeUpdate"
               @play="handleVideoPlay"
               @pause="handleVideoPause"
@@ -54,9 +64,33 @@
               @ended="handleVideoEnded"
               @error="handleVideoError"
             />
+            <canvas
+              v-if="activeVideoUrl"
+              ref="canvasRef"
+              class="video-canvas"
+              @contextmenu.prevent
+            />
             <div v-else class="video-placeholder">
               <el-icon class="placeholder-icon"><VideoPlay /></el-icon>
               <p>{{ videoStatusText }}</p>
+            </div>
+
+            <div
+              v-if="activeVideoUrl"
+              class="video-click-shield"
+              @click="togglePlay"
+              @dblclick="toggleFullscreen"
+              @contextmenu.prevent
+            >
+              <button
+                v-if="isVideoPaused"
+                type="button"
+                class="center-play-btn"
+                aria-label="播放视频"
+                @click.stop="togglePlay"
+              >
+                <el-icon><VideoPlay /></el-icon>
+              </button>
             </div>
 
             <danmaku-overlay
@@ -76,6 +110,76 @@
                 </button>
               </div>
             </transition>
+
+            <div v-if="activeVideoUrl" class="custom-controls" @click.stop>
+              <div class="seek-row">
+                <input
+                  type="range"
+                  class="seek-slider"
+                  min="0"
+                  :max="videoDuration || 0"
+                  step="0.1"
+                  :value="currentTime"
+                  :style="{ '--seek-pct': `${seekPercent}%` }"
+                  aria-label="播放进度"
+                  @input="handleSeekInput"
+                  @change="handleSeekCommit"
+                >
+              </div>
+              <div class="ctrl-row">
+                <div class="ctrl-left">
+                  <button
+                    type="button"
+                    class="ctrl-btn"
+                    :aria-label="isVideoPaused ? '播放' : '暂停'"
+                    @click="togglePlay"
+                  >
+                    <el-icon><VideoPlay v-if="isVideoPaused" /><VideoPause v-else /></el-icon>
+                  </button>
+                  <span class="ctrl-time">
+                    {{ formatVideoDuration(currentTime) }} / {{ formatVideoDuration(videoDuration) }}
+                  </span>
+                </div>
+                <div class="ctrl-right">
+                  <button
+                    type="button"
+                    class="ctrl-btn ctrl-text-btn"
+                    title="切换倍速"
+                    @click="cyclePlaybackRate"
+                  >
+                    {{ playbackRate }}x
+                  </button>
+                  <div class="volume-wrap">
+                    <button
+                      type="button"
+                      class="ctrl-btn"
+                      :aria-label="isMuted ? '取消静音' : '静音'"
+                      @click="toggleMute"
+                    >
+                      <el-icon><Mute v-if="isMuted || volume === 0" /><Microphone v-else /></el-icon>
+                    </button>
+                    <input
+                      type="range"
+                      class="volume-slider"
+                      min="0"
+                      max="1"
+                      step="0.05"
+                      :value="isMuted ? 0 : volume"
+                      aria-label="音量"
+                      @input="handleVolumeInput"
+                    >
+                  </div>
+                  <button
+                    type="button"
+                    class="ctrl-btn"
+                    :aria-label="isFullscreen ? '退出全屏' : '全屏'"
+                    @click="toggleFullscreen"
+                  >
+                    <el-icon><FullScreen /></el-icon>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div v-if="activeVideo" class="danmaku-bar">
@@ -255,7 +359,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, FullScreen, VideoPlay } from '@element-plus/icons-vue'
+import { ArrowLeft, FullScreen, Microphone, Mute, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import SiteHeader from '@/components/SiteHeader.vue'
 import DanmakuOverlay from './components/DanmakuOverlay.vue'
 import { getFrontVideoList, getPlayAuth, getUsersCourseList } from '@/api/mbz'
@@ -302,11 +406,25 @@ const playbackRate = ref(1)
 const autoAdvance = ref(true)
 const activeNoteTab = ref('summary')
 const videoRef = ref(null)
+const canvasRef = ref(null)
 const stageRef = ref(null)
 const danmakuRef = ref(null)
+let renderRafId = null
+let renderVfcId = null
+let renderVfcVideo = null
 
-// Fullscreen state
+// Custom player controls state
 const isFullscreen = ref(false)
+const currentTime = ref(0)
+const videoDuration = ref(0)
+const volume = ref(1)
+const isMuted = ref(false)
+const isSeeking = ref(false)
+
+const seekPercent = computed(() => {
+  if (!videoDuration.value || videoDuration.value <= 0) return 0
+  return Math.min(100, Math.max(0, (currentTime.value / videoDuration.value) * 100))
+})
 
 // Resume playback state
 const progressMap = ref({})
@@ -512,6 +630,7 @@ function showResumeBanner(seconds) {
 }
 
 function restartFromBeginning() {
+  currentTime.value = 0
   if (videoRef.value) {
     videoRef.value.currentTime = 0
     danmakuRef.value?.reset(0)
@@ -561,6 +680,58 @@ async function handleSendDanmaku() {
   }
 }
 
+function togglePlay() {
+  const el = videoRef.value
+  if (!el) return
+  if (el.paused) {
+    el.play().catch(() => {})
+  } else {
+    el.pause()
+  }
+}
+
+function handleSeekInput(event) {
+  isSeeking.value = true
+  currentTime.value = Number(event.target.value) || 0
+}
+
+function handleSeekCommit(event) {
+  const target = Number(event.target.value) || 0
+  isSeeking.value = false
+  currentTime.value = target
+  if (videoRef.value) {
+    videoRef.value.currentTime = target
+  }
+}
+
+function toggleMute() {
+  const el = videoRef.value
+  if (!el) return
+  isMuted.value = !isMuted.value
+  el.muted = isMuted.value
+  if (!isMuted.value && volume.value === 0) {
+    volume.value = 0.7
+    el.volume = 0.7
+  }
+}
+
+function handleVolumeInput(event) {
+  const val = Math.min(1, Math.max(0, Number(event.target.value) || 0))
+  volume.value = val
+  isMuted.value = val === 0
+  if (videoRef.value) {
+    videoRef.value.volume = val
+    videoRef.value.muted = isMuted.value
+  }
+}
+
+function cyclePlaybackRate() {
+  const rates = [1, 1.25, 1.5, 2]
+  const idx = rates.indexOf(Number(playbackRate.value))
+  playbackRate.value = rates[(idx + 1) % rates.length]
+  applyPlaybackRate()
+}
+
 function handleFullscreenChange() {
   isFullscreen.value = Boolean(document.fullscreenElement)
 }
@@ -581,18 +752,94 @@ async function toggleFullscreen() {
   }
 }
 
+function drawVideoFrame() {
+  const video = videoRef.value
+  const canvas = canvasRef.value
+  if (!video || !canvas || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+    return
+  }
+  if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+    canvas.width = video.videoWidth
+    canvas.height = video.videoHeight
+  }
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+  }
+}
+
+function clearCanvasFrame() {
+  const canvas = canvasRef.value
+  if (!canvas) return
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+  }
+}
+
+function stopRenderLoop() {
+  if (renderRafId !== null) {
+    cancelAnimationFrame(renderRafId)
+    renderRafId = null
+  }
+  if (renderVfcId !== null && renderVfcVideo?.cancelVideoFrameCallback) {
+    try {
+      renderVfcVideo.cancelVideoFrameCallback(renderVfcId)
+    } catch {
+      // Ignore if video detached
+    }
+  }
+  renderVfcId = null
+  renderVfcVideo = null
+}
+
+function startRenderLoop() {
+  stopRenderLoop()
+  const video = videoRef.value
+  if (!video) return
+
+  if (typeof video.requestVideoFrameCallback === 'function') {
+    renderVfcVideo = video
+    const stepVfc = () => {
+      drawVideoFrame()
+      if (videoRef.value === video && !video.paused && !video.ended) {
+        renderVfcId = video.requestVideoFrameCallback(stepVfc)
+      } else {
+        renderVfcId = null
+        renderVfcVideo = null
+      }
+    }
+    renderVfcId = video.requestVideoFrameCallback(stepVfc)
+    return
+  }
+
+  const stepRaf = () => {
+    drawVideoFrame()
+    if (videoRef.value === video && !video.paused && !video.ended) {
+      renderRafId = requestAnimationFrame(stepRaf)
+    } else {
+      renderRafId = null
+    }
+  }
+  renderRafId = requestAnimationFrame(stepRaf)
+}
+
 async function selectVideo(video) {
   if (!video) return
   if (activeVideo.value && activeVideo.value.id !== video.id) {
     persistCurrentProgress(true)
   }
 
+  stopRenderLoop()
+  clearCanvasFrame()
   clearResumeBanner()
   activeVideo.value = video
   activeNoteTab.value = video.summary ? 'summary' : 'document'
   videoStatusText.value = '正在加载视频地址...'
   activeVideoUrl.value = ''
   isVideoPaused.value = true
+  currentTime.value = 0
+  videoDuration.value = Number(video.duration) || 0
 
   const saved = progressMap.value[video.id]
   const savedPos = Number(saved?.positionSeconds || 0)
@@ -617,9 +864,15 @@ function handleLoadedMetadata() {
   applyPlaybackRate()
   const el = videoRef.value
   if (!el) return
+  el.volume = volume.value
+  el.muted = isMuted.value
+  if (Number.isFinite(el.duration) && el.duration > 0) {
+    videoDuration.value = el.duration
+  }
   const target = pendingResumeSeconds.value
   if (target >= 3 && (!el.duration || el.duration - target > 5)) {
     el.currentTime = target
+    currentTime.value = target
     danmakuRef.value?.reset(target)
     showResumeBanner(target)
   }
@@ -629,22 +882,30 @@ function handleLoadedMetadata() {
 function handleTimeUpdate() {
   const el = videoRef.value
   if (!el) return
+  if (!isSeeking.value) {
+    currentTime.value = Number(el.currentTime) || 0
+  }
   danmakuRef.value?.syncTime(el.currentTime)
   persistCurrentProgress(false)
 }
 
 function handleVideoPlay() {
   isVideoPaused.value = false
+  drawVideoFrame()
+  startRenderLoop()
 }
 
 function handleVideoPause() {
   isVideoPaused.value = true
+  stopRenderLoop()
+  drawVideoFrame()
   persistCurrentProgress(true)
 }
 
 function handleVideoSeeked() {
   const el = videoRef.value
   if (!el) return
+  drawVideoFrame()
   danmakuRef.value?.reset(el.currentTime)
   persistCurrentProgress(true)
 }
@@ -754,6 +1015,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  stopRenderLoop()
   persistCurrentProgress(true)
   clearResumeBanner()
   document.removeEventListener('fullscreenchange', handleFullscreenChange)
@@ -852,7 +1114,7 @@ onBeforeUnmount(() => {
 .resume-toast {
   position: absolute;
   left: 16px;
-  bottom: 56px;
+  bottom: 68px;
   z-index: 4;
   display: inline-flex;
   align-items: center;
@@ -986,11 +1248,155 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
 }
-.video-player {
+.video-source-hidden {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0.001;
+  pointer-events: none;
+  user-select: none;
+}
+.video-canvas {
   width: 100%;
   height: 100%;
   display: block;
+  object-fit: contain;
   background: #000000;
+  pointer-events: none;
+  user-select: none;
+}
+.video-click-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  user-select: none;
+}
+.center-play-btn {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 72%);
+  background: rgb(15 23 42 / 58%);
+  color: #ffffff;
+  font-size: 32px;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: transform 0.16s ease, background-color 0.16s ease;
+}
+.center-play-btn:hover {
+  transform: scale(1.06);
+  background: rgb(37 99 235 / 82%);
+}
+.custom-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  padding: 20px 14px 10px;
+  background: linear-gradient(180deg, transparent 0%, rgb(0 0 0 / 78%) 100%);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.video-stage:hover .custom-controls,
+.video-stage:focus-within .custom-controls,
+.video-stage.is-paused .custom-controls {
+  opacity: 1;
+}
+.seek-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.seek-slider {
+  width: 100%;
+  height: 5px;
+  margin: 0;
+  appearance: none;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    #3b82f6 0%,
+    #3b82f6 var(--seek-pct, 0%),
+    rgb(255 255 255 / 32%) var(--seek-pct, 0%),
+    rgb(255 255 255 / 32%) 100%
+  );
+  cursor: pointer;
+  outline: none;
+}
+.seek-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 4px rgb(0 0 0 / 45%);
+  cursor: pointer;
+}
+.ctrl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ctrl-left,
+.ctrl-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #f8fafc;
+  font-size: 18px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.ctrl-btn:hover {
+  background: rgb(255 255 255 / 16%);
+  color: #ffffff;
+}
+.ctrl-text-btn {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 8px;
+}
+.ctrl-time {
+  color: #e2e8f0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.volume-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.volume-slider {
+  width: 64px;
+  height: 4px;
+  accent-color: #3b82f6;
+  cursor: pointer;
+}
+@media (hover: none) {
+  .custom-controls {
+    opacity: 1;
+  }
 }
 .video-placeholder {
   position: absolute;
