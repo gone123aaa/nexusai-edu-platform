@@ -5,6 +5,7 @@ from urllib.parse import unquote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
 
+from contexts.admin_console.application.danmaku_service import AdminDanmakuService
 from contexts.admin_console.application.document_import_service import (
     MAX_PDF_BYTES,
     AdminDocumentImportService,
@@ -25,6 +26,7 @@ from contexts.admin_console.interface.dependencies import (
     get_auth_service,
     get_conversation_service,
     get_course_service,
+    get_danmaku_service,
     get_document_import_service,
     get_lead_service,
     get_question_service,
@@ -32,6 +34,7 @@ from contexts.admin_console.interface.dependencies import (
 from contexts.admin_console.interface.schemas import (
     ConversationListQuery,
     CourseListQuery,
+    DanmakuListQuery,
     DocumentDraftUpdateRequest,
     DocumentListQuery,
     DocumentPublishRequest,
@@ -259,3 +262,29 @@ def publish_document(
             confirmed=body.confirmed,
         )
     )
+
+
+@router.get("/danmaku")
+def list_danmaku(
+    query: Annotated[DanmakuListQuery, Query()],
+    _claims: CourseReader,
+    service: Annotated[AdminDanmakuService, Depends(get_danmaku_service)],
+) -> dict:
+    return ok(
+        service.list_danmaku(
+            course_id=query.course_id,
+            video_id=query.video_id,
+            keyword=query.keyword,
+            page=query.page,
+            page_size=query.page_size,
+        )
+    )
+
+
+@router.delete("/danmaku/{danmaku_id}")
+def delete_danmaku(
+    danmaku_id: str,
+    _claims: CourseReader,
+    service: Annotated[AdminDanmakuService, Depends(get_danmaku_service)],
+) -> dict:
+    return ok(service.delete_danmaku(danmaku_id))

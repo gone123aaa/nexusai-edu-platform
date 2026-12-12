@@ -49,6 +49,12 @@ const adminRoutes = [
         meta: { title: '知识库导入' }
       },
       {
+        path: 'danmaku',
+        name: 'danmaku',
+        component: () => import('../views/Danmaku.vue'),
+        meta: { title: '弹幕管理', module: 'courses' }
+      },
+      {
         path: 'profile',
         name: 'AdminProfile',
         component: () => import('../views/Profile.vue'),

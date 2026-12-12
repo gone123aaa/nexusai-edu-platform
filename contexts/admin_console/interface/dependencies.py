@@ -9,6 +9,7 @@ from typing import Annotated
 
 from fastapi import Depends, Header
 
+from contexts.admin_console.application.danmaku_service import AdminDanmakuService
 from contexts.admin_console.application.document_import_service import AdminDocumentImportService
 from contexts.admin_console.application.services import (
     AdminAuthService,
@@ -23,6 +24,7 @@ from contexts.admin_console.infrastructure.auth_adapter import (
     JwtTokenIssuer,
 )
 from contexts.admin_console.infrastructure.course_adapter import MbzCourseCatalogAdapter
+from contexts.admin_console.infrastructure.danmaku_repository import SqlDanmakuRepository
 from contexts.admin_console.infrastructure.repositories import (
     SqlAdminUserRepository,
     SqlConversationRepository,
@@ -88,6 +90,10 @@ def get_lead_service(session: SessionDep) -> AdminLeadService:
 
 def get_conversation_service(session: SessionDep) -> AdminConversationService:
     return AdminConversationService(SqlConversationRepository(session))
+
+
+def get_danmaku_service(session: SessionDep) -> AdminDanmakuService:
+    return AdminDanmakuService(SqlDanmakuRepository(session))
 
 
 @lru_cache(maxsize=4)

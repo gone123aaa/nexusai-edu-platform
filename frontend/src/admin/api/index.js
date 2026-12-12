@@ -98,3 +98,11 @@ export function publishDocument(jobId, revision, confirmed) {
     timeout: 180000
   })
 }
+
+export function fetchDanmakuList(params) {
+  return request({ url: '/danmaku', method: 'get', params })
+}
+
+export function deleteDanmaku(danmakuId) {
+  return request({ url: `/danmaku/${encodeURIComponent(danmakuId)}`, method: 'delete' })
+}

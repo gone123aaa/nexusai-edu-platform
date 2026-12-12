@@ -23,6 +23,9 @@
         <el-menu-item index="documents">
           <span>知识库导入</span>
         </el-menu-item>
+        <el-menu-item v-if="store.can('courses')" index="danmaku">
+          <span>弹幕管理</span>
+        </el-menu-item>
         <el-menu-item index="AdminProfile">
           <span>账号信息</span>
         </el-menu-item>

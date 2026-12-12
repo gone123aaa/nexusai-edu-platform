@@ -41,6 +41,11 @@ export default defineConfig(({ mode }) => {
           target: mbzApiTarget,
           changeOrigin: true,
           secure: true
+        },
+        '/eduvod': {
+          target: mbzApiTarget,
+          changeOrigin: true,
+          secure: true
         }
       }
     },

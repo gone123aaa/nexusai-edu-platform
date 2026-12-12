@@ -6,20 +6,23 @@
         <h1>我的课程</h1>
       </header>
 
-      <dl class="metrics" aria-label="课程概览">
-        <div class="metric">
-          <dt>已开通课程</dt>
-          <dd><strong>{{ total }}</strong> 门</dd>
-        </div>
-        <div class="metric">
-          <dt>本页总课时</dt>
-          <dd><strong>{{ totalLessons }}</strong> 课时</dd>
-        </div>
-        <div class="metric">
-          <dt>本页总时长</dt>
-          <dd><strong>{{ totalMinutes }}</strong> 分钟</dd>
-        </div>
-      </dl>
+      <div class="metrics-bar">
+        <dl class="metrics" aria-label="课程概览">
+          <div class="metric">
+            <dt>已开通课程</dt>
+            <dd><strong>{{ total }}</strong> 门</dd>
+          </div>
+          <div class="metric">
+            <dt>本页总课时</dt>
+            <dd><strong>{{ totalLessons }}</strong> 课时</dd>
+          </div>
+          <div class="metric">
+            <dt>本页总时长</dt>
+            <dd><strong>{{ totalMinutes }}</strong> 分钟</dd>
+          </div>
+        </dl>
+        <el-button class="accent-btn assistant-btn" @click="router.push('/chat')">智能助教</el-button>
+      </div>
 
       <section v-loading="loading" class="course-list" aria-label="已开通课程列表" :aria-busy="loading">
         <div v-if="errorMessage" class="result-state">
@@ -51,12 +54,7 @@
                 <li>更新于 {{ formatDate(item.gmtModified) }}</li>
               </ul>
               <div class="actions course-actions">
-                <el-button type="primary" @click="openExternalCourse(item.id)">开始学习</el-button>
-                <el-button class="accent-btn" @click="router.push('/chat')">智能助教</el-button>
-                <el-button @click="router.push({ path: '/practice', query: { courseId: String(item.id) } })">自主练习</el-button>
-                <el-button @click="router.push({ path: '/exam', query: { courseId: String(item.id) } })">章节考试</el-button>
-                <el-button @click="router.push('/practice/history')">练习记录</el-button>
-                <el-button @click="router.push('/analytics')">学情看板</el-button>
+                <el-button type="primary" @click="openCoursePlayer(item)">开始学习</el-button>
                 <el-button @click="openDetails(item)">课程简介</el-button>
               </div>
             </div>
@@ -166,8 +164,11 @@ function openDetails(course) {
   drawerVisible.value = true
 }
 
-function openExternalCourse(courseId) {
-  window.open(`https://www.mbz-edu.cn/player/${encodeURIComponent(String(courseId))}`, '_blank', 'noopener,noreferrer')
+function openCoursePlayer(course) {
+  router.push({
+    path: `/learn/${encodeURIComponent(String(course.id))}`,
+    query: { title: course.title || '课程学习' }
+  })
 }
 
 onMounted(() => {
@@ -200,7 +201,7 @@ h1 { margin: 0; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; line-heig
 .subtitle { color: var(--claude-muted); line-height: 1.6; font-size: 14px; margin-top: 10px; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .actions .el-button { margin: 0; }
-.metrics {
+.metrics-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -209,6 +210,14 @@ h1 { margin: 0; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; line-heig
   padding: 18px 0 24px;
   border-bottom: 1px solid var(--claude-border);
 }
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 36px;
+  margin: 0;
+  padding: 0;
+}
 .metric {
   display: flex;
   align-items: baseline;
@@ -216,10 +225,12 @@ h1 { margin: 0; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; line-heig
   padding: 0;
   background: transparent;
   border: none;
+  line-height: 1.2;
 }
 .metric dt { color: var(--claude-muted); font-size: 13px; }
 .metric dd { margin: 0; color: var(--claude-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .metric strong { color: var(--claude-ink); font-size: 20px; font-weight: 500; }
+.assistant-btn { margin: 0; }
 .course-list { display: flex; flex-direction: column; min-height: 220px; }
 .course-card {
   display: grid;
@@ -284,15 +295,15 @@ h1 { margin: 0; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; line-heig
 }
 .course-meta li + li::before { content: '·'; margin-right: 14px; }
 .course-actions { margin-top: 24px; padding-top: 0; border-top: none; }
-.course-actions .accent-btn {
+.accent-btn {
   background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
   border-color: transparent;
   color: #ffffff;
   box-shadow: 0 4px 14px rgb(37 99 235 / 24%);
 }
-.course-actions .accent-btn:not(.is-disabled):hover,
-.course-actions .accent-btn:not(.is-disabled):focus,
-.course-actions .accent-btn:not(.is-disabled):active {
+.accent-btn:not(.is-disabled):hover,
+.accent-btn:not(.is-disabled):focus,
+.accent-btn:not(.is-disabled):active {
   background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%);
   border-color: transparent;
   color: #ffffff;
@@ -321,6 +332,6 @@ h1 { margin: 0; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; line-heig
   }
 }
 @media (max-width: 480px) {
-  .metrics { gap: 10px 16px; }
+  .metrics-bar, .metrics { gap: 10px 16px; }
 }
 </style>

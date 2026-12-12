@@ -28,6 +28,12 @@ export const constantRoutes = [
     meta: { title: '我的课程', requiresAuth: true }
   },
   {
+    path: '/learn/:courseId',
+    name: 'CourseLearn',
+    component: () => import('@/views/learn/index.vue'),
+    meta: { title: '课程学习', requiresAuth: true }
+  },
+  {
     path: '/ucenter',
     name: 'Ucenter',
     component: () => import('@/views/ucenter/index.vue'),

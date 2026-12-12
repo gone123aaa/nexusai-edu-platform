@@ -87,7 +87,11 @@ function formatDate(value) {
 
 function openExternalCourse() {
   if (!props.course?.id) return
-  window.open(`https://www.mbz-edu.cn/player/${encodeURIComponent(String(props.course.id))}`, '_blank', 'noopener,noreferrer')
+  emit('close')
+  router.push({
+    path: `/learn/${encodeURIComponent(String(props.course.id))}`,
+    query: { title: props.course.title || '课程学习' }
+  })
 }
 
 function goTeachingAssistant() {

@@ -87,10 +87,21 @@ class DocumentListQuery(BaseModel):
     target: Literal["teaching", "sales"] | None = None
 
 
+class DanmakuListQuery(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    course_id: str | None = Field(default=None, alias="courseId")
+    video_id: str | None = Field(default=None, alias="videoId")
+    keyword: str | None = None
+    page: int = Field(default=1, ge=1)
+    page_size: int = Field(default=20, ge=1, le=100, alias="pageSize")
+
+
 __all__ = [
     "AdminRole",
     "ConversationListQuery",
     "CourseListQuery",
+    "DanmakuListQuery",
     "DocumentDraftUpdateRequest",
     "DocumentListQuery",
     "DocumentPublishRequest",
