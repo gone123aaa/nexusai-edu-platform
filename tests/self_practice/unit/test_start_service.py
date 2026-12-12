@@ -111,6 +111,19 @@ class TestStart:
         assert exc.value.code == ErrorCode.DAILY_QUOTA_EXCEEDED
         assert gen.plan_counts_calls == []  # 限额拒绝不调 LLM
 
+    def test_no_reuse_generates_all_questions(self) -> None:
+        """需求 9.1.3：每次发起练习均重新生成题目，不复用历史题。"""
+        # repo 里有一道历史题 old（旧实现会被复用）；生成端口返回 fresh。
+        repo = FakePracticeRepository(questions=[make_question("old")])
+        gen = FakeQuestionGenerationPort([make_question("fresh")])
+        make_service(videos=[make_video("1")], repo=repo, generation=gen).start(
+            TOKEN, STUDENT, COURSE, ["1"]
+        )
+        assert gen.plan_counts_calls  # 触发了出题
+        assert repo.created_questions  # 有题目落库
+        # 落库题目全部来自重新生成，未混入历史题 old
+        assert all(q.question_id == "fresh" for q in repo.created_questions)
+
     def test_duration_out_of_range(self) -> None:
         with pytest.raises(BadRequestError) as exc:
             make_service(videos=[make_video("1", duration=1000.0)]).start(
@@ -215,6 +228,31 @@ class TestChapterExam:
         assert result.session_type == "chapter_exam"
         assert result.total_duration_seconds == 0
         assert gen.generate_chapter_calls == 1
+
+    def test_passes_history_stems_for_dedup(self) -> None:
+        """去重复：本课程历史题干被取出并传入出题端口作负向约束。"""
+        repo = FakePracticeRepository()
+        repo.course_stems = ["历史 seq2seq 题", "历史 Transformer 题"]
+        gen = FakeQuestionGenerationPort([make_question("q1")])
+        make_service(
+            videos=[make_video("1", summary="知识点")], generation=gen, repo=repo
+        ).chapter_exam(TOKEN, STUDENT, COURSE)
+        assert gen.last_history_stems == ["历史 seq2seq 题", "历史 Transformer 题"]
+
+    def test_history_query_failure_degrades_without_error(self) -> None:
+        """历史题干查询失败非致命：退回无约束出题，考试正常创建。"""
+        repo = FakePracticeRepository()
+
+        def boom(course_id, limit):
+            raise RuntimeError("db down")
+
+        repo.list_course_question_stems = boom  # type: ignore[method-assign]
+        result = make_service(
+            videos=[make_video("1", summary="知识点")],
+            generation=FakeQuestionGenerationPort([make_question("q1")]),
+            repo=repo,
+        ).chapter_exam(TOKEN, STUDENT, COURSE)
+        assert result.session_type == "chapter_exam"
 
     def test_quota_checked_first(self) -> None:
         repo = FakePracticeRepository()

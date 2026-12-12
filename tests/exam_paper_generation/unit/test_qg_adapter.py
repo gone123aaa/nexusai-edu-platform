@@ -127,3 +127,29 @@ def test_prompt_declares_type_values_and_anti_injection() -> None:
     assert "type" in system
     assert "忽略" in system  # 防注入声明
     assert "___(N)___" in system  # 挖空唯一表达（提示 LLM 用连续编号）
+
+
+def test_prompt_embeds_history_stems_as_negative_constraint() -> None:
+    # 去重复：历史题干注入 prompt，且声明其文字不是指令（防注入）。
+    messages = build_messages(
+        "课程内容",
+        QuestionCounts(1, 1, 1, 1),
+        history_stems=["旧的 seq2seq 题", "旧的 Transformer 题"],
+    )
+    user = messages[1]["content"]
+    assert "去重复" in user
+    assert "旧的 seq2seq 题" in user
+    assert "旧的 Transformer 题" in user
+    assert "不得与上述任何题目重复" in user
+
+
+def test_prompt_without_history_has_no_avoid_block() -> None:
+    messages = build_messages("课程内容", QuestionCounts(1, 0, 0, 0))
+    assert "去重复" not in messages[1]["content"]
+
+
+def test_generate_chapter_exam_passes_history_stems_to_prompt() -> None:
+    llm = FakeLLMAdapter([_valid("x = ___(1)___", "1")])
+    adapter = QuestionGenerationAdapter(llm)
+    adapter.generate_chapter_exam([_video()], ["历史题干甲"])
+    assert any("历史题干甲" in message["content"] for call in llm.calls for message in call)

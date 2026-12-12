@@ -52,7 +52,6 @@ from contexts.self_practice.domain.rules import (
     score_weights_for_questions,
     select_completed,
     sort_videos_by_sort,
-    split_shortfall,
     summarize_score,
 )
 from shared.common.exception.base import (
@@ -183,8 +182,8 @@ class PracticeService:
         counts = self._generation.plan_counts(count_chars(document))
         video_ids = [v.video_id for v in with_content]
 
-        # D-09：先按题型复用历史 active/practice 题，缺口才新生成。
-        # 复用数量与生成数量合计严格受 counts 控制，避免每个视频都传全量 counts
+        # 需求 9.1.3 / FR-017：每次发起练习均重新生成题目，不复用历史题（D-09 复用策略已废弃）。
+        # 全部题量按视频轮询分摊，每次只传该视频应出的题量，避免每视频传全量 counts
         # 造成 N 倍题量（D-10）。
         questions: list[Question] = []
         for qtype, planned in (
@@ -195,13 +194,7 @@ class PracticeService:
         ):
             if planned <= 0:
                 continue
-            reusable = self._repo.find_reusable_questions(video_ids, qtype, planned)
-            questions.extend(reusable)
-            shortfall = split_shortfall(len(reusable), planned)
-            if shortfall <= 0:
-                continue
-            # 缺口按视频轮询分摊，每次只传该视频应出的题量。
-            allocation = self._allocate_shortfall(shortfall, len(with_content))
+            allocation = self._allocate_shortfall(planned, len(with_content))
             for video, amount in zip(with_content, allocation, strict=True):
                 if amount <= 0:
                     continue
@@ -258,8 +251,15 @@ class PracticeService:
         if not with_summary:
             raise BadRequestError("该课程暂无可考内容", code=ErrorCode.EXAM_NO_CONTENT)
 
+        # 去重复：取本课程历史题干注入出题 prompt 作负向约束，避免同素材多次
+        # 出题趋同（同题干/同选项）。非致命：查询失败则退回无约束出题。
         try:
-            questions = self._generation.generate_chapter_exam(with_summary)
+            history_stems = self._repo.list_course_question_stems(course_id, 50)
+        except Exception:
+            _logger.warning("查询历史题干失败，跳过去重复：course_id=%s", course_id)
+            history_stems = []
+        try:
+            questions = self._generation.generate_chapter_exam(with_summary, history_stems)
         except LLMUnavailableError:
             raise
         except Exception as exc:

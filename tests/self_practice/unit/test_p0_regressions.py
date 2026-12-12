@@ -73,9 +73,9 @@ def make_service(videos, *, repo, generation, threshold=80.0):
     )
 
 
-def test_start_uses_reuse_and_caps_total_questions() -> None:
-    # 两个视频，计划每类 1（共 4 题）。复用 1 道不定项后，缺口 3 按视频分摊，
-    # 总题量必须仍是 4，而不是每个视频都生成全量 counts 造成 8 题。
+def test_start_generates_all_questions_and_caps_total() -> None:
+    # 需求 9.1.3：不复用历史题，全部重新生成。两个视频、计划每类 1（共 4 题），
+    # 题量必须仍是 4，且不包含题库里的历史题，也不因每视频传全量 counts 变成 8 题。
     videos = [make_video("v1", duration=1500.0), make_video("v2", duration=1500.0)]
     reusable = make_question("reused-1", QuestionType.MULTI_CHOICE)
     repo = RecordingRepo(reusable=[reusable])
@@ -85,12 +85,11 @@ def test_start_uses_reuse_and_caps_total_questions() -> None:
         TOKEN, STUDENT, COURSE, ["v1", "v2"]
     )
 
-    assert len(result.questions) == 4  # 复用补齐，未超总题量
+    assert len(result.questions) == 4  # 全量生成，未超总题量
     assert len(repo.stored_questions) == 4
-    assert any(q.question_id == "reused-1" for q in repo.stored_questions)
-    # 生成请求按缺口分摊，每视频题量之和 + 复用数 = 计划总数
-    assert sum(gen.per_call_counts) + 1 == 4
-    assert repo.reusable_calls  # 确认走了复用查询
+    assert not any(q.question_id == "reused-1" for q in repo.stored_questions)  # 历史题未被复用
+    assert sum(gen.per_call_counts) == 4  # 生成请求题量之和 = 计划总数
+    assert not repo.reusable_calls  # start 不再走复用查询
 
 
 def test_threshold_is_100_scale() -> None:
@@ -103,7 +102,7 @@ def test_threshold_is_100_scale() -> None:
 
 def test_exam_failure_does_not_create_empty_session() -> None:
     class FailingGen(FakeQuestionGenerationPort):
-        def generate_chapter_exam(self, videos):
+        def generate_chapter_exam(self, videos, history_stems=None):
             raise RuntimeError("boom")
 
     repo = RecordingRepo()

@@ -77,6 +77,17 @@ class SqlPracticeRepository:
         random.shuffle(rows)
         return [_to_question(row) for row in rows[:limit]]
 
+    def list_course_question_stems(self, course_id: str, limit: int) -> list[str]:
+        rows = list(
+            self._session.scalars(
+                select(PracticeQuestion.content)
+                .where(PracticeQuestion.course_id == course_id)
+                .order_by(PracticeQuestion.created_at.desc())
+                .limit(limit)
+            ).all()
+        )
+        return [str(row["stem"]).strip() for row in rows if row.get("stem")][:limit]
+
     def create_session(
         self, session: PracticeSession, questions: list[Question]
     ) -> PracticeSession:

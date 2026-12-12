@@ -59,8 +59,11 @@ class FakeQuestionGenerationPort:
     def generate_from_document(self, document: str, counts: QuestionCounts) -> list[Question]:
         return list(self.questions)
 
-    def generate_chapter_exam(self, videos: list[VideoContent]) -> list[Question]:
+    def generate_chapter_exam(
+        self, videos: list[VideoContent], history_stems: list[str] | None = None
+    ) -> list[Question]:
         self.generate_chapter_calls += 1
+        self.last_history_stems = list(history_stems or [])
         return list(self.questions)
 
 
@@ -104,9 +107,13 @@ class FakePracticeRepository:
     ) -> list[Question]:
         return [q for q in self.questions if q.type is qtype][:limit]
 
+    def list_course_question_stems(self, course_id: str, limit: int) -> list[str]:
+        return list(getattr(self, "course_stems", []))[:limit]
+
     def create_session(
         self, session: PracticeSession, questions: list[Question]
     ) -> PracticeSession:
+        self.created_questions = list(questions)
         return session
 
     def get_session(self, practice_id: str) -> PracticeSession | None:

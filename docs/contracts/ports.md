@@ -135,13 +135,18 @@ class QuestionGenerationPort(Protocol):        # exam_paper_generation 实现
         """按清洗后总字数映射题量（D-10）；代码填空从不定项扣减（D-11）。"""
 
     def generate_by_video(self, video: VideoContent, counts: QuestionCounts) -> list[Question]:
-        """依据单个视频 course_document 出题；供自主练习复用缺口补齐。"""
+        """依据单个视频 course_document 出题；自主练习每次全部题目由此新生成（不复用）。"""
 
     def generate_from_document(self, document: str, counts: QuestionCounts) -> list[Question]:
         """依据合并文档出题（无视频上下文）。"""
 
-    def generate_chapter_exam(self, videos: list[VideoContent]) -> list[Question]:
-        """依据全部视频 summary 拼接出题，固定 20/5/1/1，每次重新出题（D-09）。"""
+    def generate_chapter_exam(
+        self, videos: list[VideoContent], history_stems: list[str] | None = None
+    ) -> list[Question]:
+        """依据全部视频 summary 拼接出题，固定 20/5/1/1，每次重新出题（D-09）。
+
+        history_stems 为本课程历史题干，注入 prompt 作负向去重约束（避免同素材趋同重复）。
+        """
 
 class GradingPort(Protocol):                    # exam_grading 实现
     def grade(self, question: Question, answer: list[int] | list[str] | str) -> GradeResult:
@@ -166,7 +171,14 @@ class PracticeRepository(Protocol):
     def find_reusable_questions(
         self, video_ids: list[str], qtype: QuestionType, limit: int
     ) -> list[Question]:
-        """复用 status=active 且 origin=practice 的历史题，返回前需打乱顺序（D-09）。"""
+        """复用 status=active 且 origin=practice 的历史题，返回前需打乱顺序（D-09）。
+
+        注：自主练习已改为每次全量新生成（需求 9.1.3），start() 不再调用本方法；
+        保留仅为仓储能力，当前无业务调用方。
+        """
+
+    def list_course_question_stems(self, course_id: str, limit: int) -> list[str]:
+        """取某课程最近若干道题的题干（按创建时间倒序），供考试出题去重复使用。"""
 
     def create_session(self, session: PracticeSession, questions: list[Question]) -> PracticeSession:
         """一次事务写入会话 + 新题入库 + 题目关联；为新题回填 question_id。"""

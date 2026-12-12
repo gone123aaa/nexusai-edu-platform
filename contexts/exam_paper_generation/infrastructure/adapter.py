@@ -59,14 +59,23 @@ class QuestionGenerationAdapter:
     def generate_from_document(self, document: str, counts: QuestionCounts) -> list[Question]:
         return self._generate(document, counts, video_id=None)
 
-    def generate_chapter_exam(self, videos: list[VideoContent]) -> list[Question]:
+    def generate_chapter_exam(
+        self, videos: list[VideoContent], history_stems: list[str] | None = None
+    ) -> list[Question]:
         document = "\n".join(
             f"视频标题：{video.title}\n知识点摘要：{video.summary}" for video in videos
         )
-        return self._generate(document, plan_chapter_exam_counts(), video_id=None)
+        return self._generate(
+            document, plan_chapter_exam_counts(), video_id=None, history_stems=history_stems
+        )
 
     def _generate(
-        self, document: str, counts: QuestionCounts, *, video_id: str | None
+        self,
+        document: str,
+        counts: QuestionCounts,
+        *,
+        video_id: str | None,
+        history_stems: list[str] | None = None,
     ) -> list[Question]:
         questions: list[Question] = []
         for qtype, count in (
@@ -77,16 +86,26 @@ class QuestionGenerationAdapter:
         ):
             if count <= 0:
                 continue
-            valid = self._generate_type(document, qtype, count, video_id=video_id)
+            valid = self._generate_type(
+                document, qtype, count, video_id=video_id, history_stems=history_stems
+            )
             if not valid:
                 _logger.warning("出题校验失败后仍无有效题目：type=%s", qtype.value)
             questions.extend(valid)
         return questions
 
     def _generate_type(
-        self, document: str, qtype: QuestionType, count: int, *, video_id: str | None
+        self,
+        document: str,
+        qtype: QuestionType,
+        count: int,
+        *,
+        video_id: str | None,
+        history_stems: list[str] | None = None,
     ) -> list[Question]:
-        messages = build_messages(document, _one_type_counts(qtype, count))
+        messages = build_messages(
+            document, _one_type_counts(qtype, count), history_stems=history_stems
+        )
         for attempt in range(2):
             try:
                 result = self._llm.chat(messages)

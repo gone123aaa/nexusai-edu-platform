@@ -67,8 +67,13 @@ class QuestionGenerationPort(Protocol):
     def generate_from_document(self, document: str, counts: QuestionCounts) -> list[Question]:
         """依据合并文档出题（无视频上下文）。"""
 
-    def generate_chapter_exam(self, videos: list[VideoContent]) -> list[Question]:
-        """依据全部视频 summary 拼接出题，固定 20/5/1/1，每次重新出题（D-09）。"""
+    def generate_chapter_exam(
+        self, videos: list[VideoContent], history_stems: list[str] | None = None
+    ) -> list[Question]:
+        """依据全部视频 summary 拼接出题，固定 20/5/1/1，每次重新出题（D-09）。
+
+        history_stems 为本课程历史题干，注入 prompt 作负向去重约束（避免同素材趋同）。
+        """
 
 
 class GradingPort(Protocol):
@@ -102,6 +107,9 @@ class PracticeRepository(Protocol):
         self, video_ids: list[str], qtype: QuestionType, limit: int
     ) -> list[Question]:
         """复用 status=active 且 origin=practice 的历史题，返回前需打乱顺序（D-09）。"""
+
+    def list_course_question_stems(self, course_id: str, limit: int) -> list[str]:
+        """取某课程最近若干道题的题干（按创建时间倒序），供出题去重复使用。"""
 
     def create_session(
         self, session: PracticeSession, questions: list[Question]

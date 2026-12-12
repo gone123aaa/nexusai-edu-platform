@@ -69,7 +69,7 @@ class FreshIdGeneration(FakeQuestionGenerationPort):
                 out.append(self._fresh(qtype, len(out)))
         return out
 
-    def generate_chapter_exam(self, videos) -> list[Question]:
+    def generate_chapter_exam(self, videos, history_stems=None) -> list[Question]:
         return [self._fresh(QuestionType.MULTI_CHOICE, 0)]
 
 
@@ -160,16 +160,17 @@ def test_full_chain_persists_to_sqlite(real_client) -> None:
     assert detail["status"] == "submitted"
 
 
-def test_second_session_reuses_questions_without_reinsert(real_client) -> None:
-    """第二次 practice 会话复用题库中的 active 题，不重复入库（P0-1 真库回归）。"""
+def test_second_session_generates_new_questions_without_reuse(real_client) -> None:
+    """需求 9.1.3：每次 practice 会话全量新生成，第二次再入库 4 道新题（不复用）。"""
     client, engine = real_client
     for _ in range(2):
         resp = client.post("/api/v1/practice/start", json={"courseId": "c1", "videoIds": ["v1"]})
         assert resp.status_code == 200, resp.text
     with Session(engine) as check:
         q_rows = list(check.scalars(select(PracticeQuestion)))
-        # 第一次生成入库 4 题；第二次全部复用，题库仍 4 题（不重复入库）。
-        assert len(q_rows) == 4
+        # 每次各生成入库 4 题；不复用，故两次共 8 题且 question_id 唯一。
+        assert len(q_rows) == 8
+        assert len({q.question_id for q in q_rows}) == 8
         assert all(q.origin == "practice" for q in q_rows)
         sessions = list(check.scalars(select(SessionRow)))
         assert len(sessions) == 2
