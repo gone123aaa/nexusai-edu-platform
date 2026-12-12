@@ -487,6 +487,7 @@ class TrackedLLM:
 
     def stream(self, messages: list[dict[str, str]], **kwargs: Any) -> Iterator[str]:
         # LLMPort.stream exposes text only. Buffer one chat response for exact usage.
+        kwargs.setdefault("temperature", 0.0)
         yield self.chat(messages, **kwargs).content
 
     def summary(self) -> dict:
