@@ -44,35 +44,28 @@ if ($LASTEXITCODE -ne 0) { throw "docker save failed" }
 Copy-Item -Force (Join-Path $RepoRoot "docker-compose.yml") (Join-Path $TargetDir "docker-compose.yml")
 Copy-Item -Force (Join-Path $RepoRoot ".env.prod.example") (Join-Path $TargetDir ".env.prod.example")
 Copy-Item -Force (Join-Path $RepoRoot "deploy\mysql\my.cnf") (Join-Path $TargetDir "deploy\mysql\my.cnf")
+$setupScript = [System.IO.File]::ReadAllText((Join-Path $RepoRoot "deploy\lighthouse-setup.sh")).Replace("`r`n", "`n")
+[System.IO.File]::WriteAllText((Join-Path $TargetDir "deploy.sh"), $setupScript, [System.Text.UTF8Encoding]::new($false))
 
 $Readme = @"
-# 码帮智 · 离线部署包使用说明（腾讯云轻量 Ubuntu 4C4G）
+# 码帮智 · 离线一键部署说明（腾讯云轻量 Ubuntu 4C4G）
 
-本目录已包含预构建好的 linux/amd64 Docker 镜像，服务器上无需安装 Node/Python，也无需重新编译。
+本目录已包含预构建好的 linux/amd64 Docker 镜像与一键部署脚本，服务器上无需手动装 Docker、Node、Python，也无需重新编译。
 
 ## 1. 上传到服务器 /opt/mbz
-将本目录下全部文件（mbz-images.tar、docker-compose.yml、.env.prod.example、deploy/）
+将本目录下全部文件（deploy.sh、mbz-images.tar、docker-compose.yml、.env.prod.example、deploy/）
 以及单独提供的 models/bge-m3/ 和 storage/ 上传到服务器 /opt/mbz 目录。
 
-## 2. 导入镜像
+## 2. 一键部署（只需执行这一条命令）
 cd /opt/mbz
-docker load -i mbz-images.tar
+bash deploy.sh
 
-## 3. 填写生产配置
-cp .env.prod.example .env.prod
-nano .env.prod   # 填写 MYSQL_ROOT_PASSWORD、MYSQL_PASSWORD、DEEPSEEK_API_KEY、ADMIN_JWT_SECRET
-
-## 4. 启动服务（无需 --build）
-docker compose --env-file .env.prod up -d --no-build
-
-## 5. 验收
-docker compose --env-file .env.prod ps
-curl -fsS http://127.0.0.1/health
+（脚本会自动开启 4GB Swap、安装 Docker、生成随机 MySQL/JWT 强密码、引导输入 DEEPSEEK_API_KEY、导入离线镜像并拉起全部 4 个容器，最后自动验收 /health）
 "@
 Set-Content -Path (Join-Path $TargetDir "README-DEPLOY.txt") -Value $Readme -Encoding UTF8
 
 $sizeMB = [math]::Round((Get-Item $TarPath).Length / 1MB, 1)
 Write-Host "`nDONE! Offline release bundle ready at: $TargetDir" -ForegroundColor Green
 Write-Host "  - mbz-images.tar ($sizeMB MB): $($images -join ', ')"
-Write-Host "  - docker-compose.yml, .env.prod.example, deploy/mysql/my.cnf, README-DEPLOY.txt"
+Write-Host "  - deploy.sh, docker-compose.yml, .env.prod.example, deploy/mysql/my.cnf, README-DEPLOY.txt"
 Write-Host "Remember to also hand over models/bge-m3/ (and storage/ indexes if prebuilt)." -ForegroundColor Yellow
