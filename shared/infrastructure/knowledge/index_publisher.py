@@ -22,6 +22,7 @@ from shared.infrastructure.knowledge.pdf_converter import write_atomic
 KnowledgeTarget = Literal["teaching", "sales"]
 INDEX_VERSION = 1
 _EMBED_BATCH_SIZE = 16
+DEFAULT_SALES_MD_CHUNK_SIZE = 1200
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,7 +107,15 @@ class KnowledgeIndexPublisher:
         chunk_overlap: int | None = None,
     ) -> PublishResult:
         """Chunk, embed, validate, and atomically publish a document into the target index."""
-        size = chunk_size if chunk_size is not None else self._settings.pdf_chunk_size
+        if chunk_size is not None:
+            size = chunk_size
+        elif target == "sales" and not is_pdf:
+            size = max(
+                self._settings.pdf_chunk_size or DEFAULT_PDF_CHUNK_SIZE,
+                DEFAULT_SALES_MD_CHUNK_SIZE,
+            )
+        else:
+            size = self._settings.pdf_chunk_size or DEFAULT_PDF_CHUNK_SIZE
         overlap = chunk_overlap if chunk_overlap is not None else self._settings.pdf_chunk_overlap
         chunks = split_markdown_for_knowledge(
             markdown,
@@ -114,7 +123,7 @@ class KnowledgeIndexPublisher:
             doc_id=doc_id,
             is_pdf=is_pdf,
             pdf_pages=pdf_pages,
-            chunk_size=size or DEFAULT_PDF_CHUNK_SIZE,
+            chunk_size=size,
             chunk_overlap=overlap if overlap is not None else DEFAULT_PDF_CHUNK_OVERLAP,
         )
         if not chunks:
