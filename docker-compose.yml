@@ -69,8 +69,8 @@ services:
       SALES_FAQ_INDEX_PATH: /app/storage/sales_faq_index.json
       UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
     volumes:
-      - ./models:/app/models:ro
-      - ./storage:/app/storage
+      - /opt/mbz/models:/app/models:ro
+      - /opt/mbz/storage:/app/storage
     depends_on:
       mysql:
         condition: service_healthy
@@ -105,4 +105,6 @@ services:
 
 volumes:
   mysql_data:
+    name: mbz_mysql_data
   redis_data:
+    name: mbz_redis_data
