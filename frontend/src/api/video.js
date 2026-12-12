@@ -49,3 +49,24 @@ export function sendVideoDanmaku({ courseId, videoId, content, timeSeconds, colo
     silent: true
   })
 }
+
+export function reportStudyHeartbeat({ courseId, videoId, seconds }) {
+  return request({
+    url: '/analytics/study-time/heartbeat',
+    method: 'post',
+    data: {
+      courseId: String(courseId),
+      videoId: String(videoId),
+      seconds: Math.round(Number(seconds) || 0)
+    },
+    silent: true
+  })
+}
+
+export function getStudySummary() {
+  return request({
+    url: '/analytics/study-summary',
+    method: 'get',
+    silent: true
+  })
+}

@@ -33,12 +33,21 @@
           </div>
         </section>
 
-        <dl class="metrics" aria-label="学习与活动">
-          <div v-for="metric in metrics" :key="metric.label" class="metric">
-            <dt>{{ metric.label }}</dt>
-            <dd><strong>{{ metric.value || 0 }}</strong> {{ metric.unit }}</dd>
+        <div class="metrics-wrap">
+          <dl v-loading="studyLoading" class="metrics" aria-label="学习与活动">
+            <div v-for="metric in metrics" :key="metric.label" class="metric">
+              <dt>{{ metric.label }}</dt>
+              <dd>
+                <strong>{{ metric.value }}</strong>
+                <template v-if="metric.unit"> {{ metric.unit }}</template>
+              </dd>
+            </div>
+          </dl>
+          <div v-if="studyError" class="study-retry-bar">
+            <span>学习时长加载失败</span>
+            <el-button link type="primary" size="small" @click="refreshStudySummary">重试</el-button>
           </div>
-        </dl>
+        </div>
 
         <section class="tools-section" aria-labelledby="tools-heading">
           <h2 id="tools-heading">学习工具</h2>
@@ -88,6 +97,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowRight, Clock, DataAnalysis, DocumentChecked, EditPen } from '@element-plus/icons-vue'
 import SiteHeader from '@/components/SiteHeader.vue'
+import { getStudySummary } from '@/api/video'
 import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
@@ -103,17 +113,49 @@ const learningTools = [
 const loading = ref(false)
 const errorMessage = ref('')
 const failedAvatar = ref('')
+const studyLoading = ref(false)
+const studyError = ref(false)
+const studySummary = ref(null)
 
 const userInfo = computed(() => userStore.userInfo)
 const initial = computed(() => Array.from((userInfo.value?.nickname || '').trim())[0] || '学')
 
+function formatStudyMetric(seconds) {
+  if (studyError.value || seconds === null || seconds === undefined) {
+    return { value: '—', unit: '' }
+  }
+  const sec = Number(seconds)
+  if (!Number.isFinite(sec) || sec <= 0) {
+    return { value: '0', unit: '分钟' }
+  }
+  if (sec < 60) {
+    return { value: '不足 1 分钟', unit: '' }
+  }
+  return { value: String(Math.floor(sec / 60)), unit: '分钟' }
+}
+
+function formatQuarterStudy(seconds) {
+  if (studyError.value || seconds === null || seconds === undefined) {
+    return '—'
+  }
+  const sec = Number(seconds)
+  if (!Number.isFinite(sec) || sec <= 0) {
+    return '0 分钟'
+  }
+  if (sec < 60) {
+    return '不足 1 分钟'
+  }
+  return `${Math.floor(sec / 60)} 分钟`
+}
+
 const metrics = computed(() => {
   const info = userInfo.value || {}
+  const summary = studySummary.value
   return [
-    { label: '累计登录', value: info.loginTimes, unit: '次' },
-    { label: '今日学习', value: info.dayStudyTime, unit: '分钟' },
-    { label: '本周学习', value: info.weekStudyTime, unit: '分钟' },
-    { label: '本月学习', value: info.monthStudyTime, unit: '分钟' }
+    { label: '累计登录', value: String(info.loginTimes || 0), unit: '次' },
+    { label: '今日学习', ...formatStudyMetric(summary?.todaySeconds) },
+    { label: '本周学习', ...formatStudyMetric(summary?.weekSeconds) },
+    { label: '本月学习', ...formatStudyMetric(summary?.monthSeconds) }
   ]
 })
 
@@ -126,10 +168,25 @@ const accountFields = computed(() => {
     { label: '最近登录', value: info.lastLoginTime || '-' },
     { label: '所属学校', value: info.school || '未填写' },
     { label: '个人签名', value: info.sign || '暂无签名' },
-    { label: '季度学习时长', value: `${info.quarterStudyTime || 0} 分钟` },
+    { label: '季度学习时长', value: formatQuarterStudy(studySummary.value?.quarterSeconds) },
     { label: '账号状态', value: info.isDisabled ? '已停用' : '正常' }
   ]
 })
+
+async function refreshStudySummary() {
+  if (studyLoading.value) return
+  studyLoading.value = true
+  studyError.value = false
+  try {
+    const res = await getStudySummary()
+    studySummary.value = res?.data || null
+  } catch {
+    studySummary.value = null
+    studyError.value = true
+  } finally {
+    studyLoading.value = false
+  }
+}
 
 async function refreshInfo() {
   if (loading.value) return
@@ -147,6 +204,7 @@ async function refreshInfo() {
 
 onMounted(() => {
   refreshInfo()
+  refreshStudySummary()
 })
 </script>
 
@@ -179,13 +237,25 @@ h1 { margin: 0 0 32px; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; li
 .identity-heading, .identity-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
 .identity-heading h2 { font-family: var(--claude-sans); font-weight: 500; margin: 0; font-size: 22px; overflow-wrap: anywhere; }
 .identity-meta { margin-top: 8px; color: var(--claude-muted); font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.metrics-wrap {
+  margin: 28px 0 36px;
+}
 .metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0;
-  margin: 28px 0 36px;
+  margin: 0;
   border-top: 1px solid var(--claude-border);
   border-bottom: 1px solid var(--claude-border);
+}
+.study-retry-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--claude-muted);
 }
 .metric {
   padding: 24px 24px;

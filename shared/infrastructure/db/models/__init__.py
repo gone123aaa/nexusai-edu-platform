@@ -1,6 +1,7 @@
 """ORM models registry: importing this package registers all tables on Base.metadata."""
 
 from shared.infrastructure.db.models.admin import AdminTask, AdminUser
+from shared.infrastructure.db.models.analytics import StudyTimeDaily
 from shared.infrastructure.db.models.practice import (
     PracticeAnswer,
     PracticeQuestion,
@@ -20,6 +21,7 @@ __all__ = [
     "PracticeQuestion",
     "PracticeSession",
     "PracticeSessionQuestion",
+    "StudyTimeDaily",
     "VideoDanmaku",
     "VideoPlayProgress",
 ]

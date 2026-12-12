@@ -59,6 +59,9 @@
               @canplay="drawVideoFrame"
               @timeupdate="handleTimeUpdate"
               @play="handleVideoPlay"
+              @playing="handleVideoPlaying"
+              @waiting="handleVideoWaiting"
+              @seeking="handleVideoSeeking"
               @pause="handleVideoPause"
               @seeked="handleVideoSeeked"
               @ended="handleVideoEnded"
@@ -366,6 +369,7 @@ import { getFrontVideoList, getPlayAuth, getUsersCourseList } from '@/api/mbz'
 import {
   getCourseProgress,
   getVideoDanmaku,
+  reportStudyHeartbeat,
   saveVideoProgress,
   sendVideoDanmaku
 } from '@/api/video'
@@ -386,6 +390,7 @@ const DANMAKU_COLORS = [
 ]
 const DANMAKU_PREF_KEY = 'mbz_danmaku_enabled'
 const PROGRESS_SAVE_INTERVAL_MS = 5000
+const STUDY_HEARTBEAT_INTERVAL_MS = 15000
 
 const route = useRoute()
 const router = useRouter()
@@ -433,6 +438,12 @@ const pendingResumeSeconds = ref(0)
 const resumeBanner = ref(null)
 let resumeBannerTimer = null
 let lastSavedAt = 0
+
+// Study time heartbeat state (D-36: only count playing + visible wall-clock seconds)
+let studyTickStartMs = null
+let pendingStudyMs = 0
+let studyHeartbeatTimer = null
+let studyHeartbeatInFlight = false
 
 // Danmaku state
 const savedDmPref = localStorage.getItem(DANMAKU_PREF_KEY)
@@ -824,9 +835,98 @@ function startRenderLoop() {
   renderRafId = requestAnimationFrame(stepRaf)
 }
 
+function accumulateStudyElapsed() {
+  if (studyTickStartMs === null) return
+  const now = Date.now()
+  const delta = Math.max(0, now - studyTickStartMs)
+  // Guard against abnormal clock jumps or tab sleep spikes
+  pendingStudyMs = Math.min(60000, pendingStudyMs + Math.min(delta, 60000))
+  studyTickStartMs = now
+}
+
+function startStudyTracking() {
+  const video = videoRef.value
+  if (!video || video.paused || video.ended || document.visibilityState !== 'visible') {
+    return
+  }
+  if (studyTickStartMs === null) {
+    studyTickStartMs = Date.now()
+  }
+  if (studyHeartbeatTimer === null) {
+    studyHeartbeatTimer = setInterval(() => {
+      flushStudyHeartbeat({ force: false })
+    }, STUDY_HEARTBEAT_INTERVAL_MS)
+  }
+}
+
+function pauseStudyTracking() {
+  accumulateStudyElapsed()
+  studyTickStartMs = null
+  if (studyHeartbeatTimer !== null) {
+    clearInterval(studyHeartbeatTimer)
+    studyHeartbeatTimer = null
+  }
+}
+
+function flushStudyHeartbeat({ force = false } = {}) {
+  const video = activeVideo.value
+  if (!video || !courseId.value) return
+
+  accumulateStudyElapsed()
+  const wholeSeconds = Math.floor(pendingStudyMs / 1000)
+  if (!force && wholeSeconds < 15) return
+  if (wholeSeconds < 1) {
+    if (force) pendingStudyMs = 0
+    return
+  }
+
+  const sendSeconds = Math.min(60, wholeSeconds)
+  const targetCourseId = courseId.value
+  const targetVideoId = video.id
+
+  if (force) {
+    pendingStudyMs = 0
+    reportStudyHeartbeat({
+      courseId: targetCourseId,
+      videoId: targetVideoId,
+      seconds: sendSeconds
+    }).catch(() => {
+      // Fail silently per D-36
+    })
+    return
+  }
+
+  if (studyHeartbeatInFlight) return
+  studyHeartbeatInFlight = true
+  reportStudyHeartbeat({
+    courseId: targetCourseId,
+    videoId: targetVideoId,
+    seconds: sendSeconds
+  })
+    .then(() => {
+      pendingStudyMs = Math.max(0, pendingStudyMs - sendSeconds * 1000)
+    })
+    .catch(() => {
+      // Fail silently without retry or playback interruption
+    })
+    .finally(() => {
+      studyHeartbeatInFlight = false
+    })
+}
+
+function handleVisibilityChange() {
+  if (document.visibilityState === 'visible') {
+    startStudyTracking()
+  } else {
+    pauseStudyTracking()
+  }
+}
+
 async function selectVideo(video) {
   if (!video) return
   if (activeVideo.value && activeVideo.value.id !== video.id) {
+    pauseStudyTracking()
+    flushStudyHeartbeat({ force: true })
     persistCurrentProgress(true)
   }
 
@@ -895,8 +995,22 @@ function handleVideoPlay() {
   startRenderLoop()
 }
 
+function handleVideoPlaying() {
+  isVideoPaused.value = false
+  startStudyTracking()
+}
+
+function handleVideoWaiting() {
+  pauseStudyTracking()
+}
+
+function handleVideoSeeking() {
+  pauseStudyTracking()
+}
+
 function handleVideoPause() {
   isVideoPaused.value = true
+  pauseStudyTracking()
   stopRenderLoop()
   drawVideoFrame()
   persistCurrentProgress(true)
@@ -908,6 +1022,9 @@ function handleVideoSeeked() {
   drawVideoFrame()
   danmakuRef.value?.reset(el.currentTime)
   persistCurrentProgress(true)
+  if (!el.paused && !el.ended) {
+    startStudyTracking()
+  }
 }
 
 function applyPlaybackRate() {
@@ -925,6 +1042,9 @@ function playRelative(delta) {
 
 function handleVideoEnded() {
   isVideoPaused.value = true
+  pauseStudyTracking()
+  flushStudyHeartbeat({ force: true })
+  stopRenderLoop()
   persistCurrentProgress(true, 0)
   if (autoAdvance.value && hasNext.value) {
     playRelative(1)
@@ -932,6 +1052,7 @@ function handleVideoEnded() {
 }
 
 function handleVideoError() {
+  pauseStudyTracking()
   ElMessage.warning('当前视频加载失败，请检查网络或切换其他小节重试')
 }
 
@@ -1001,6 +1122,8 @@ async function loadVideos() {
 }
 
 function handleBeforeUnload() {
+  pauseStudyTracking()
+  flushStudyHeartbeat({ force: true })
   persistCurrentProgress(true)
 }
 
@@ -1010,15 +1133,19 @@ watch(courseId, () => {
 
 onMounted(() => {
   document.addEventListener('fullscreenchange', handleFullscreenChange)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
   window.addEventListener('beforeunload', handleBeforeUnload)
   loadVideos()
 })
 
 onBeforeUnmount(() => {
+  pauseStudyTracking()
+  flushStudyHeartbeat({ force: true })
   stopRenderLoop()
   persistCurrentProgress(true)
   clearResumeBanner()
   document.removeEventListener('fullscreenchange', handleFullscreenChange)
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
   window.removeEventListener('beforeunload', handleBeforeUnload)
 })
 </script>
