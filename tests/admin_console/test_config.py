@@ -173,3 +173,33 @@ def test_config_api_role_guard(admin_engine, tmp_path: Path):
             )
     finally:
         app.dependency_overrides.clear()
+
+
+def test_document_import_service_rebuilds_on_chunk_config_change(monkeypatch, tmp_path: Path):
+    from contexts.admin_console.interface.dependencies import (
+        _cached_document_import_service,
+        get_document_import_service,
+    )
+    from shared.infrastructure.config import get_settings
+
+    monkeypatch.setenv("EMBEDDING_PROVIDER", "fake")
+    monkeypatch.setenv("KNOWLEDGE_STORAGE_DIR", str(tmp_path / "knowledge"))
+    monkeypatch.setenv("PDF_CHUNK_SIZE", "500")
+    monkeypatch.setenv("PDF_CHUNK_OVERLAP", "80")
+    get_settings.cache_clear()
+    _cached_document_import_service.cache_clear()
+    try:
+        first = get_document_import_service(get_settings())
+        assert first._settings.pdf_chunk_size == 500
+
+        monkeypatch.setenv("PDF_CHUNK_SIZE", "800")
+        monkeypatch.setenv("PDF_CHUNK_OVERLAP", "100")
+        get_settings.cache_clear()
+
+        second = get_document_import_service(get_settings())
+        assert second is not first
+        assert second._settings.pdf_chunk_size == 800
+        assert second._settings.pdf_chunk_overlap == 100
+    finally:
+        get_settings.cache_clear()
+        _cached_document_import_service.cache_clear()

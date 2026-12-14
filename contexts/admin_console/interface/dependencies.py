@@ -133,7 +133,19 @@ def _cached_document_import_service(
     embedding_provider: str,
     bge_path: str,
     marker_command: str,
+    pdf_chunk_size: int,
+    pdf_chunk_overlap: int,
 ) -> AdminDocumentImportService:
+    del (
+        knowledge_dir,
+        teaching_index,
+        sales_index,
+        embedding_provider,
+        bge_path,
+        marker_command,
+        pdf_chunk_size,
+        pdf_chunk_overlap,
+    )
     settings = get_settings()
     publisher = KnowledgeIndexPublisher(
         embeddings=get_embeddings(settings),
@@ -150,6 +162,8 @@ def get_document_import_service(settings: SettingsDep) -> AdminDocumentImportSer
         settings.embedding_provider,
         settings.bge_m3_model_path,
         settings.marker_command,
+        settings.pdf_chunk_size,
+        settings.pdf_chunk_overlap,
     )
 
 
