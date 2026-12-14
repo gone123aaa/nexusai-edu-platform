@@ -11,6 +11,7 @@ from contexts.sales_assistant.domain.models import (
     ConversationState,
     Intent,
     IntentDecision,
+    SubjectTree,
 )
 from contexts.sales_assistant.domain.ports import SubjectTreePort
 from shared.infrastructure.llm.port import LLMPort
@@ -47,11 +48,11 @@ class LlmIntentClassifier:
             "message": message,
             "recentTurns": [{"role": turn.role, "text": turn.text} for turn in state.recent_turns],
             "lastCourses": [course.title for course in state.last_courses],
-            "parentHint": state.parent_id,
-            "childHint": state.child_id,
+            "currentSelection": None,
         }
         if self._tree_port is not None:
             tree = self._tree_port.load()
+            context["currentSelection"] = _current_selection_titles(tree, state)
             context["subjectOptions"] = [
                 {
                     "parent": root.title,
@@ -60,6 +61,11 @@ class LlmIntentClassifier:
                 }
                 for root in tree.roots
             ]
+        elif state.parent_id or state.child_id:
+            context["currentSelection"] = {
+                "parent": state.parent_id,
+                "child": state.child_id,
+            }
         messages = [
             {"role": "system", "content": self._prompt},
             {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
@@ -84,6 +90,26 @@ class LlmIntentClassifier:
                 rewritten_query=_clean(payload.rewritten_query),
             )
         return IntentDecision(Intent.DIRECTION_GUIDE)
+
+
+def _current_selection_titles(
+    tree: SubjectTree, state: ConversationState
+) -> dict[str, str | None] | None:
+    if not state.parent_id and not state.child_id:
+        return None
+    parent_title: str | None = None
+    child_title: str | None = None
+    for root in tree.roots:
+        if root.id == state.parent_id:
+            parent_title = root.title
+            for child in root.children:
+                if child.id == state.child_id:
+                    child_title = child.title
+                    break
+            break
+    if parent_title is None and child_title is None:
+        return None
+    return {"parent": parent_title, "child": child_title}
 
 
 def _clean(value: str | None) -> str | None:

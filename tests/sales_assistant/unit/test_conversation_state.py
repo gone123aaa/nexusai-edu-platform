@@ -58,6 +58,41 @@ def test_changing_parent_clears_child(tree: SubjectTree) -> None:
     assert (updated.parent_id, updated.child_id) == ("2", None)
 
 
+def test_changing_parent_ignores_stale_child_hint_from_old_parent(tree: SubjectTree) -> None:
+    """Echoed child_hint belonging to the previous parent must not revert a parent switch."""
+    state = ConversationState("c1", parent_id="1", child_id="11")
+
+    # Both by old title and by old id
+    updated_by_title = rules.apply_hints(tree, state, "前端开发", "大模型应用开发岗")
+    assert (updated_by_title.parent_id, updated_by_title.child_id) == ("2", None)
+    assert rules.next_step(updated_by_title) is DirectionStep.ASK_CHILD
+
+    updated_by_id = rules.apply_hints(tree, state, "前端开发", "11")
+    assert (updated_by_id.parent_id, updated_by_id.child_id) == ("2", None)
+
+
+def test_changing_parent_with_valid_new_child_updates_both(tree: SubjectTree) -> None:
+    state = ConversationState("c1", parent_id="1", child_id="11")
+    updated = rules.apply_hints(tree, state, "前端开发", "JavaScript")
+
+    assert (updated.parent_id, updated.child_id) == ("2", "21")
+    assert rules.next_step(updated) is DirectionStep.READY
+
+
+def test_switching_directly_to_another_parents_child_without_parent_hint(tree: SubjectTree) -> None:
+    state = ConversationState("c1", parent_id="1", child_id="11")
+    updated = rules.apply_hints(tree, state, None, "JavaScript")
+
+    assert (updated.parent_id, updated.child_id) == ("2", "21")
+
+
+def test_same_parent_hint_preserves_existing_child(tree: SubjectTree) -> None:
+    state = ConversationState("c1", parent_id="1", child_id="11")
+    updated = rules.apply_hints(tree, state, "人工智能", None)
+
+    assert (updated.parent_id, updated.child_id) == ("1", "11")
+
+
 def test_build_options_parent_then_child_then_empty(tree: SubjectTree) -> None:
     parent_options = rules.build_options(tree, ConversationState("c1"))
     assert [option.id for option in parent_options] == ["1", "2"]

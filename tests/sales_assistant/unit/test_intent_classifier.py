@@ -153,3 +153,21 @@ def test_classify_includes_subject_descriptions() -> None:
     classifier.classify("Java企业级框架在哪个方向学？", ConversationState("c1"))
     payload = json.loads(llm.calls[0][1]["content"])
     assert "企业级框架" in payload["subjectOptions"][0]["description"]
+
+
+def test_classify_sends_current_selection_titles_without_echoing_hint_keys() -> None:
+    llm = FakeLLMAdapter(
+        [json.dumps({"intent": "course_intro", "parentHint": "人工智能", "childHint": None})]
+    )
+    classifier = LlmIntentClassifier(llm, tree_port=_TreePort())
+    state = ConversationState("c1", parent_id="1", child_id="11")
+
+    classifier.classify("我想换个方向了解", state)
+
+    payload = json.loads(llm.calls[0][1]["content"])
+    assert "parentHint" not in payload
+    assert "childHint" not in payload
+    assert payload["currentSelection"] == {"parent": "人工智能", "child": "大模型应用开发岗"}
+    system_prompt = llm.calls[0][0]["content"]
+    assert "currentSelection" in system_prompt
+    assert "切换" in system_prompt

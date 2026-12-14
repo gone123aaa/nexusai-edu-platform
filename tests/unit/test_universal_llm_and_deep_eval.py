@@ -217,7 +217,9 @@ def test_mock_target_judge_and_regression(tmp_path, monkeypatch):
                 idx = sum("subjectOptions" in m[-1]["content"] for m in target_calls) - 1
                 if idx == 6:
                     state = json.loads(user)
-                    assert state["parentHint"] and len(state["recentTurns"]) == 2
+                    assert (
+                        state["currentSelection"]["parent"] == ai and len(state["recentTurns"]) == 2
+                    )
                 content = json.dumps(sales[1 if regression and idx == 2 else idx])
             elif "当前追问：" in user:
                 assert len(messages) >= 4

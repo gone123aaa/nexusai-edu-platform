@@ -44,7 +44,7 @@
           <slot name="extra" :message="message" />
 
           <ul
-            v-if="message.role === 'assistant' && message.sources && message.sources.length > 0"
+            v-if="showSources && message.role === 'assistant' && message.sources && message.sources.length > 0"
             class="source-list"
           >
             <li
@@ -107,7 +107,8 @@ const props = defineProps({
   error: { type: Object, default: null },
   placeholder: { type: String, default: '输入你的问题…' },
   disabled: { type: Boolean, default: false },
-  emptyText: { type: String, default: '开始对话吧' }
+  emptyText: { type: String, default: '开始对话吧' },
+  showSources: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['send', 'retry', 'stop', 'source-click'])

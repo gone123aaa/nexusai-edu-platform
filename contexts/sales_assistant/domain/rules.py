@@ -170,29 +170,34 @@ def apply_hints(
     """Fold classifier slot hints into the conversation state.
 
     Unknown hints are ignored (ask again), never guessed. Changing the parent
-    clears the previously selected child. A child hint may name a unique
-    second-level position directly; its parent is then inferred.
+    clears the previously selected child and prevents a stale child hint from
+    reverting the switch. A child hint may name a unique second-level position
+    directly when no new parent was chosen in the same turn.
     """
     parent_id = state.parent_id
     child_id = state.child_id
+    parent_changed = False
 
     if parent_hint:
         root = find_root(tree, parent_hint)
         if root is not None and root.id != parent_id:
             parent_id = root.id
             child_id = None
+            parent_changed = True
 
     if child_hint:
         parent = _root_by_id(tree, parent_id) if parent_id else None
         child = find_child(parent, child_hint) if parent is not None else None
         if child is not None:
             child_id = child.id
-        else:
+        elif not parent_changed:
             found = find_child_anywhere(tree, child_hint)
             if found is not None:
                 parent, child = found
                 parent_id, child_id = parent.id, child.id
 
+    if parent_id != state.parent_id or child_id != state.child_id:
+        return replace(state, parent_id=parent_id, child_id=child_id, last_courses=())
     return replace(state, parent_id=parent_id, child_id=child_id)
 
 
