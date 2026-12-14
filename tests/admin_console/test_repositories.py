@@ -191,3 +191,68 @@ def test_empty_sources_returns_empty_page(admin_engine) -> None:
         page = repo.list_conversations(frozenset(), None, None, None, 1, 20)
         assert page.total == 0
         assert page.items == ()
+
+
+def test_lead_follow_persists_after_request_session_closed(
+    admin_engine, admin_client, auth_headers
+) -> None:
+    """PATCH 跟进状态/备注后，请求 Session 关闭；新 Session 必须读到已落库的值（模拟刷新网页）。"""
+    with Session(admin_engine) as seed:
+        seed.add(
+            Lead(
+                lead_id="lead-commit-001",
+                conversation_id="conv-sales-commit",
+                contact_type="phone",
+                contact_value="13900139000",
+                intent_direction="大模型应用开发岗",
+                follow_status="new",
+                follow_note="",
+            )
+        )
+        seed.commit()
+
+    resp = admin_client.patch(
+        "/api/v1/admin/leads/lead-commit-001/follow",
+        json={"followStatus": "contacted", "followNote": "已电话确认意向"},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200, resp.text
+
+    # 模拟刷新网页后的新请求：全新 Session 读取，未 commit 的 flush 会在旧 Session close 时回滚
+    with Session(admin_engine) as fresh:
+        row = fresh.get(Lead, "lead-commit-001")
+        assert row is not None
+        assert row.follow_status == "contacted"
+        assert row.follow_note == "已电话确认意向"
+
+
+def test_question_status_persists_after_request_session_closed(
+    admin_engine, admin_client, auth_headers
+) -> None:
+    """PATCH 上下架后，请求 Session 关闭；新 Session 必须读到已落库的状态（同源 Bug）。"""
+    with Session(admin_engine) as seed:
+        seed.add(
+            PracticeQuestion(
+                question_id="q-commit-001",
+                video_id="1949536597392482306",
+                course_id="1947866074820304898",
+                question_type="multi_choice",
+                content={"stem": "持久化测试题？", "options": ["A", "B"]},
+                reference_answer=[0],
+                first_practice_id="pr-commit-001",
+                status="active",
+            )
+        )
+        seed.commit()
+
+    resp = admin_client.patch(
+        "/api/v1/admin/questions/q-commit-001/status",
+        json={"status": "deprecated"},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200, resp.text
+
+    with Session(admin_engine) as fresh:
+        row = fresh.get(PracticeQuestion, "q-commit-001")
+        assert row is not None
+        assert row.status == "deprecated"

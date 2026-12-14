@@ -107,7 +107,8 @@ class SqlQuestionRepository:
         if row is None:
             return None
         row.status = status
-        self._session.flush()
+        self._session.commit()
+        self._session.refresh(row)
         return self.find_by_id(question_id)
 
 
@@ -156,7 +157,8 @@ class SqlLeadRepository:
             return None
         row.follow_status = follow_status
         row.follow_note = follow_note
-        self._session.flush()
+        self._session.commit()
+        self._session.refresh(row)
         return _to_lead_item(row)
 
 
