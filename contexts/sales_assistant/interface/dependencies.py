@@ -45,18 +45,31 @@ def get_memory_store() -> MemoryPort:
     return create_memory_store(get_settings())
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=4)
+def _get_faq_retriever(
+    index_path: str,
+    embedding_provider: str,
+    bge_path: str,
+) -> JsonFaqIndexRetriever:
+    """Reuse FAQ index mtime cache while invalidating on embedding config change."""
+    del embedding_provider, bge_path
+    return JsonFaqIndexRetriever(index_path, get_embeddings(get_settings()))
+
+
 def get_sales_chat_service() -> SalesChatService:
-    """Build the chat use case once per process; tests override this dependency."""
+    """Build the chat use case from current settings so FR-034 updates apply immediately."""
     settings = get_settings()
     llm = get_llm(settings)
     session_factory = get_session_factory(settings)
+    index_path = str(resolve_index_path("sales", settings))
     return SalesChatService(
         tree_port=get_subject_tree_port(),
         classifier=LlmIntentClassifier(llm, tree_port=get_subject_tree_port()),
         catalog=MbzCourseCatalog(MbzClient.from_settings(settings)),
-        faq_retriever=JsonFaqIndexRetriever(
-            resolve_index_path("sales", settings), get_embeddings(settings)
+        faq_retriever=_get_faq_retriever(
+            index_path,
+            settings.embedding_provider,
+            settings.bge_m3_model_path,
         ),
         reply_generator=LlmReplyGenerator(llm),
         lead_repository=SqlLeadRepository(session_factory),
