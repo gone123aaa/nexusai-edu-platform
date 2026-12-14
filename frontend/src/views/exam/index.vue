@@ -3,10 +3,14 @@
     <site-header />
     <main class="exam-page">
       <header class="yj-heading">
-        <h1>章节考试</h1>
+        <div class="heading-left">
+          <button type="button" class="breadcrumb" @click="router.push('/ucenter')">
+            <span aria-hidden="true">‹</span> 返回个人中心
+          </button>
+          <h1>章节考试</h1>
+        </div>
         <div class="actions">
           <el-button @click="router.push('/practice/history')">练习记录</el-button>
-          <el-button @click="router.push('/my-courses')">返回我的课程</el-button>
         </div>
       </header>
 
@@ -141,6 +145,22 @@ onMounted(() => {
   gap: 16px;
   margin-bottom: 28px;
 }
+.heading-left { display: grid; gap: 8px; }
+.breadcrumb {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--claude-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition: color 0.18s ease;
+}
+.breadcrumb:hover { color: var(--claude-accent); }
+.breadcrumb span { font-size: 18px; line-height: 1; }
 h1 { margin: 0; font-size: clamp(28px, 3.2vw, 40px); font-weight: 400; letter-spacing: -.02em; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .actions .el-button { margin: 0; }

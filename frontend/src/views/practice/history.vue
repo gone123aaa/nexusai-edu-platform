@@ -9,7 +9,7 @@
             <el-option label="自主练习" value="practice" />
             <el-option label="章节考试" value="chapter_exam" />
           </el-select>
-          <el-button @click="router.push('/my-courses')">返回我的课程</el-button>
+          <el-button @click="router.push('/ucenter')">返回个人中心</el-button>
         </div>
       </header>
 

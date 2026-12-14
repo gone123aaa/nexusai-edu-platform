@@ -4,8 +4,8 @@
     <main class="practice-page">
       <header class="yj-heading">
         <div class="heading-left">
-          <button type="button" class="breadcrumb" @click="router.push('/my-courses')">
-            <span aria-hidden="true">‹</span> 返回我的课程
+          <button type="button" class="breadcrumb" @click="router.push('/ucenter')">
+            <span aria-hidden="true">‹</span> 返回个人中心
           </button>
           <h1>自主练习</h1>
         </div>
