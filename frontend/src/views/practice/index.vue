@@ -87,6 +87,13 @@
         </div>
       </section>
     </main>
+
+    <ProgressModal
+      v-model="progressVisible"
+      scene="practice"
+      title="正在生成练习试卷"
+      :summary="progressSummary"
+    />
   </div>
 </template>
 
@@ -99,6 +106,7 @@ import SiteHeader from '@/components/SiteHeader.vue'
 import { getUsersCourseList } from '@/api/mbz'
 import { getAvailableVideos, startPractice } from '@/api/practice'
 import { resolveCourseCover } from '@/constants/subjects'
+import ProgressModal from './components/ProgressModal.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -111,6 +119,8 @@ const selected = ref([])
 const loadingVideos = ref(false)
 const loaded = ref(false)
 const starting = ref(false)
+const progressVisible = ref(false)
+const progressSummary = ref('')
 const groupKey = ref(0) // 跳选被拒时强制 remount，让 checkbox 回弹到受控值
 
 const selectedSeconds = computed(() =>
@@ -217,13 +227,19 @@ async function loadVideos() {
 }
 
 async function start() {
-  if (!canStart.value) return
+  if (!canStart.value || starting.value) return
   starting.value = true
+  progressSummary.value = `已选 ${selected.value.length} 个知识点 · 累计 ${selectedMinutes.value} 分钟`
+  progressVisible.value = true
   try {
     const res = await startPractice(courseId.value, selected.value)
     sessionStorage.setItem(`practice_active_${res.data.practiceId}`, JSON.stringify(res.data))
+    // 先停表关窗再跳转，避免弹窗残留在作答页。
+    progressVisible.value = false
     router.push({ name: 'PracticeSession', params: { practiceId: res.data.practiceId } })
   } catch (err) {
+    // 业务错误保留原页面已选状态，弹窗关闭后用页面级提示反馈准确原因。
+    progressVisible.value = false
     ElMessage.error(err.message || '发起练习失败')
   } finally {
     starting.value = false

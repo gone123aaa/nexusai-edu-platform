@@ -68,6 +68,13 @@
         <el-button :loading="submitting" type="primary" @click="submit">提交作答</el-button>
       </div>
     </main>
+
+    <ProgressModal
+      v-model="progressVisible"
+      scene="grading"
+      title="正在批改作答"
+      :summary="gradingSummary"
+    />
   </div>
 </template>
 
@@ -78,6 +85,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 
 import SiteHeader from '@/components/SiteHeader.vue'
 import { submitPractice } from '@/api/practice'
+import ProgressModal from './components/ProgressModal.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -88,6 +96,10 @@ const questions = ref([])
 const warnings = ref([])
 const answers = ref({})
 const submitting = ref(false)
+const progressVisible = ref(false)
+const gradingSummary = computed(() =>
+  `${isExam.value ? '章节考试' : '自主练习'} · 共 ${questions.value.length} 题`
+)
 
 function typeLabel(type) {
   return { indefinite: '不定项', essay: '论述', scenario: '场景分析', code: '代码填空' }[type] || type
@@ -142,12 +154,17 @@ async function submit() {
   }
 
   submitting.value = true
+  progressVisible.value = true
   try {
     const payload = questions.value.map((q) => ({ questionId: q.questionId, answer: answers.value[q.questionId] }))
     await submitPractice(practiceId, payload)
     sessionStorage.removeItem(`practice_active_${practiceId}`)
+    // 先停表关窗再跳转，避免弹窗残留在结果页。
+    progressVisible.value = false
     router.push({ name: isExam.value ? 'ExamResult' : 'PracticeResult', params: { practiceId } })
   } catch (err) {
+    // 批改失败保留作答与页面状态，弹窗关闭后用页面级提示反馈准确原因。
+    progressVisible.value = false
     ElMessage.error(err.message || '提交失败，请重试')
   } finally {
     submitting.value = false

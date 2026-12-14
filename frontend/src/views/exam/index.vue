@@ -51,6 +51,13 @@
         </div>
       </section>
     </main>
+
+    <ProgressModal
+      v-model="progressVisible"
+      scene="exam"
+      title="正在生成章节试卷"
+      summary="章节考试 · 共 27 题"
+    />
   </div>
 </template>
 
@@ -63,6 +70,7 @@ import SiteHeader from '@/components/SiteHeader.vue'
 import { getUsersCourseList } from '@/api/mbz'
 import { startChapterExam } from '@/api/practice'
 import { resolveCourseCover } from '@/constants/subjects'
+import ProgressModal from '@/views/practice/components/ProgressModal.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -71,6 +79,7 @@ const courses = ref([])
 const loadingCourses = ref(false)
 const courseId = ref(String(route.query.courseId || ''))
 const starting = ref(false)
+const progressVisible = ref(false)
 
 async function loadCourses() {
   loadingCourses.value = true
@@ -93,12 +102,18 @@ async function start() {
     ElMessage.warning('请先选择课程')
     return
   }
+  if (starting.value) return
   starting.value = true
+  progressVisible.value = true
   try {
     const res = await startChapterExam(courseId.value)
     sessionStorage.setItem(`practice_active_${res.data.practiceId}`, JSON.stringify(res.data))
+    // 先停表关窗再跳转，避免弹窗残留在作答页。
+    progressVisible.value = false
     router.push({ name: 'ExamSession', params: { practiceId: res.data.practiceId } })
   } catch (err) {
+    // 业务错误保留原页面课程选择，弹窗关闭后用页面级提示反馈准确原因。
+    progressVisible.value = false
     ElMessage.error(err.message || '发起考试失败')
   } finally {
     starting.value = false
