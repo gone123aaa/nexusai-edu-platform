@@ -13,6 +13,28 @@
         </div>
       </header>
 
+      <section v-if="activeDrafts.length" class="panel draft-panel">
+        <div class="step-head">
+          <h2>进行中 · 15 分钟内可继续</h2>
+        </div>
+        <div class="record-list">
+          <article v-for="draft in activeDrafts" :key="draft.practiceId" class="record-item draft-item">
+            <div class="record-main">
+              <el-tag size="small" :type="draft.sessionType === 'chapter_exam' ? 'warning' : 'primary'">
+                {{ draft.sessionType === 'chapter_exam' ? '章节考试' : '自主练习' }}
+              </el-tag>
+              <h2>{{ draft.courseTitle || (draft.sessionType === 'chapter_exam' ? '章节考试' : '自主练习') }}</h2>
+              <p class="record-meta">
+                作答中 · 剩余 <strong class="countdown">{{ formatRemaining(remainingMs(draft, now)) }}</strong>
+              </p>
+            </div>
+            <el-button type="primary" @click="resume(draft)">
+              {{ draft.sessionType === 'chapter_exam' ? '继续考试' : '继续练习' }}
+            </el-button>
+          </article>
+        </div>
+      </section>
+
       <section v-loading="loading" class="panel">
         <div v-if="items.length" class="record-list">
           <article v-for="item in items" :key="item.practiceId" class="record-item">
@@ -39,17 +61,28 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
 import SiteHeader from '@/components/SiteHeader.vue'
 import { getPracticeHistory } from '@/api/practice'
+import { clearExpiredDrafts, formatRemaining, listDrafts, remainingMs } from './components/practiceDraft'
 
 const router = useRouter()
 const sessionType = ref('')
 const items = ref([])
 const loading = ref(false)
+const drafts = ref([])
+const now = ref(Date.now())
+let tickTimer = null
+
+// 只展示未过期的草稿；倒计时基准是首次退出时间，再退出不刷新（见 practiceDraft.saveDraft）。
+const activeDrafts = computed(() =>
+  drafts.value.filter((d) => !d.sessionType || sessionType.value === '' || d.sessionType === sessionType.value)
+    .filter((d) => remainingMs(d, now.value) > 0)
+    .sort((a, b) => a.firstExitedAt - b.firstExitedAt)
+)
 
 function formatTime(value) {
   if (!value) return '-'
@@ -61,6 +94,13 @@ function openDetail(item) {
   router.push({
     name: item.sessionType === 'chapter_exam' ? 'ExamResult' : 'PracticeResult',
     params: { practiceId: item.practiceId }
+  })
+}
+
+function resume(draft) {
+  router.push({
+    name: draft.sessionType === 'chapter_exam' ? 'ExamSession' : 'PracticeSession',
+    params: { practiceId: draft.practiceId }
   })
 }
 
@@ -78,6 +118,13 @@ async function fetchHistory() {
 
 onMounted(() => {
   fetchHistory()
+  clearExpiredDrafts()
+  drafts.value = listDrafts()
+  tickTimer = setInterval(() => { now.value = Date.now() }, 1000)
+})
+
+onUnmounted(() => {
+  if (tickTimer) clearInterval(tickTimer)
 })
 </script>
 
@@ -96,7 +143,9 @@ h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); }
 .subtitle { color: var(--claude-muted); line-height: 1.6; font-size: 14px; }
 .actions { display: flex; gap: 10px; }
 .actions .el-button { margin: 0; }
-.panel { padding: 22px 24px; background: var(--claude-card); border: 1px solid var(--claude-border); border-radius: 8px; }
+.panel { padding: 22px 24px; margin-bottom: 16px; background: var(--claude-card); border: 1px solid var(--claude-border); border-radius: 8px; }
+.draft-panel { border-color: var(--claude-accent); }
+.step-head h2 { margin: 0 0 16px; font-size: 15px; font-weight: 600; color: var(--claude-accent); }
 .record-list { display: grid; gap: 12px; }
 .record-item {
   display: flex; align-items: center; gap: 20px; padding: 16px;
@@ -105,6 +154,8 @@ h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); }
 .record-main { flex: 1; min-width: 0; }
 .record-main h2 { margin: 8px 0 4px; font-size: 16px; }
 .record-meta { margin: 0; color: var(--claude-muted); font-size: 13px; }
+.countdown { color: var(--claude-accent); font-variant-numeric: tabular-nums; }
+.draft-item { border-color: var(--claude-accent); }
 .record-score { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .record-score strong { font-size: 20px; }
 .record-score span { color: var(--claude-muted); font-size: 13px; }

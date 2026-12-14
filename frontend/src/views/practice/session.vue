@@ -3,10 +3,15 @@
     <site-header />
     <main class="session-page">
       <header class="yj-heading">
-        <div>
-          <p class="eyebrow">{{ isExam ? '章节考试' : '自主练习' }} · 作答</p>
-          <h1>{{ isExam ? '章节考试' : '自主练习' }}</h1>
-          <p class="subtitle">共 {{ questions.length }} 题，请完成全部作答后提交</p>
+        <div class="heading-left">
+          <button type="button" class="breadcrumb" @click="exitToUcenter">
+            <span aria-hidden="true">‹</span> 返回个人中心
+          </button>
+          <div>
+            <p class="eyebrow">{{ isExam ? '章节考试' : '自主练习' }} · 作答</p>
+            <h1>{{ isExam ? '章节考试' : '自主练习' }}</h1>
+            <p class="subtitle">共 {{ questions.length }} 题，请完成全部作答后提交</p>
+          </div>
         </div>
         <div class="actions">
           <el-button :loading="submitting" type="primary" @click="submit">提交作答</el-button>
@@ -86,6 +91,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import SiteHeader from '@/components/SiteHeader.vue'
 import { submitPractice } from '@/api/practice'
 import ProgressModal from './components/ProgressModal.vue'
+import { clearDraft, getDraft, isDraftExpired, saveDraft } from './components/practiceDraft'
 
 const route = useRoute()
 const router = useRouter()
@@ -95,6 +101,7 @@ const isExam = computed(() => route.name === 'ExamSession')
 const questions = ref([])
 const warnings = ref([])
 const answers = ref({})
+const courseTitle = ref('')
 const submitting = ref(false)
 const progressVisible = ref(false)
 const gradingSummary = computed(() =>
@@ -112,17 +119,33 @@ function blankCount(code) {
   return matches ? matches.length : 1
 }
 
-function initAnswers() {
+function initAnswers(saved) {
+  const prefilled = saved && typeof saved === 'object' ? saved : {}
   const next = {}
   for (const q of questions.value) {
-    if (q.type === 'indefinite') next[q.questionId] = []
-    else if (q.type === 'code') next[q.questionId] = Array(blankCount(q.code)).fill('')
-    else next[q.questionId] = '' // essay/scenario：string
+    const value = prefilled[q.questionId]
+    if (q.type === 'indefinite') {
+      next[q.questionId] = Array.isArray(value) ? value : []
+    } else if (q.type === 'code') {
+      const blanks = Array(blankCount(q.code)).fill('')
+      next[q.questionId] = Array.isArray(value) && value.length === blanks.length ? value : blanks
+    } else {
+      next[q.questionId] = typeof value === 'string' ? value : '' // essay/scenario：string
+    }
   }
   answers.value = next
 }
 
 onMounted(() => {
+  // 优先恢复中途退出的草稿（含已填答案、题目、课程名与倒计时基准）。
+  const draft = getDraft(practiceId)
+  if (draft && Array.isArray(draft.questions) && !isDraftExpired(draft)) {
+    questions.value = draft.questions
+    warnings.value = draft.warnings || []
+    courseTitle.value = draft.courseTitle || ''
+    initAnswers(draft.answers)
+    return
+  }
   let data = null
   try {
     data = JSON.parse(sessionStorage.getItem(`practice_active_${practiceId}`) || 'null')
@@ -136,8 +159,31 @@ onMounted(() => {
   }
   questions.value = data.questions
   warnings.value = data.warnings || []
+  courseTitle.value = data.courseTitle || ''
   initAnswers()
 })
+
+// 中途退出：提示 15 分钟内可在练习记录继续 → 保存草稿（题目+已填答案+倒计时基准）→ 回个人中心。
+async function exitToUcenter() {
+  try {
+    await ElMessageBox.confirm(
+      '退出后在15分钟内可以在练习记录中重新进入考试，作答进度会为你保留。',
+      '确认返回个人中心？',
+      { confirmButtonText: '确认退出', cancelButtonText: '继续作答', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  saveDraft({
+    practiceId,
+    sessionType: isExam.value ? 'chapter_exam' : 'practice',
+    courseTitle: courseTitle.value,
+    questions: questions.value,
+    answers: answers.value,
+    warnings: warnings.value
+  })
+  router.push('/ucenter')
+}
 
 async function submit() {
   const unanswered = questions.value.find((q) => {
@@ -159,6 +205,7 @@ async function submit() {
     const payload = questions.value.map((q) => ({ questionId: q.questionId, answer: answers.value[q.questionId] }))
     await submitPractice(practiceId, payload)
     sessionStorage.removeItem(`practice_active_${practiceId}`)
+    clearDraft(practiceId)
     // 先停表关窗再跳转，避免弹窗残留在结果页。
     progressVisible.value = false
     router.push({ name: isExam.value ? 'ExamResult' : 'PracticeResult', params: { practiceId } })
@@ -186,6 +233,14 @@ async function submit() {
   margin-bottom: 20px; padding: 28px 30px;
   border: 1px solid var(--claude-border); border-radius: 8px; background: var(--claude-surface);
 }
+.heading-left { display: grid; gap: 8px; justify-items: start; }
+.breadcrumb {
+  display: inline-flex; align-items: center; gap: 4px; padding: 0;
+  border: 0; background: transparent; color: var(--claude-muted);
+  font-size: 13px; cursor: pointer; transition: color 0.18s ease;
+}
+.breadcrumb:hover { color: var(--claude-accent); }
+.breadcrumb span { font-size: 18px; line-height: 1; }
 .eyebrow { margin: 0 0 10px; color: var(--claude-accent); font-size: 13px; font-weight: 600; letter-spacing: .08em; }
 h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); }
 .subtitle { color: var(--claude-muted); line-height: 1.6; font-size: 14px; }

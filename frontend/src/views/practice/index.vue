@@ -299,7 +299,11 @@ async function start() {
   progressVisible.value = true
   try {
     const res = await startPractice(courseId.value, selected.value)
-    sessionStorage.setItem(`practice_active_${res.data.practiceId}`, JSON.stringify(res.data))
+    const active = {
+      ...res.data,
+      courseTitle: courses.value.find((c) => String(c.id) === courseId.value)?.title || ''
+    }
+    sessionStorage.setItem(`practice_active_${res.data.practiceId}`, JSON.stringify(active))
     // 先停表关窗再跳转，避免弹窗残留在作答页。
     progressVisible.value = false
     router.push({ name: 'PracticeSession', params: { practiceId: res.data.practiceId } })
