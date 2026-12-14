@@ -77,9 +77,9 @@ import ChatPanel from '../components/ChatPanel.vue'
 import { useChatStream } from '../components/useChatStream'
 
 const questions = [
-  '零基础想做网站，从哪门课开始？',
   '我会 Python，想学大模型应用开发',
-  '前端和后端的工作有什么区别？'
+  '前端和后端的工作有什么区别？',
+  '你们的学习模式和上课形式是什么？'
 ]
 
 let sequence = 0
