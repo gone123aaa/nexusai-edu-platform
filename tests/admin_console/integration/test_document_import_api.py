@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from urllib.parse import quote
 
@@ -35,7 +36,9 @@ def _auth_headers(role: AdminRole) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def _build_client(tmp_path: Path, pdf_converter) -> tuple[TestClient, Settings, FakeEmbeddings]:
+def _build_client(
+    tmp_path: Path, pdf_converter
+) -> tuple[TestClient, Settings, FakeEmbeddings, AdminDocumentImportService]:
     settings = Settings(
         embedding_provider="fake",
         knowledge_storage_dir=str(tmp_path / "knowledge"),
@@ -53,7 +56,7 @@ def _build_client(tmp_path: Path, pdf_converter) -> tuple[TestClient, Settings, 
     app = create_app()
     app.dependency_overrides[get_jwt_secret] = lambda: SECRET
     app.dependency_overrides[get_document_import_service] = lambda: service
-    return TestClient(app), settings, embeddings
+    return TestClient(app), settings, embeddings, service
 
 
 def test_pdf_upload_review_publish_and_teaching_page_citation(tmp_path: Path) -> None:
@@ -62,7 +65,7 @@ def test_pdf_upload_review_publish_and_teaching_page_citation(tmp_path: Path) ->
         output.write_text(md, encoding="utf-8")
         return md, 2
 
-    client, settings, embeddings = _build_client(tmp_path, _fake_converter)
+    client, settings, embeddings, _service = _build_client(tmp_path, _fake_converter)
     headers = _auth_headers(AdminRole.ADMIN)
 
     # 1. Upload PDF to teaching target
@@ -129,7 +132,7 @@ def test_markdown_direct_upload_to_sales_hot_reloads_and_enforces_rbac(tmp_path:
     def _unused_converter(_cmd: str, _pdf: Path, _output: Path) -> tuple[str, int]:
         raise AssertionError("Markdown 直传不应调用 Marker")
 
-    client, settings, embeddings = _build_client(tmp_path, _unused_converter)
+    client, settings, embeddings, _service = _build_client(tmp_path, _unused_converter)
 
     # Teacher is forbidden from uploading to sales target
     forbidden = client.post(
@@ -193,7 +196,7 @@ def test_conversion_failure_keeps_existing_index_searchable(tmp_path: Path) -> N
             return md, 1
         raise RuntimeError("Marker 进程崩溃")
 
-    client, settings, embeddings = _build_client(tmp_path, _flaky_converter)
+    client, settings, embeddings, _service = _build_client(tmp_path, _flaky_converter)
     headers = _auth_headers(AdminRole.ADMIN)
 
     # First PDF succeeds and publishes
@@ -223,3 +226,157 @@ def test_conversion_failure_keeps_existing_index_searchable(tmp_path: Path) -> N
     hits = retriever.search("稳定可用的第一份", top_k=3)
     assert len(hits) == 1
     assert hits[0].chunk.page == 1
+
+
+def _upload_publish_md(
+    client: TestClient, headers: dict, target: str, name: str, body: str
+) -> dict:
+    """Upload a Markdown doc and publish it; return the published job dict."""
+    upload = client.post(
+        f"/api/v1/admin/documents?target={target}",
+        content=body.encode(),
+        headers=headers | {"X-Document-Name": quote(name)},
+    )
+    assert upload.status_code == 200, upload.text
+    job = upload.json()["data"]
+    pub = client.post(
+        f"/api/v1/admin/documents/{job['id']}/publish",
+        json={"revision": job["revision"], "confirmed": True},
+        headers=headers,
+    )
+    assert pub.status_code == 200, pub.text
+    return pub.json()["data"]
+
+
+def test_delete_published_teaching_doc_removes_index_and_local_files(tmp_path: Path) -> None:
+    def _unused(_cmd, _pdf, _output):  # pragma: no cover - markdown path never converts
+        raise AssertionError("不应调用 Marker")
+
+    client, settings, embeddings, _service = _build_client(tmp_path, _unused)
+    headers = _auth_headers(AdminRole.ADMIN)
+    job = _upload_publish_md(
+        client, headers, "teaching", "向量课件.md", "# 注意力机制\n讲解 Self-Attention 的原理"
+    )
+    job_id = job["id"]
+    index_path = resolve_index_path("teaching", settings)
+    retriever = JsonKnowledgeRetriever(index_path, embeddings)
+    assert len(retriever.search("Self-Attention 的原理", top_k=5)) == 1
+
+    resp = client.delete(f"/api/v1/admin/documents/{job_id}", headers=headers)
+    assert resp.status_code == 200, resp.text
+    data = resp.json()["data"]
+    assert data["id"] == job_id
+    assert data["target"] == "teaching"
+    assert data["removedFromIndex"] is True
+    assert data["removedChunks"] >= 1
+    assert data["remainingChunks"] == 0
+
+    # Job disappears from the list
+    items = client.get("/api/v1/admin/documents?target=teaching", headers=headers).json()["data"][
+        "items"
+    ]
+    assert all(i["id"] != job_id for i in items)
+    # Local import dir + markdown draft are gone
+    storage = Path(settings.knowledge_storage_dir)
+    assert not (storage / "teaching" / "imports" / job_id).exists()
+    assert not list((storage / "teaching" / "markdown").glob(f"*{job_id[:8]}*.md"))
+    # Index file survives with a legal empty structure; retriever returns nothing, no 500
+    assert index_path.is_file()
+    payload = json.loads(index_path.read_text(encoding="utf-8"))
+    assert payload["items"] == [] and payload["version"] == 1
+    assert retriever.search("Self-Attention 的原理", top_k=5) == []
+
+
+def test_delete_published_sales_doc_keeps_other_doc_searchable(tmp_path: Path) -> None:
+    def _unused(_cmd, _pdf, _output):  # pragma: no cover
+        raise AssertionError("不应调用 Marker")
+
+    client, settings, embeddings, _service = _build_client(tmp_path, _unused)
+    headers = _auth_headers(AdminRole.SALES)
+    _upload_publish_md(client, headers, "sales", "退费政策.md", "# 退费政策\n开课7天内全额退费")
+    remove = _upload_publish_md(
+        client, headers, "sales", "就业服务.md", "# 就业服务\n提供简历精修与模拟面试"
+    )
+    faq = JsonFaqIndexRetriever(resolve_index_path("sales", settings), embeddings)
+    assert any("简历精修" in h.snippet for h in faq.search("简历精修", top_k=5))
+    assert any("全额退费" in h.snippet for h in faq.search("全额退费", top_k=5))
+
+    resp = client.delete(f"/api/v1/admin/documents/{remove['id']}", headers=headers)
+    assert resp.status_code == 200, resp.text
+    data = resp.json()["data"]
+    assert data["removedFromIndex"] is True
+    assert data["remainingChunks"] >= 1
+
+    # The removed doc's content is gone; the other doc stays searchable.
+    assert not any("简历精修" in h.snippet for h in faq.search("简历精修", top_k=5))
+    assert any("全额退费" in h.snippet for h in faq.search("全额退费", top_k=5))
+
+
+def test_delete_unpublished_draft_does_not_touch_published_index(tmp_path: Path) -> None:
+    def _unused(_cmd, _pdf, _output):  # pragma: no cover
+        raise AssertionError("不应调用 Marker")
+
+    client, settings, embeddings, _service = _build_client(tmp_path, _unused)
+    headers = _auth_headers(AdminRole.ADMIN)
+    published = _upload_publish_md(
+        client, headers, "teaching", "同名课件.md", "# 已入库\n这份内容来自已发布文档"
+    )
+    # A never-published draft with the SAME filename but different docId
+    upload = client.post(
+        "/api/v1/admin/documents?target=teaching",
+        content="# 草稿\n这份内容来自未发布同名草稿".encode(),
+        headers=headers | {"X-Document-Name": quote("同名课件.md")},
+    )
+    draft = upload.json()["data"]
+    assert draft["status"] == "review"
+    assert draft["docId"] != published["docId"]
+
+    resp = client.delete(f"/api/v1/admin/documents/{draft['id']}", headers=headers)
+    assert resp.status_code == 200, resp.text
+    data = resp.json()["data"]
+    assert data["removedFromIndex"] is False
+    assert data["removedChunks"] == 0
+    assert data["remainingChunks"] is None
+
+    # Published same-named doc remains in the index; the draft was never added.
+    retriever = JsonKnowledgeRetriever(resolve_index_path("teaching", settings), embeddings)
+    indexed_text = " ".join(h.chunk.text for h in retriever.search("文档", top_k=20))
+    assert "已发布文档" in indexed_text
+    assert "未发布同名草稿" not in indexed_text
+
+
+def test_delete_document_rbac_not_found_and_conflict(tmp_path: Path) -> None:
+    def _unused(_cmd, _pdf, _output):  # pragma: no cover
+        raise AssertionError("不应调用 Marker")
+
+    client, settings, embeddings, service = _build_client(tmp_path, _unused)
+    admin = _auth_headers(AdminRole.ADMIN)
+    teacher = _auth_headers(AdminRole.TEACHER)
+    sales = _auth_headers(AdminRole.SALES)
+    teaching_job = _upload_publish_md(client, admin, "teaching", "课件.md", "# 课件\n教学内容")
+    sales_job = _upload_publish_md(client, sales, "sales", "FAQ.md", "# FAQ\n价格说明")
+
+    # teacher cannot delete sales; sales cannot delete teaching
+    assert (
+        client.delete(f"/api/v1/admin/documents/{sales_job['id']}", headers=teacher).json()["code"]
+        == 40300
+    )
+    assert (
+        client.delete(f"/api/v1/admin/documents/{teaching_job['id']}", headers=sales).json()["code"]
+        == 40300
+    )
+    # Non-existent job
+    assert (
+        client.delete(
+            "/api/v1/admin/documents/ffffffffffffffffffffffffffffffff", headers=admin
+        ).json()["code"]
+        == 40400
+    )
+    # Conflict while a job is active
+    service._active_job_id = sales_job["id"]
+    try:
+        conflict = client.delete(f"/api/v1/admin/documents/{sales_job['id']}", headers=admin)
+        assert conflict.status_code == 409
+        assert conflict.json()["code"] == 40900
+    finally:
+        service._active_job_id = None

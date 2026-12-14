@@ -99,6 +99,10 @@ export function publishDocument(jobId, revision, confirmed) {
   })
 }
 
+export function deleteDocument(jobId) {
+  return request({ url: `/documents/${jobId}`, method: 'delete' })
+}
+
 export function fetchDanmakuList(params) {
   return request({ url: '/danmaku', method: 'get', params })
 }
