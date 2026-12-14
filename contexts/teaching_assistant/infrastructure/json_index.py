@@ -1,5 +1,7 @@
 import json
 import math
+import re
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -8,16 +10,27 @@ from contexts.teaching_assistant.domain.models import DocumentChunk, RetrievedCh
 from shared.infrastructure.embeddings import EmbeddingsPort
 
 INDEX_VERSION = 1
+RRF_K = 60
+BM25_K1 = 1.5
+BM25_B = 0.75
+MAX_EXPANDED_CHUNK_CHARS = 1800
+_CANDIDATE_MULTIPLIER = 4
+_MIN_CANDIDATE_POOL = 16
+_IDENTIFIER_RE = re.compile(r"[A-Za-z0-9_@./+\-()]+")
+_CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]+")
 
 
 class JsonKnowledgeRetriever:
-    """Cosine-similarity retriever backed by a local JSON vector index."""
+    """Hybrid dense/BM25 retriever with RRF ranking and adjacent-context expansion."""
 
     def __init__(self, index_path: Path, embeddings: EmbeddingsPort) -> None:
         self._index_path = index_path
         self._embeddings = embeddings
         self._cached_mtime_ns: int | None = None
         self._cached_items: list[dict[str, Any]] = []
+        self._cached_token_counts: list[Counter[str]] = []
+        self._cached_token_lengths: list[int] = []
+        self._cached_average_length = 0.0
 
     def search(self, query: str, top_k: int) -> list[RetrievedChunk]:
         if top_k <= 0:
@@ -28,31 +41,72 @@ class JsonKnowledgeRetriever:
             return []
 
         query_vector = self._embeddings.embed_query(query)
-        scored: list[RetrievedChunk] = []
+        dense_scores: list[float] = []
         for item in items:
             vector = [float(value) for value in item["vector"]]
-            score = max(0.0, _cosine_similarity(query_vector, vector))
-            scored.append(
+            dense_scores.append(max(0.0, _cosine_similarity(query_vector, vector)))
+
+        dense_order = sorted(
+            range(len(items)),
+            key=lambda index: (
+                -dense_scores[index],
+                str(items[index]["chunkId"]),
+            ),
+        )
+        lexical_scores = _bm25_scores(
+            _tokenize(query),
+            self._cached_token_counts,
+            self._cached_token_lengths,
+            self._cached_average_length,
+        )
+        lexical_order = sorted(
+            (index for index, score in enumerate(lexical_scores) if score > 0),
+            key=lambda index: (
+                -lexical_scores[index],
+                str(items[index]["chunkId"]),
+            ),
+        )
+
+        pool_size = max(_MIN_CANDIDATE_POOL, top_k * _CANDIDATE_MULTIPLIER)
+        candidate_indices = set(dense_order[:pool_size]) | set(lexical_order[:pool_size])
+        rrf_scores: dict[int, float] = {}
+        for rank, index in enumerate(dense_order[:pool_size], start=1):
+            rrf_scores[index] = rrf_scores.get(index, 0.0) + 1.0 / (RRF_K + rank)
+        for rank, index in enumerate(lexical_order[:pool_size], start=1):
+            rrf_scores[index] = rrf_scores.get(index, 0.0) + 1.0 / (RRF_K + rank)
+
+        ranked_indices = sorted(
+            candidate_indices,
+            key=lambda index: (
+                -rrf_scores.get(index, 0.0),
+                -dense_scores[index],
+                str(items[index]["chunkId"]),
+            ),
+        )
+        grouped, positions = _neighbor_groups(items)
+        used_member_ids: set[str] = set()
+        results: list[RetrievedChunk] = []
+        for index in ranked_indices:
+            dense_score = dense_scores[index]
+            item = items[index]
+            expanded, member_ids = _expand_neighbors(
+                index,
+                items,
+                grouped,
+                positions,
+            )
+            if member_ids & used_member_ids:
+                continue
+            used_member_ids.update(member_ids)
+            results.append(
                 RetrievedChunk(
-                    chunk=DocumentChunk(
-                        chunk_id=str(item["chunkId"]),
-                        doc_name=str(item["docName"]),
-                        heading_path=tuple(str(value) for value in item.get("headingPath", [])),
-                        video_id=str(item["videoId"]) if item.get("videoId") is not None else None,
-                        text=str(item["text"]),
-                        char_start=int(item["charStart"]),
-                        doc_id=str(item["docId"]) if item.get("docId") is not None else None,
-                        page=int(item["page"]) if item.get("page") is not None else None,
-                        char_end=(
-                            int(item["charEnd"]) if item.get("charEnd") is not None else None
-                        ),
-                    ),
-                    score=score,
+                    chunk=_item_to_chunk(expanded),
+                    score=dense_score,
                 )
             )
-
-        scored.sort(key=lambda item: (-item.score, item.chunk.chunk_id))
-        return scored[:top_k]
+            if len(results) >= top_k:
+                break
+        return results
 
     def _load_items(self) -> list[dict[str, Any]]:
         stat = self._index_path.stat()
@@ -68,6 +122,14 @@ class JsonKnowledgeRetriever:
 
         self._cached_mtime_ns = stat.st_mtime_ns
         self._cached_items = items
+        token_counts = [_token_counts(_item_search_text(item)) for item in items]
+        self._cached_token_counts = token_counts
+        self._cached_token_lengths = [sum(counts.values()) for counts in token_counts]
+        self._cached_average_length = (
+            sum(self._cached_token_lengths) / len(self._cached_token_lengths)
+            if self._cached_token_lengths
+            else 0.0
+        )
         return items
 
 
@@ -117,6 +179,152 @@ def _embedding_text(chunk: DocumentChunk) -> str:
     """Keep heading context in the vector while preserving raw snippet text."""
 
     return "\n".join((*chunk.heading_path, chunk.text))
+
+
+def _item_search_text(item: dict[str, Any]) -> str:
+    heading_path = "\n".join(str(value) for value in item.get("headingPath", []))
+    return f"{heading_path}\n{item.get('text', '')}"
+
+
+def _item_to_chunk(item: dict[str, Any]) -> DocumentChunk:
+    return DocumentChunk(
+        chunk_id=str(item["chunkId"]),
+        doc_name=str(item["docName"]),
+        heading_path=tuple(str(value) for value in item.get("headingPath", [])),
+        video_id=str(item["videoId"]) if item.get("videoId") is not None else None,
+        text=str(item["text"]),
+        char_start=int(item["charStart"]),
+        doc_id=str(item["docId"]) if item.get("docId") is not None else None,
+        page=int(item["page"]) if item.get("page") is not None else None,
+        char_end=int(item["charEnd"]) if item.get("charEnd") is not None else None,
+    )
+
+
+def _token_counts(text: str) -> Counter[str]:
+    return Counter(_tokenize(text))
+
+
+def _tokenize(text: str) -> list[str]:
+    tokens: list[str] = []
+    for match in _IDENTIFIER_RE.finditer(text):
+        identifier = match.group(0).casefold()
+        if any(character.isalnum() for character in identifier):
+            tokens.append(identifier)
+    for match in _CJK_RE.finditer(text):
+        sequence = match.group(0)
+        if len(sequence) == 1:
+            tokens.append(sequence)
+            continue
+        if len(sequence) <= 8:
+            tokens.append(sequence)
+        tokens.extend(sequence[index : index + 2] for index in range(len(sequence) - 1))
+    return tokens
+
+
+def _bm25_scores(
+    query_tokens: Sequence[str],
+    document_tokens: Sequence[Counter[str]],
+    document_lengths: Sequence[int],
+    average_length: float,
+) -> list[float]:
+    if not document_tokens or not query_tokens:
+        return [0.0 for _ in document_tokens]
+    document_count = len(document_tokens)
+    document_frequency: Counter[str] = Counter()
+    for counts in document_tokens:
+        document_frequency.update(counts.keys())
+
+    scores = [0.0 for _ in document_tokens]
+    for token in set(query_tokens):
+        frequency = document_frequency[token]
+        if not frequency:
+            continue
+        inverse_document_frequency = math.log(
+            1.0 + (document_count - frequency + 0.5) / (frequency + 0.5)
+        )
+        for index, counts in enumerate(document_tokens):
+            term_frequency = counts[token]
+            if not term_frequency:
+                continue
+            length_ratio = document_lengths[index] / average_length if average_length > 0 else 0.0
+            denominator = term_frequency + BM25_K1 * (1.0 - BM25_B + BM25_B * length_ratio)
+            scores[index] += (
+                inverse_document_frequency * term_frequency * (BM25_K1 + 1.0) / denominator
+            )
+    return scores
+
+
+def _neighbor_groups(
+    items: Sequence[dict[str, Any]],
+) -> tuple[dict[tuple[str, tuple[str, ...]], list[int]], dict[int, int]]:
+    grouped: dict[tuple[str, tuple[str, ...]], list[int]] = {}
+    for index, item in enumerate(items):
+        key = (
+            str(item.get("docId") or item.get("docName") or ""),
+            tuple(str(value) for value in item.get("headingPath", [])),
+        )
+        grouped.setdefault(key, []).append(index)
+    positions: dict[int, int] = {}
+    for indices in grouped.values():
+        indices.sort(
+            key=lambda index: (
+                int(items[index].get("charStart", 0)),
+                str(items[index].get("chunkId", "")),
+            )
+        )
+        positions.update({index: position for position, index in enumerate(indices)})
+    return grouped, positions
+
+
+def _expand_neighbors(
+    index: int,
+    items: Sequence[dict[str, Any]],
+    grouped: dict[tuple[str, tuple[str, ...]], list[int]],
+    positions: dict[int, int],
+) -> tuple[dict[str, Any], set[str]]:
+    item = items[index]
+    key = (
+        str(item.get("docId") or item.get("docName") or ""),
+        tuple(str(value) for value in item.get("headingPath", [])),
+    )
+    indices = grouped[key]
+    position = positions[index]
+    selected = [index]
+    for neighbor_position in (position - 1, position + 1):
+        if 0 <= neighbor_position < len(indices):
+            selected.append(indices[neighbor_position])
+    selected.sort(
+        key=lambda candidate: (
+            int(items[candidate].get("charStart", 0)),
+            str(items[candidate].get("chunkId", "")),
+        )
+    )
+
+    chosen: list[int] = []
+    text_length = 0
+    for candidate in selected:
+        candidate_text = str(items[candidate]["text"])
+        added_length = len(candidate_text) + (1 if chosen else 0)
+        if chosen and text_length + added_length > MAX_EXPANDED_CHUNK_CHARS:
+            continue
+        chosen.append(candidate)
+        text_length += added_length
+
+    if index not in chosen:
+        chosen = [index]
+
+    expanded = dict(item)
+    expanded["text"] = "\n".join(str(items[candidate]["text"]) for candidate in chosen)
+    expanded["charStart"] = min(int(items[candidate]["charStart"]) for candidate in chosen)
+    char_ends = [
+        int(items[candidate]["charEnd"])
+        for candidate in chosen
+        if items[candidate].get("charEnd") is not None
+    ]
+    if char_ends:
+        expanded["charEnd"] = max(char_ends)
+    member_ids = {str(items[candidate]["chunkId"]) for candidate in chosen}
+    return expanded, member_ids
 
 
 def _cosine_similarity(left: Sequence[float], right: Sequence[float]) -> float:

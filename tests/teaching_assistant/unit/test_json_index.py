@@ -4,7 +4,9 @@ from pathlib import Path
 import pytest
 
 from contexts.teaching_assistant.domain.models import DocumentChunk
+from contexts.teaching_assistant.domain.rules import select_relevant_chunks
 from contexts.teaching_assistant.infrastructure.json_index import (
+    MAX_EXPANDED_CHUNK_CHARS,
     JsonKnowledgeRetriever,
     build_json_index,
 )
@@ -21,14 +23,24 @@ class _StubEmbeddings:
         return self.vectors[text]
 
 
-def _chunk(chunk_id: str, text: str) -> DocumentChunk:
+def _chunk(
+    chunk_id: str,
+    text: str,
+    *,
+    doc_name: str = "transformer.md",
+    doc_id: str | None = None,
+    heading_path: tuple[str, ...] | None = None,
+    char_start: int = 0,
+) -> DocumentChunk:
     return DocumentChunk(
         chunk_id=chunk_id,
-        doc_name="transformer.md",
-        heading_path=("课程", chunk_id),
+        doc_name=doc_name,
+        doc_id=doc_id,
+        heading_path=heading_path or ("课程", chunk_id),
         video_id=f"video-{chunk_id}",
         text=text,
-        char_start=0,
+        char_start=char_start,
+        char_end=char_start + len(text),
     )
 
 
@@ -67,3 +79,173 @@ def test_json_index_missing_file_and_invalid_top_k_fail(tmp_path: Path) -> None:
         retriever.search("问题", top_k=1)
     with pytest.raises(ValueError):
         retriever.search("问题", top_k=0)
+
+
+@pytest.mark.parametrize(
+    ("query", "lexical_chunk_id", "lexical_text"),
+    [
+        (
+            "langchain-core 在生态里负责什么",
+            "core",
+            "langchain-core 提供基础抽象与表达式语言，并定义模型、工具等接口。",
+        ),
+        (
+            "@classmethod 的 cls 参数是什么",
+            "classmethod",
+            "@classmethod 装饰的方法第一个参数为 cls，可通过类或实例调用。",
+        ),
+        (
+            "RRF 中 1/(k+r) 如何累加",
+            "rrf",
+            "RRF 对每路排名的贡献使用 1/(k+r)，最后将各路线性累加。",
+        ),
+    ],
+)
+def test_hybrid_retrieval_promotes_exact_identifier_and_formula(
+    tmp_path: Path,
+    query: str,
+    lexical_chunk_id: str,
+    lexical_text: str,
+) -> None:
+    chunks = [
+        _chunk("dense-1", "LangChain 基础介绍"),
+        _chunk("dense-2", "装饰器与类方法概览"),
+        _chunk("dense-3", "混合排序的一般说明"),
+        _chunk(lexical_chunk_id, lexical_text),
+    ]
+    vectors = {
+        "课程\ndense-1\nLangChain 基础介绍": [1.0, 0.0],
+        "课程\ndense-2\n装饰器与类方法概览": [0.98, 0.2],
+        "课程\ndense-3\n混合排序的一般说明": [0.97, 0.24],
+        f"课程\n{lexical_chunk_id}\n{lexical_text}": [0.6, 0.8],
+        query: [1.0, 0.0],
+    }
+    embeddings = _StubEmbeddings(vectors)
+    index_path = tmp_path / "hybrid.json"
+    build_json_index(chunks, embeddings, index_path)
+
+    results = JsonKnowledgeRetriever(index_path, embeddings).search(query, top_k=1)
+
+    assert [item.chunk.chunk_id for item in results] == [lexical_chunk_id]
+    # 词法召回只能改变候选排序，不能伪造语义置信分。
+    assert results[0].score == pytest.approx(0.6)
+
+
+def test_hybrid_retrieval_keeps_unrelated_question_below_threshold(tmp_path: Path) -> None:
+    chunks = [
+        _chunk("attention", "注意力机制使用查询和键计算相关性。"),
+        _chunk("encoder", "编码器将输入序列转换为上下文表示。"),
+    ]
+    embeddings = _StubEmbeddings(
+        {
+            "课程\nattention\n注意力机制使用查询和键计算相关性。": [1.0, 0.0],
+            "课程\nencoder\n编码器将输入序列转换为上下文表示。": [0.9, 0.1],
+            "Kubernetes 如何滚动更新": [0.0, 1.0],
+        }
+    )
+    index_path = tmp_path / "unrelated.json"
+    build_json_index(chunks, embeddings, index_path)
+
+    results = JsonKnowledgeRetriever(index_path, embeddings).search(
+        "Kubernetes 如何滚动更新",
+        top_k=5,
+    )
+
+    assert all(item.score < 0.55 for item in results)
+    assert select_relevant_chunks(results, score_threshold=0.55, top_k=5) == ()
+
+
+def test_retrieval_expands_same_section_neighbors_without_cross_document_mix(
+    tmp_path: Path,
+) -> None:
+    heading = ("课程", "六大防线")
+    chunks = [
+        _chunk(
+            "part-1",
+            "第一道防线：输入过滤。",
+            doc_name="security.md",
+            doc_id="security",
+            heading_path=heading,
+            char_start=0,
+        ),
+        _chunk(
+            "part-2",
+            "第二道防线：Prompt 约束。",
+            doc_name="security.md",
+            doc_id="security",
+            heading_path=heading,
+            char_start=20,
+        ),
+        _chunk(
+            "part-3",
+            "第三道防线：SQL 关键字检查。",
+            doc_name="security.md",
+            doc_id="security",
+            heading_path=heading,
+            char_start=40,
+        ),
+        _chunk(
+            "other-doc",
+            "另一篇文档的无关内容。",
+            doc_name="other.md",
+            doc_id="other",
+            heading_path=heading,
+            char_start=20,
+        ),
+    ]
+    embeddings = _StubEmbeddings(
+        {
+            "课程\n六大防线\n第一道防线：输入过滤。": [0.7, 0.714],
+            "课程\n六大防线\n第二道防线：Prompt 约束。": [1.0, 0.0],
+            "课程\n六大防线\n第三道防线：SQL 关键字检查。": [0.7, 0.714],
+            "课程\n六大防线\n另一篇文档的无关内容。": [0.3, 0.954],
+            "第二道防线 Prompt 约束": [1.0, 0.0],
+        }
+    )
+    index_path = tmp_path / "neighbor.json"
+    build_json_index(chunks, embeddings, index_path)
+
+    results = JsonKnowledgeRetriever(index_path, embeddings).search(
+        "第二道防线 Prompt 约束",
+        top_k=3,
+    )
+
+    assert results
+    expanded = results[0].chunk
+    assert expanded.chunk_id == "part-2"
+    assert expanded.text.index("第一道防线") < expanded.text.index("第二道防线")
+    assert expanded.text.index("第二道防线") < expanded.text.index("第三道防线")
+    assert "另一篇文档" not in expanded.text
+    assert expanded.char_start == 0
+    assert len(expanded.text) <= MAX_EXPANDED_CHUNK_CHARS
+
+
+def test_neighbor_expansion_respects_character_budget(tmp_path: Path) -> None:
+    heading = ("课程", "长清单")
+    chunks = [
+        _chunk(
+            f"long-{index}",
+            f"{index}：" + chr(65 + index) * 700,
+            doc_name="long.md",
+            doc_id="long",
+            heading_path=heading,
+            char_start=index * 700,
+        )
+        for index in range(3)
+    ]
+    embeddings = _StubEmbeddings(
+        {
+            **{
+                f"课程\n长清单\n{index}：{chr(65 + index) * 700}": [0.5 + index * 0.1, 0.866]
+                for index in range(3)
+            },
+            "完整长清单": [1.0, 0.0],
+        }
+    )
+    index_path = tmp_path / "budget.json"
+    build_json_index(chunks, embeddings, index_path)
+
+    results = JsonKnowledgeRetriever(index_path, embeddings).search("完整长清单", top_k=1)
+
+    assert results
+    assert len(results[0].chunk.text) <= MAX_EXPANDED_CHUNK_CHARS
