@@ -2,6 +2,7 @@
 
 from shared.infrastructure.db.models.admin import AdminTask, AdminUser
 from shared.infrastructure.db.models.analytics import StudyTimeDaily
+from shared.infrastructure.db.models.llm_usage import LLMUsage
 from shared.infrastructure.db.models.practice import (
     PracticeAnswer,
     PracticeQuestion,
@@ -16,6 +17,7 @@ __all__ = [
     "AdminTask",
     "AdminUser",
     "ConversationMessage",
+    "LLMUsage",
     "Lead",
     "PracticeAnswer",
     "PracticeQuestion",

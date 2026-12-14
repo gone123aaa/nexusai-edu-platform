@@ -10,6 +10,7 @@ import httpx
 
 from shared.common.exception.base import BadRequestError, LLMUnavailableError
 from shared.infrastructure.llm.port import LLMResult
+from shared.infrastructure.llm.usage_recorder import UsageRecorder
 
 OPENAI = "openai_compatible"
 ANTHROPIC = "anthropic_messages"
@@ -59,6 +60,7 @@ class UniversalLLMAdapter:
         timeout_seconds: int = 90,
         is_local: bool = False,
         transport: httpx.BaseTransport | None = None,
+        usage_recorder: UsageRecorder | None = None,
     ) -> None:
         name = provider.strip().lower()
         vendor = ALIASES.get(name, name)
@@ -86,6 +88,7 @@ class UniversalLLMAdapter:
         self.supports_json_mode = supports_json_mode
         self.timeout = timeout_seconds
         self.transport = transport
+        self._usage_recorder = usage_recorder
         self.headers = {}
         if self.protocol == OPENAI:
             if api_key:
@@ -178,6 +181,8 @@ class UniversalLLMAdapter:
                 result = self._parse(response.json())
         except (httpx.HTTPError, ValueError, LookupError, TypeError, AttributeError) as exc:
             raise LLMUnavailableError("大模型调用失败，请稍后重试") from exc
+        if self._usage_recorder is not None:
+            self._usage_recorder(self.model, result.prompt_tokens, result.completion_tokens)
         if response_format is None:
             return result
         return LLMResult(
@@ -188,6 +193,10 @@ class UniversalLLMAdapter:
         self, messages: list[dict[str, str]], *, temperature: float | None = None
     ) -> Iterator[str]:
         url, body = self._payload(messages, temperature, True)
+        if self.protocol == OPENAI and self._usage_recorder is not None:
+            body["stream_options"] = {"include_usage": True}
+        prompt_tokens = 0
+        completion_tokens = 0
         try:
             with (
                 httpx.Client(timeout=self.timeout, transport=self.transport) as client,
@@ -207,13 +216,39 @@ class UniversalLLMAdapter:
                     if "error" in event or event.get("type") == "error":
                         raise LLMUnavailableError("大模型返回流式错误")
                     if self.protocol == OPENAI:
+                        usage = event.get("usage") or {}
+                        if usage:
+                            prompt_tokens = int(
+                                usage.get("prompt_tokens", prompt_tokens) or prompt_tokens
+                            )
+                            completion_tokens = int(
+                                usage.get("completion_tokens", completion_tokens)
+                                or completion_tokens
+                            )
                         choices = event.get("choices")
                         text = choices[0]["delta"].get("content") if choices else None
                     elif self.protocol == ANTHROPIC:
+                        usage = event.get("usage") or event.get("message", {}).get("usage") or {}
+                        if usage:
+                            prompt_tokens = int(
+                                usage.get("input_tokens", prompt_tokens) or prompt_tokens
+                            )
+                            completion_tokens = int(
+                                usage.get("output_tokens", completion_tokens) or completion_tokens
+                            )
                         if event.get("type") == "message_stop":
                             break
                         text = event.get("delta", {}).get("text")
                     else:
+                        usage = event.get("usageMetadata") or {}
+                        if usage:
+                            prompt_tokens = int(
+                                usage.get("promptTokenCount", prompt_tokens) or prompt_tokens
+                            )
+                            completion_tokens = int(
+                                usage.get("candidatesTokenCount", completion_tokens)
+                                or completion_tokens
+                            )
                         text = _gemini_text(event) if event.get("candidates") else None
                     if text:
                         emitted = True
@@ -222,6 +257,8 @@ class UniversalLLMAdapter:
                     raise LLMUnavailableError("大模型返回空回答")
         except (httpx.HTTPError, ValueError, LookupError, TypeError, AttributeError) as exc:
             raise LLMUnavailableError("大模型流式调用失败，请稍后重试") from exc
+        if self._usage_recorder is not None:
+            self._usage_recorder(self.model, prompt_tokens, completion_tokens)
 
 
 def _gemini_text(data: dict[str, Any]) -> str:

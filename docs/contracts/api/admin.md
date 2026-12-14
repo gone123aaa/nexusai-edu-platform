@@ -1,6 +1,6 @@
 # 后台管理端 API 契约（`docs/contracts/api/admin.md`）
 
-> 状态：**已冻结（2026-12-10）**，覆盖第一期 `FR-025 ~ FR-029`。
+> 状态：**已冻结（v1.0: 2026-12-10；v1.1: 2026-12-14 补充第三期 `FR-033 ~ FR-035` §2.11~2.16）**。
 > 通用约定：所有接口前缀为 `/api/v1/admin`；统一响应包装为 `{code, message, data, traceId}`（D-05）；JSON 字段使用 camelCase（D-24）；所有 id（含外部课程/视频/学员 id）一律按字符串处理（D-26）；时间使用 UTC ISO 8601 字符串。
 
 ---
@@ -390,6 +390,91 @@
 **可能返回的错误码**：`40100`、`40300`、`40400`。
 
 > **sources 字段结构约定（全项目统一）**：后端原样透传 `conversation_message.sources` JSON，不做字段裁剪。公共字段：`title`（必填、非空、≤60 字符）、`snippet`、`score`；营销场景（`source=sales`）扩展 `faqId`；答疑场景（`source=teaching`）扩展 `docName`、`headingPath`、`chunkId`、`videoId`（可选字符串，无关联视频时为 `null`）。前端按公共字段 `title` / `snippet` / `score` 渲染即可。
+
+---
+
+### 2.11 学情看板 · 学员对比列表（FR-033，D-37）
+
+- **方法与路径**：`GET /api/v1/admin/analytics/students`
+- **权限**：管理员 JWT，`admin` / `teacher`（`sales` 返回 `40300`）
+- **响应 `data`**：`{ "items": StudentSummary[] }`，无分页。
+  - `StudentSummary`：`studentId`、`sessionCount`、`submittedCount`、`answerCount`、`overallAccuracy`（`0–1`，4 位小数；无可判分作答为 `null`）、`averageScore`（得分率均值 `0–1`，4 位小数；无样本为 `null`）、`lastActiveAt`（ISO 8601 或 `null`）。
+- **数据源与口径**：只读本地 `practice_session` / `practice_answer` / `practice_question`；仅 `status=submitted` 的会话参与统计；正确率只计 `grade_status=graded` 且 `is_correct` 非空的作答（`pending_review` 不算错，ACC-013）。后台无学员外部 token，不查询外部课程/视频进度。
+- **可能返回的错误码**：`40100`、`40300`。
+
+### 2.12 学情看板 · 单学员学情（FR-033，D-37）
+
+- **方法与路径**：`GET /api/v1/admin/analytics/students/{studentId}`
+- **权限**：同 §2.11（`admin` / `teacher`）。
+- **响应 `data`**：单个 `StudentSummary`（字段同 §2.11）；该学员无已提交会话时返回 `40400`。
+- **可能返回的错误码**：`40100`、`40300`、`40400`。
+
+### 2.13 练习记录列表（FR-033，D-37）
+
+- **方法与路径**：`GET /api/v1/admin/analytics/practice-sessions`
+- **权限**：同 §2.11（`admin` / `teacher`）。
+- **查询参数（camelCase）**：`studentId`（可选）、`sessionType`（可选，`practice` | `chapter_exam`，其他值返回 `40000`）、`page`（默认 `1`）、`pageSize`（默认 `20`，范围 `1–100`）。
+- **响应 `data`**：`{ items, total, page, pageSize }`；`items` 含 `practiceId`、`studentId`、`sessionType`、`courseId`、`courseTitle`、`status`、`totalScore`、`fullScore`、`questionCount`、`createdAt`。展示全部状态（含 `in_progress`）。
+- **可能返回的错误码**：`40100`、`40000`、`40300`。
+
+### 2.14 作答明细（FR-033，D-37）
+
+- **方法与路径**：`GET /api/v1/admin/analytics/practice-sessions/{practiceId}/answers`
+- **权限**：同 §2.11（`admin` / `teacher`）。
+- **响应 `data`**：`{ "items": AnswerDetail[] }`；`AnswerDetail` 含 `answerId`、`questionId`、`questionType`、`stem`（题干，取自 `practice_question.content.stem`）、`gradeStatus`、`isCorrect`（`bool | null`）、`score`、`fullScore`、`answeredAt`。按作答时间升序。会话不存在时返回空数组。
+- **可能返回的错误码**：`40100`、`40300`。
+
+> **实现说明**：按「叶子上下文互相独立」契约，`admin_console` 不导入 `learning_analytics`，统计纯函数在 `contexts/admin_console/domain/analytics_rules.py` 独立实现，口径与 `learning_analytics` 保持一致（已判分计入、4 位小数、无样本返回 `null`）。
+
+---
+
+### 2.15 系统配置中心（FR-034，D-38，仅 `admin`）
+
+#### `GET /api/v1/admin/config`
+- **权限**：仅 `admin`（其他角色返回 `40300`）
+- **响应 `data`**：
+  - `items[]`：`{ key, value, valueType, group, description, minimum, maximum, options[], source }`；`source` 为 `env`（已显式配置）或 `default`（使用默认值）
+  - `audit[]`：`{ configKey, oldValue, newValue, operator, changedAt }`，最近 50 条
+- **白名单（13 项非敏感业务参数，严禁包含任何 `API_KEY` / `SECRET` / 密码）**：
+  - LLM：`LLM_PROVIDER`
+  - Embedding：`EMBEDDING_PROVIDER`
+  - 检索：`TEACHING_TOP_K`、`TEACHING_SCORE_THRESHOLD`、`SALES_FAQ_SCORE_THRESHOLD`
+  - 练习与考试：`PRACTICE_MIN_MINUTES`、`PRACTICE_MAX_MINUTES`、`PRACTICE_DAILY_LIMIT`、`EXAM_DAILY_LIMIT`、`VIDEO_COMPLETED_PROGRESS_THRESHOLD`、`GENERATION_TIMEOUT_SECONDS`
+  - 知识库：`PDF_CHUNK_SIZE`、`PDF_CHUNK_OVERLAP`
+
+#### `PUT /api/v1/admin/config`
+- **权限**：仅 `admin`（其他角色返回 `40300`）
+- **请求体**：`{ "values": { "<KEY>": "<值字符串>" } }`（支持批量）
+- **业务规则**：
+  - 仅白名单 key 允许修改，其余返回 `40000`；
+  - 执行类型/范围校验（`int`/`float` 解析、`min`/`max`、枚举选项及练习时长下限 < 上限跨字段校验）；
+  - 本地与生产统一原子写回独立覆写文件 `storage/runtime_config.env`（不改动 `.env` / `.env.prod` 密钥文件），同步更新白名单 `os.environ[KEY]`，变更前后值写入 `admin_task`（`task_type=config_change`）审计；
+  - 清空 `get_settings()` 缓存，下次请求重新装配即刻生效（无需重启）；服务重启时由 `shared/infrastructure/config.py` 启动加载 `storage/runtime_config.env` 保持覆写持久生效。
+- **响应 `data`**：`{ "<KEY>": { "oldValue": "...", "newValue": "..." } }`
+- **可能返回的错误码**：`40100`、`40000`、`40300`。
+
+---
+
+### 2.16 系统监控（FR-035，D-39，仅 `admin`）
+
+#### `GET /api/v1/admin/monitor/health`
+- **权限**：仅 `admin`
+- **响应 `data`**：`{ healthy: bool, items: [{ name, status, detail }] }`
+- **检查项**：`backend`（自身）、数据库（`SELECT 1`）、教学向量索引文件、营销问答向量索引文件、知识库存储目录；`status ∈ ok / error / missing`，异常仅展示不告警。
+
+#### `GET /api/v1/admin/monitor/token-usage?days=7`
+- **权限**：仅 `admin`；`days` 范围 `1–90`（越界 `40000`）
+- **响应 `data`**：`{ connected: bool, message?: string, items: [{ model, date, promptTokens, completionTokens, callCount }] }`
+- **数据源**：`llm_usage` 表（按 `model + date` 聚合）；表未建时返回 `connected: false` + 提示，`items` 为空数组。
+
+#### `GET /api/v1/admin/monitor/tasks?taskType=xxx`
+- **权限**：仅 `admin`
+- **响应 `data`**：`{ items: [{ taskId, taskType, status, target, filename, startedAt, finishedAt, detail, source }] }`
+- **数据源**：文档导入 `job.json`（`source=job_file`）+ `admin_task` 表（`source=admin_task`）。
+
+#### `GET /api/v1/admin/monitor/tasks/{taskId}/logs`
+- **权限**：仅 `admin`
+- **响应 `data`**：`{ taskId, status, detail, logs[] }`
 
 ---
 

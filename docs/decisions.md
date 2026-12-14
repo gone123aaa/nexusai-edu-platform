@@ -310,6 +310,31 @@
   2. **练习/考试时长读取时实时汇总，提交时不跨上下文写表**：由 `learning_analytics` 在读取汇总接口时实时查询 `practice_session`（`status = 'submitted'`、`session_type IN ('practice', 'chapter_exam')`，单次封顶 120 分钟、按中国时区提交日归日），保持 `self_practice` 与 `learning_analytics` 上下文解耦。
   3. **冻结两条新接口**（写入 `docs/contracts/api/analytics.md` §11）：`POST /api/v1/analytics/study-time/heartbeat` 与 `GET /api/v1/analytics/study-summary`，后端由组员 4 实现；前端 `learn/index.vue`（每 15 秒播放心跳）与 `ucenter/index.vue`（独立拉取并展示今日/本周/本月/本季学习时长，累计登录仍取外部 `loginTimes`）由组长侧完成接入。
 
+### D-37 FR-033 后台学情与练习看板统计口径（已确认，2026-12-14）
+
+- **背景**：后台第三期需提供面向管理员与教研的学员学情对比、练习记录与作答明细查看能力（FR-033），但后台无学员外部 token 且需严格遵守「叶子上下文互相独立」契约。
+- **结论**：
+  1. 后台学情看板（`GET /api/v1/admin/analytics/*`，权限 `admin` / `teacher`，`sales` 返回 `40300`）**只读本地 `practice_session` / `practice_answer` / `practice_question`**，不查询外部课程/视频进度。
+  2. 仅 `status = 'submitted'` 的会话计入学情汇总；正确率仅统计 `grade_status = 'graded'` 且 `is_correct` 非空的作答（`pending_review` 不计错，ACC-013）；正确率与得分率均值按 `0–1` 保留 4 位小数，无样本返回 `null`。
+  3. `admin_console` 不导入 `learning_analytics`，统计纯函数独立维护在 `contexts/admin_console/domain/analytics_rules.py`，与学情侧口径保持一致。
+
+### D-38 FR-034 后台运行配置动态修改与持久化覆写方案（已确认，2026-12-14）
+
+- **背景**：FR-034 需允许超级管理员在后台在线修改业务运行参数并即时生效且重启不丢失，但生产 Docker 通过 `env_file: .env.prod` 注入环境变量，直接写 `.env` 会被进程 `os.environ` 覆盖、重建容器丢失且存在误触密钥的风险。
+- **结论**：
+  1. **严格 13 项非敏感业务参数白名单**（`LLM_PROVIDER`、`EMBEDDING_PROVIDER`、`TEACHING_TOP_K`、`TEACHING_SCORE_THRESHOLD`、`SALES_FAQ_SCORE_THRESHOLD`、`PRACTICE_MIN_MINUTES`、`PRACTICE_MAX_MINUTES`、`PRACTICE_DAILY_LIMIT`、`EXAM_DAILY_LIMIT`、`VIDEO_COMPLETED_PROGRESS_THRESHOLD`、`GENERATION_TIMEOUT_SECONDS`、`PDF_CHUNK_SIZE`、`PDF_CHUNK_OVERLAP`），密钥类（`API_KEY` / `SECRET` / 密码 / `DATABASE_URL`）永不进 UI、永不读取或写回。
+  2. **本地与生产统一覆写文件**：`PUT /api/v1/admin/config` 仅原子写回持久化目录下的 `storage/runtime_config.env`（生产挂载卷 `/opt/mbz/storage`，不触碰 `.env` / `.env.prod`），同步更新白名单 `os.environ[KEY]` 并调用 `get_settings.cache_clear()` 即时生效；不改各业务上下文装配点。
+  3. **重启持久化优先级**：`shared/infrastructure/config.py` 在 `get_settings()` 加载配置前调用 `apply_runtime_config_overrides()`，仅对 13 项白名单 key 生效（优先级：`Settings(...)` 显式参数 > `storage/runtime_config.env` > 初始 `os.environ` / `.env.prod` / `.env` > 默认值）；自动化 `pytest` 运行时自动隔离本地覆写文件。
+  4. 配置变更审计复用 `admin_task` 表（`task_type = 'config_change'`），不新建审计表。
+
+### D-39 FR-035 系统监控与 LLM Token 按日按模型聚合落库方案（已确认，2026-12-14）
+
+- **背景**：FR-035 需在后台仅对 `admin` 展示系统健康状态、任务列表及近期 LLM Token 用量与调用次数，而此前 `shared/infrastructure/llm/` 未将 `LLMResult` 的 token 用量持久化。
+- **结论**：
+  1. **新增聚合表 `llm_usage`**（`shared/infrastructure/db/models/llm_usage.py`，Alembic 增量迁移 `c4e8a9f21b3d`），以 `UniqueConstraint(model, date)` 为唯一键按「模型名 + 中国时区自然日（`YYYY-MM-DD`）」累加 `prompt_tokens`、`completion_tokens`、`call_count`；`id` 使用 `BigInteger().with_variant(Integer, "sqlite")` 兼容 MySQL 与 SQLite 自增。
+  2. **统一落库出口**：在 `shared/infrastructure/llm/factory.py` 为真实 `DeepSeekAdapter` 与 `UniversalLLMAdapter` 注入非阻塞 `usage_recorder`（`chat` 与 `stream` 均记录，流式开启 `stream_usage / include_usage`；`FakeLLMAdapter` 不落库；写库异常仅记 warning 绝不阻塞主业务）。
+  3. 健康检查覆盖 `backend` / DB / 教学索引 / 营销索引 / 知识库目录（`ok / error / missing`，仅展示不告警）；任务列表合并 `job.json` 与 `admin_task`；全部监控接口仅 `admin` 可访问，`llm_usage` 未建表时返回 `connected: false`。
+
 ---
 
 ## 附录 A　外部课程系统接口实测（2026-12-10）

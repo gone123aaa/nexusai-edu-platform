@@ -1,6 +1,76 @@
+import os
+from collections.abc import MutableMapping
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# D-38: FR-034 non-sensitive business parameter whitelist allowed in storage/runtime_config.env.
+# Secrets (API_KEY, SECRET, PASSWORD, DATABASE_URL, etc.) are strictly excluded.
+RUNTIME_CONFIG_WHITELIST: frozenset[str] = frozenset(
+    {
+        "LLM_PROVIDER",
+        "EMBEDDING_PROVIDER",
+        "TEACHING_TOP_K",
+        "TEACHING_SCORE_THRESHOLD",
+        "SALES_FAQ_SCORE_THRESHOLD",
+        "PRACTICE_MIN_MINUTES",
+        "PRACTICE_MAX_MINUTES",
+        "PRACTICE_DAILY_LIMIT",
+        "EXAM_DAILY_LIMIT",
+        "VIDEO_COMPLETED_PROGRESS_THRESHOLD",
+        "GENERATION_TIMEOUT_SECONDS",
+        "PDF_CHUNK_SIZE",
+        "PDF_CHUNK_OVERLAP",
+    }
+)
+DEFAULT_RUNTIME_CONFIG_PATH = Path("storage/runtime_config.env")
+
+
+def parse_runtime_config_env(content: str) -> dict[str, str]:
+    """Parse KEY=VALUE lines and keep only whitelisted non-sensitive business keys."""
+    overrides: dict[str, str] = {}
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        clean_key = key.strip()
+        if clean_key not in RUNTIME_CONFIG_WHITELIST:
+            continue
+        clean_value = value.strip()
+        if (
+            len(clean_value) >= 2
+            and clean_value[0] == clean_value[-1]
+            and clean_value[0] in {"'", '"'}
+        ):
+            clean_value = clean_value[1:-1]
+        overrides[clean_key] = clean_value
+    return overrides
+
+
+def apply_runtime_config_overrides(
+    override_path: Path | None = None,
+    *,
+    environ: MutableMapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Load whitelisted runtime overrides into environ so saved admin changes survive restart.
+
+    Effective priority for the 13 whitelisted keys:
+    explicit Settings(...) kwargs > storage/runtime_config.env > initial os.environ > defaults.
+    """
+    path = override_path if override_path is not None else DEFAULT_RUNTIME_CONFIG_PATH
+    if not path.is_file():
+        return {}
+    try:
+        content = path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    overrides = parse_runtime_config_env(content)
+    target = environ if environ is not None else os.environ
+    for key, value in overrides.items():
+        target[key] = value
+    return overrides
 
 
 class Settings(BaseSettings):
@@ -73,4 +143,6 @@ class Settings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        apply_runtime_config_overrides()
     return Settings()
