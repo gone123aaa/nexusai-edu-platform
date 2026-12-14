@@ -3,89 +3,129 @@
     <site-header />
     <main class="practice-page">
       <header class="yj-heading">
-        <h1>自主练习</h1>
-        <div class="actions">
-          <el-button @click="router.push('/practice/history')">练习记录</el-button>
-          <el-button @click="router.push('/my-courses')">返回我的课程</el-button>
+        <div class="heading-left">
+          <button type="button" class="breadcrumb" @click="router.push('/my-courses')">
+            <span aria-hidden="true">‹</span> 返回我的课程
+          </button>
+          <h1>自主练习</h1>
         </div>
+        <button type="button" class="history-link" @click="router.push('/practice/history')">
+          <el-icon><Document /></el-icon>
+          <span>练习记录</span>
+        </button>
       </header>
 
-      <section v-loading="loadingCourses" class="panel">
-        <div class="step-head">
-          <span class="step-badge">1</span>
-          <h2>选择课程</h2>
-        </div>
-        <div v-if="courses.length" class="course-picker">
-          <button
-            v-for="course in courses"
-            :key="course.id"
-            type="button"
-            class="course-option"
-            :class="{ 'is-selected': String(course.id) === courseId }"
-            @click="selectCourse(course)"
-          >
-            <div class="option-cover">
-              <img :src="resolveCourseCover(course)" alt="">
-            </div>
-            <div class="option-body">
-              <strong class="option-title">{{ course.title }}</strong>
-              <span class="option-meta">{{ course.lessonNum || 0 }} 课时</span>
-            </div>
-          </button>
-        </div>
-        <div v-else-if="!loadingCourses" class="empty">
-          <p>暂无已开通课程</p>
-        </div>
-      </section>
-
-      <section v-loading="loadingVideos" class="panel">
-        <div class="list-head">
+      <div class="layout">
+        <!-- 左栏：选择课程 -->
+        <aside v-loading="loadingCourses" class="panel course-panel">
           <div class="step-head">
-            <span class="step-badge">2</span>
-            <h2>选择知识点</h2>
+            <span class="step-badge">1</span>
+            <h2>选择课程</h2>
           </div>
-          <span v-if="videos.length">已学完视频 {{ videos.length }} 个</span>
-        </div>
-        <p v-if="videos.length" class="selection-hint">知识点须按顺序连续选择，跳选不予选中</p>
-        <template v-if="videos.length">
-          <el-checkbox-group :key="groupKey" :model-value="selected" class="video-list" @change="onSelectionChange">
-            <label
-              v-for="video in videos"
-              :key="video.videoId"
-              class="video-item"
-              :class="{ 'is-checked': selected.includes(video.videoId) }"
+          <div v-if="courses.length" class="course-picker">
+            <button
+              v-for="course in courses"
+              :key="course.id"
+              type="button"
+              class="course-option"
+              :class="{ 'is-selected': String(course.id) === courseId }"
+              @click="selectCourse(course)"
             >
-              <el-checkbox :value="video.videoId">
-                <span class="video-title">{{ video.title }}</span>
-              </el-checkbox>
-              <span class="video-meta">第 {{ video.sort }} 节 · {{ formatSeconds(video.durationSeconds) }} 分钟</span>
-            </label>
-          </el-checkbox-group>
-        </template>
-        <div v-else-if="!loadingVideos" class="empty">
-          <p>{{ courseId ? (loaded ? '该课程暂无已学完的视频' : '正在加载视频…') : '请先选择课程' }}</p>
-        </div>
-      </section>
+              <div class="option-cover">
+                <img :src="resolveCourseCover(course)" alt="">
+              </div>
+              <div class="option-body">
+                <strong class="option-title" :title="course.title">{{ course.title }}</strong>
+                <span class="option-meta">{{ course.lessonNum || 0 }} 课时</span>
+              </div>
+            </button>
+          </div>
+          <div v-else-if="!loadingCourses" class="empty">
+            <p>暂无已开通课程</p>
+          </div>
+        </aside>
 
-      <section class="panel summary-panel">
-        <div class="summary">
-          <span>已选 {{ selected.length }} 个视频</span>
-          <span>累计 <strong :class="{ 'is-invalid': outOfRange }">{{ selectedMinutes }}</strong> 分钟</span>
-          <span class="range">可选范围 45–120 分钟</span>
-        </div>
-        <el-alert
-          v-if="outOfRange && selected.length"
-          type="warning"
-          :closable="false"
-          show-icon
-          :title="`时长需控制在 45–120 分钟，当前相差 ${diffMinutes} 分钟`"
-        />
-        <div class="actions">
-          <el-button type="primary" :loading="starting" :disabled="!canStart" @click="start">
-            开始练习
-          </el-button>
-        </div>
-      </section>
+        <!-- 右栏：选择知识点 + 固定底部操作栏 -->
+        <section v-loading="loadingVideos" class="panel knowledge-panel">
+          <div class="list-head">
+            <div class="step-head-group">
+              <div class="step-head">
+                <span class="step-badge">2</span>
+                <h2>选择知识点</h2>
+              </div>
+              <el-button
+                v-if="videos.length"
+                link
+                type="primary"
+                class="select-all-btn"
+                @click="toggleSelectAll"
+              >
+                {{ allSelected ? '取消全选' : '全选' }}
+              </el-button>
+            </div>
+            <div v-if="videos.length" class="progress-block">
+              <div class="progress-meta">
+                <span>已选择视频</span>
+                <strong>{{ selected.length }}/{{ videos.length }}</strong>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" :style="{ width: selectionPercent + '%' }" />
+              </div>
+            </div>
+          </div>
+
+          <p v-if="videos.length" class="selection-hint">
+            <el-icon><InfoFilled /></el-icon>
+            知识点须按顺序连续选择，跳选不予选中
+          </p>
+          <template v-if="videos.length">
+            <el-checkbox-group :key="groupKey" :model-value="selected" class="video-list" @change="onSelectionChange">
+              <label
+                v-for="(video, index) in videos"
+                :key="video.videoId"
+                class="video-item"
+                :class="{
+                  'is-checked': selected.includes(video.videoId),
+                  'is-locked': isLocked(index),
+                  'is-next': isNext(index)
+                }"
+              >
+                <el-checkbox :value="video.videoId">
+                  <span class="video-title">{{ video.title }}</span>
+                </el-checkbox>
+                <span class="video-meta">
+                  第 {{ video.sort }} 节 · {{ formatSeconds(video.durationSeconds) }} 分钟
+                </span>
+                <el-icon v-if="isLocked(index)" class="lock-icon"><Lock /></el-icon>
+              </label>
+            </el-checkbox-group>
+          </template>
+          <div v-else-if="!loadingVideos" class="empty">
+            <p>{{ courseId ? (loaded ? '该课程暂无已学完的视频' : '正在加载视频…') : '请先选择课程' }}</p>
+          </div>
+
+          <div class="action-bar">
+            <p v-if="!selected.length" class="action-tip">选择知识点后即可开始练习</p>
+            <div class="action-row">
+              <div class="summary">
+                <span>已选 <strong>{{ selected.length }}</strong> 个视频</span>
+                <span>累计 <strong :class="{ 'is-invalid': outOfRange }">{{ selectedMinutes }}</strong> 分钟</span>
+                <span class="range">45–120 分钟</span>
+              </div>
+              <el-button type="primary" :loading="starting" :disabled="!canStart" @click="start">
+                {{ selected.length ? '开始练习' : '请先选择知识点' }}
+              </el-button>
+            </div>
+            <el-alert
+              v-if="outOfRange && selected.length"
+              type="warning"
+              :closable="false"
+              show-icon
+              :title="`时长需控制在 45–120 分钟，当前相差 ${diffMinutes} 分钟`"
+            />
+          </div>
+        </section>
+      </div>
     </main>
 
     <ProgressModal
@@ -101,6 +141,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { Document, InfoFilled, Lock } from '@element-plus/icons-vue'
 
 import SiteHeader from '@/components/SiteHeader.vue'
 import { getUsersCourseList } from '@/api/mbz'
@@ -135,6 +176,31 @@ const diffMinutes = computed(() => {
   return Number(((selectedSeconds.value - 7200) / 60).toFixed(1))
 })
 const canStart = computed(() => Boolean(courseId.value) && selected.value.length > 0 && !outOfRange.value)
+
+// 按序连续选择的视觉状态（后端 FR-010 强制，前端只做可视化，不放开跳选）：
+// selected 始终是自 0 起的连续段，下标 index < selected.length 为已选，
+// index === selected.length 为「下一节」（高亮可点），再之后为锁定置灰。
+const selectionPercent = computed(() =>
+  videos.value.length ? Math.round((selected.value.length / videos.value.length) * 100) : 0
+)
+const allSelected = computed(() => videos.value.length > 0 && selected.value.length === videos.value.length)
+
+// 全选按视频顺序整体选中（天然满足连续选择规则）；再次点击清空选择。
+function toggleSelectAll() {
+  if (allSelected.value) {
+    selected.value = []
+  } else {
+    selected.value = videos.value.map((v) => v.videoId)
+  }
+  groupKey.value += 1
+}
+
+function isLocked(index) {
+  return index > selected.value.length
+}
+function isNext(index) {
+  return index === selected.value.length && !selected.value.includes(videos.value[index]?.videoId)
+}
 
 // SRS FR-010：知识点按列表（后端已按 sort 排序）下标连续选择，每次只选一条，不能跳选。
 function onSelectionChange(next) {
@@ -254,10 +320,10 @@ onMounted(() => {
 <style scoped>
 .practice-page {
   background: var(--claude-bg);
-  width: min(92vw, 1280px);
+  width: min(94vw, 1440px);
   min-height: calc(100vh - 61px);
   margin: 0 auto;
-  padding: 48px 0 80px;
+  padding: 32px 0 64px;
   color: var(--claude-ink);
 }
 .yj-heading {
@@ -265,19 +331,60 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 28px;
+  margin-bottom: 22px;
 }
-h1 { margin: 0; font-size: clamp(28px, 3.2vw, 40px); font-weight: 400; letter-spacing: -.02em; }
-.actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.actions .el-button { margin: 0; }
+.heading-left { display: grid; gap: 8px; }
+.breadcrumb {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--claude-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition: color 0.18s ease;
+}
+.breadcrumb:hover { color: var(--claude-accent); }
+.breadcrumb span { font-size: 18px; line-height: 1; }
+h1 { margin: 0; font-size: clamp(26px, 3vw, 36px); font-weight: 400; letter-spacing: -.02em; }
+.history-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid var(--claude-border);
+  border-radius: 999px;
+  background: var(--claude-card);
+  color: var(--claude-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.18s ease, color 0.18s ease;
+}
+.history-link:hover { border-color: var(--claude-accent); color: var(--claude-accent); }
+
+/* 左右分栏：两栏等高，各自独立滚动，互不影响 */
+.layout {
+  display: grid;
+  grid-template-columns: 258px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 20px;
+  height: calc(100vh - 210px);
+  min-height: 520px;
+}
 .panel {
-  margin-bottom: 20px;
-  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 20px 22px;
   background: var(--claude-card);
   border: 1px solid var(--claude-border);
   border-radius: 12px;
 }
-.step-head { display: flex; align-items: center; gap: 10px; }
+.step-head { display: flex; align-items: center; flex-shrink: 0; gap: 10px; }
 .step-badge {
   display: grid;
   place-items: center;
@@ -290,11 +397,18 @@ h1 { margin: 0; font-size: clamp(28px, 3.2vw, 40px); font-weight: 400; letter-sp
   font-weight: 600;
 }
 .step-head h2 { margin: 0; font-size: 16px; font-weight: 500; }
+
+/* 左栏课程卡片：一行一个、等比例缩小，列表区独立滚动；四周留白保证选中绿框完整显示 */
 .course-picker {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 260px));
-  gap: 16px;
-  margin-top: 18px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 3px 8px 6px 3px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 .course-option {
   display: flex;
@@ -304,18 +418,18 @@ h1 { margin: 0; font-size: clamp(28px, 3.2vw, 40px); font-weight: 400; letter-sp
   text-align: left;
   background: var(--claude-card);
   border: 1px solid var(--claude-border);
-  border-radius: 10px;
+  border-radius: 8px;
   cursor: pointer;
   transition: border-color 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
 }
 .course-option:hover {
   transform: translateY(-2px);
   border-color: var(--claude-border-hover);
-  box-shadow: 0 8px 24px rgb(17 19 23 / 6%);
+  box-shadow: 0 6px 18px rgb(17 19 23 / 6%);
 }
 .course-option.is-selected {
   border-color: var(--claude-accent);
-  box-shadow: 0 0 0 1px var(--claude-accent), 0 8px 24px rgb(30 90 99 / 10%);
+  box-shadow: 0 0 0 1px var(--claude-accent), 0 6px 18px rgb(30 90 99 / 10%);
 }
 .option-cover {
   position: relative;
@@ -333,57 +447,181 @@ h1 { margin: 0; font-size: clamp(28px, 3.2vw, 40px); font-weight: 400; letter-sp
 .option-body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   padding: 12px 14px 14px;
 }
 .option-title {
   color: var(--claude-ink);
   font-size: 14px;
   font-weight: 500;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-  white-space: normal;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.option-meta {
+.option-meta { color: var(--claude-muted); font-size: 12px; }
+
+/* 右栏头部：进度条 5/8 */
+.list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 12px;
+  flex-shrink: 0;
+}
+.step-head-group { display: flex; align-items: center; gap: 8px; }
+.select-all-btn.el-button {
+  height: 26px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.progress-block { min-width: 180px; max-width: 320px; flex: 1; }
+.progress-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 6px;
   color: var(--claude-muted);
   font-size: 12px;
 }
-.list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
-.list-head > span { color: var(--claude-muted); font-size: 13px; }
-.selection-hint { margin: 0 0 14px; color: var(--claude-accent); font-size: 12px; }
-.video-list { display: grid; gap: 10px; }
+.progress-meta strong { color: var(--claude-accent); font-size: 14px; font-variant-numeric: tabular-nums; }
+.progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--claude-accent-soft);
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--claude-accent);
+  transition: width 0.25s ease;
+}
+
+/* 按序提示：鲜艳绿色 */
+.selection-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #e9f6ee;
+  color: #1a7f47;
+  font-size: 12px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+/* 知识点列表区：面板内独立滚动；锁图标绝对定位，时长右边界对齐 */
+.video-list {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
 .video-item {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 16px;
+  padding: 11px 34px 11px 14px;
   border: 1px solid var(--claude-border);
   border-radius: 8px;
   cursor: pointer;
-  transition: border-color 0.18s ease, background-color 0.18s ease;
+  transition: border-color 0.18s ease, background-color 0.18s ease, opacity 0.18s ease;
 }
 .video-item:hover { border-color: var(--claude-border-hover); }
 .video-item.is-checked { border-color: var(--claude-accent); background: var(--claude-accent-soft); }
-.video-item :deep(.el-checkbox) { min-width: 0; height: auto; margin-right: 0; }
-.video-item :deep(.el-checkbox__label) { white-space: normal; overflow-wrap: anywhere; }
-.video-title { font-size: 14px; line-height: 1.6; }
-.video-meta { flex: none; color: var(--claude-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+/* 下一节：高亮待选 */
+.video-item.is-next {
+  border-color: var(--claude-accent);
+  box-shadow: 0 0 0 1px var(--claude-accent-soft);
+  background: var(--claude-card);
+}
+/* 锁定：置灰 + 锁图标 */
+.video-item.is-locked {
+  opacity: 0.5;
+  background: var(--claude-surface);
+  cursor: not-allowed;
+}
+.video-item.is-locked:hover { border-color: var(--claude-border); }
+.video-title { font-size: 14px; }
+.video-meta { color: var(--claude-muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 锁图标固定在最右侧槽位，锁定/未锁定时长文本右边界一致 */
+.lock-icon {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--claude-muted);
+  font-size: 14px;
+}
 .empty { padding: 32px 20px; text-align: center; color: var(--claude-muted); font-size: 14px; }
-.summary-panel { display: grid; gap: 14px; }
-.summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 20px; font-size: 14px; color: var(--claude-muted); }
-.summary strong { color: var(--claude-ink); font-size: 16px; }
+
+/* 底部操作栏：固定在右栏底部，不随知识点列表滚动 */
+.action-bar {
+  flex-shrink: 0;
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--claude-border);
+  background: var(--claude-card);
+}
+/* 提示置顶 */
+.action-tip { margin: 0 0 2px; color: var(--claude-muted); font-size: 12px; }
+/* 累计信息与按钮同一行，按钮靠最右侧，宽度约 1/6 */
+.action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 18px; font-size: 13px; color: var(--claude-muted); }
+.summary strong { color: var(--claude-ink); font-size: 15px; }
 .summary strong.is-invalid { color: #d48806; }
-.summary .range { margin-left: auto; }
+.summary .range { font-size: 12px; }
+.action-bar .el-button {
+  width: calc(100% / 6);
+  min-width: 112px;
+  min-height: 38px;
+  padding: 7px 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* 窄屏堆叠：取消固定高度与内部滚动，由页面整体滚动 */
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
+  .panel { overflow: visible; }
+  .course-picker {
+    grid-template-columns: minmax(0, 1fr);
+    flex: none;
+    min-height: 0;
+    overflow: visible;
+  }
+  .video-list { flex: none; min-height: 0; overflow: visible; }
+  .action-row { flex-wrap: wrap; }
+  .action-bar .el-button { width: auto; min-width: 132px; }
+}
 @media (max-width: 640px) {
   .practice-page { width: calc(100% - 24px); padding: 20px 0 48px; }
-  .yj-heading { align-items: flex-start; flex-direction: column; margin-bottom: 18px; }
-  .panel { padding: 16px 14px; margin-bottom: 14px; }
-  .course-picker { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .yj-heading { align-items: flex-start; }
+  .panel { padding: 16px 14px; }
+  .course-picker { gap: 10px; }
   .list-head { flex-wrap: wrap; }
-  .video-item { flex-wrap: wrap; padding: 12px; }
+  .progress-block { max-width: none; width: 100%; }
+  .progress-meta { justify-content: flex-start; }
+  .video-item { flex-wrap: wrap; padding: 11px 34px 11px 12px; }
+  .action-row { flex-wrap: wrap; }
+  .action-bar .el-button { width: 100%; min-width: 0; }
   .summary { gap: 10px 16px; }
-  .summary .range { margin-left: 0; }
-  .summary-panel .el-button { width: 100%; min-height: 42px; }
 }
 </style>
