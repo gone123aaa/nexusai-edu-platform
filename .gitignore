@@ -45,6 +45,8 @@ eval/results/
 # ---- 组长内部管理材料（群发给组员，不进仓库） ----
 docs/team/agent-prompts.md
 docs/team/tasks/
+docs/lessons_learned.md
+docs/project_review/
 
 # ---- 前端 ----
 node_modules/
