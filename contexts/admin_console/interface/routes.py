@@ -224,6 +224,16 @@ def get_document(
     return ok(service.get_job(role, job_id))
 
 
+@router.delete("/documents/{job_id}")
+def delete_document(
+    job_id: str,
+    claims: AdminAll,
+    service: Annotated[AdminDocumentImportService, Depends(get_document_import_service)],
+) -> dict:
+    role = AdminRole(claims["role"])
+    return ok(service.delete_job(role, job_id))
+
+
 @router.get("/documents/{job_id}/pdf/pages/{page}")
 def get_document_pdf_page(
     job_id: str,

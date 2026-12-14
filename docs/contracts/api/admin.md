@@ -478,6 +478,36 @@
 
 ---
 
+### 2.17 删除知识库导入文档（FR-文档管理）
+
+删除一份导入文档：未入库文档只删导入记录与本地草稿/原文件；已入库文档（含发布后又编辑为 `review` 但 `publishedRevision` 非空的文档）先从目标知识库向量索引彻底移除该文档全部切片并原子写回，再清理本地文件，对应智能体立即检索不到该文档。
+
+- **方法与路径**：`DELETE /api/v1/admin/documents/{jobId}`
+- **权限**：沿用 `_locate_job` 角色隔离——`admin` 可删 `teaching` 与 `sales`；`teacher` 仅 `teaching`（删 `sales` 返回 `40300`）；`sales` 仅 `sales`（删 `teaching` 返回 `40300`）；未登录 `40100`
+- **并发冲突**：有任意任务处于 `converting` / `indexing`（或内部 `_active_job_id` 非空）时返回 `40900`（`ConflictError`，提示「正在处理文档，请稍后再删除」），禁止与入库/转换并发写索引
+- **成功响应**：HTTP 200，走统一 `ok()`（不用 204）：
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "id": "a1b2c3...",
+    "target": "teaching",
+    "filename": "FastAPI课程.md",
+    "removedFromIndex": true,
+    "removedChunks": 155,
+    "remainingChunks": 420
+  },
+  "traceId": "..."
+}
+```
+  - 从未入库的文档：`removedFromIndex` 为 `false`、`removedChunks` 为 `0`、`remainingChunks` 为 `null`
+- **索引移除规则**：仅当任务 `status=published` 或 `publishedRevision` 非空时动索引；按 `docId` 移除切片，仅当同 target 下无其他已发布同名任务时才额外按 `docName` 兜底匹配历史无 `docId` 条目（防误删同名已发布文档）；删空最后一份文档时保留合法空索引（`version:1` + `items:[]` / `chunks:[]`），用 `write_atomic` 原子写回触发检索器按 `st_mtime_ns` 热重载
+- **本地清理**：删导入目录 `storage/knowledge/{target}/imports/{jobId}/`、草稿 `markdown/{markdownFile}`；无同名已发布任务依赖时清理导出的 `chunks/{safe_stem}/`（不存在时静默忽略）
+- **可能返回的错误码**：`40100`、`40300`、`40400`、`40900`
+
+---
+
 ## 3. 与 SRS 的偏离说明
 
 1. **FR-026 课程管理（D-14 / `architecture.md` §5.7）**：后台没有学员 token，无法调用外部视频接口读取视频内容和进度，因此第一期课程管理只通过外部 `getFrontCourseList` 只读展示课程级别列表，不提供章节/视频编辑写入。

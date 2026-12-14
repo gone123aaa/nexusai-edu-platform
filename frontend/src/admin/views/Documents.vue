@@ -100,7 +100,7 @@
           align="left"
           show-overflow-tooltip
         />
-        <el-table-column label="操作" width="150" align="center" fixed="right">
+        <el-table-column label="操作" width="210" align="center" fixed="right">
           <template #default="{ row }">
             <el-button
               v-if="row.revision"
@@ -111,6 +111,14 @@
               审稿 / 确认入库
             </el-button>
             <span v-else class="muted-text">等待转换</span>
+            <el-button
+              link
+              type="danger"
+              :disabled="row.status === 'converting' || row.status === 'indexing'"
+              @click="handleDelete(row)"
+            >
+              删除
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -226,9 +234,10 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAdminStore } from '../stores/admin'
 import {
+  deleteDocument,
   fetchDocumentDetail,
   fetchDocumentPdfPage,
   fetchDocuments,
@@ -264,6 +273,7 @@ const draftMarkdown = ref('')
 const confirmedPublish = ref(false)
 const savingDraft = ref(false)
 const publishing = ref(false)
+const deleting = ref(false)
 
 const currentPage = ref(1)
 const loadingPdfPage = ref(false)
@@ -509,6 +519,43 @@ async function handlePublish() {
     await loadJobs()
   } finally {
     publishing.value = false
+  }
+}
+
+async function handleDelete(row) {
+  const wasPublished = row.status === 'published' || Boolean(row.publishedRevision)
+  const message = wasPublished
+    ? `删除后将从【${targetLabel(row.target)}】向量索引中移除该文档的全部切片，对应智能体将无法再检索到该内容，是否确认删除？`
+    : '将删除该导入记录及本地草稿文件，是否确认删除？'
+  try {
+    await ElMessageBox.confirm(message, '删除确认', {
+      type: 'warning',
+      confirmButtonText: '确认删除',
+      cancelButtonText: '取消',
+      confirmButtonClass: 'el-button--danger'
+    })
+  } catch {
+    return
+  }
+  deleting.value = true
+  try {
+    const res = await deleteDocument(row.id)
+    const data = res.data || {}
+    if (activeJob.value?.id === row.id) {
+      drawerVisible.value = false
+      activeJob.value = null
+      draftMarkdown.value = ''
+      confirmedPublish.value = false
+      cleanupPdfCache()
+    }
+    ElMessage.success(
+      data.removedFromIndex
+        ? `已删除并从知识库移除 ${data.removedChunks} 条切片`
+        : '导入记录及草稿已删除'
+    )
+    await loadJobs()
+  } finally {
+    deleting.value = false
   }
 }
 

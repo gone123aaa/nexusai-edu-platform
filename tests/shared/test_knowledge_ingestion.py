@@ -18,6 +18,7 @@ from shared.infrastructure.knowledge.chunking import (
 )
 from shared.infrastructure.knowledge.index_publisher import (
     KnowledgeIndexPublisher,
+    RemoveResult,
     resolve_index_path,
 )
 
@@ -270,3 +271,89 @@ def test_publisher_keeps_sales_markdown_qa_entry_intact_up_to_1200_chars(tmp_pat
         is_pdf=False,
     )
     assert teaching_res.chunk_count >= 2
+
+
+def _publish_two_docs(publisher: KnowledgeIndexPublisher, target: str) -> tuple[str, str]:
+    """Publish two docs to a target; return (doc_id_to_remove, doc_id_to_keep)."""
+    for idx, (doc_id, needle) in enumerate(
+        (("remove-me", "待删除文档独有内容XYZ"), ("keep-me", "需保留文档独有内容ABC")), start=1
+    ):
+        publisher.publish(
+            target=target,  # type: ignore[arg-type]
+            markdown=f"# 文档{idx}\n{needle}",
+            doc_name=f"doc{idx}.md",
+            doc_id=doc_id,
+            revision=f"rev{idx}",
+            is_pdf=False,
+        )
+    return "remove-me", "keep-me"
+
+
+def test_remove_deletes_only_target_doc_from_teaching_index(tmp_path: Path) -> None:
+    settings = _make_settings(tmp_path)
+    publisher = KnowledgeIndexPublisher(embeddings=FakeEmbeddings(), settings=settings)
+    remove_id, keep_id = _publish_two_docs(publisher, "teaching")
+    index_path = resolve_index_path("teaching", settings)
+    before = json.loads(index_path.read_text(encoding="utf-8"))
+    assert len(before["items"]) == 2
+
+    result = publisher.remove(target="teaching", doc_id=remove_id, doc_name="doc1.md")
+
+    assert isinstance(result, RemoveResult)
+    assert result.removed_chunks == 1
+    assert result.remaining_chunks == 1
+    assert result.index_path == index_path
+    after = json.loads(index_path.read_text(encoding="utf-8"))
+    assert after["version"] == 1
+    assert len(after["items"]) == 1
+    assert all(e["docId"] != remove_id for e in after["items"])
+    assert any(e["docId"] == keep_id for e in after["items"])
+    assert any("需保留文档独有内容ABC" in e["text"] for e in after["items"])
+
+
+def test_remove_deletes_only_target_doc_from_sales_index(tmp_path: Path) -> None:
+    settings = _make_settings(tmp_path)
+    publisher = KnowledgeIndexPublisher(embeddings=FakeEmbeddings(), settings=settings)
+    remove_id, keep_id = _publish_two_docs(publisher, "sales")
+    index_path = resolve_index_path("sales", settings)
+
+    result = publisher.remove(target="sales", doc_id=remove_id, doc_name="doc1.md")
+
+    assert result.removed_chunks == 1
+    assert result.remaining_chunks == 1
+    after = json.loads(index_path.read_text(encoding="utf-8"))
+    assert len(after["chunks"]) == 1
+    assert all(e["docId"] != remove_id for e in after["chunks"])
+    assert any(
+        e["docId"] == keep_id and "需保留文档独有内容ABC" in e["text"] for e in after["chunks"]
+    )
+
+
+def test_remove_last_doc_keeps_valid_empty_index_and_missing_index_is_noop(tmp_path: Path) -> None:
+    settings = _make_settings(tmp_path)
+    publisher = KnowledgeIndexPublisher(embeddings=FakeEmbeddings(), settings=settings)
+
+    # Missing index: no-op, never raises
+    missing = publisher.remove(target="teaching", doc_id="ghost")
+    assert missing.removed_chunks == 0
+    assert missing.remaining_chunks == 0
+
+    # Publish one doc then remove it: JSON file must survive with a legal empty structure
+    publisher.publish(
+        target="teaching",
+        markdown="# 唯一文档\n这是最后一份文档的内容",
+        doc_name="only.md",
+        doc_id="only-id",
+        revision="rev",
+        is_pdf=False,
+    )
+    index_path = resolve_index_path("teaching", settings)
+    result = publisher.remove(target="teaching", doc_id="only-id", doc_name="only.md")
+    assert result.removed_chunks == 1
+    assert result.remaining_chunks == 0
+    assert index_path.is_file(), "删空最后一份文档时索引文件本身不得删除"
+    payload = json.loads(index_path.read_text(encoding="utf-8"))
+    assert payload["version"] == 1
+    assert payload["embeddingProvider"] == "fake"
+    assert payload["embeddingDim"] > 0
+    assert payload["items"] == []

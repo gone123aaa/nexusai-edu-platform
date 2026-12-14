@@ -14,6 +14,7 @@ from shared.infrastructure.knowledge.index_publisher import (
     KnowledgeIndexPublisher,
     KnowledgeTarget,
     PublishResult,
+    RemoveResult,
     resolve_index_path,
 )
 from shared.infrastructure.knowledge.pdf_converter import (
@@ -31,6 +32,7 @@ __all__ = [
     "KnowledgeIndexPublisher",
     "KnowledgeTarget",
     "PublishResult",
+    "RemoveResult",
     "convert_pdf",
     "count_pdf_pages",
     "has_marker_pagination",

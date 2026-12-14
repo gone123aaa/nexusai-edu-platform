@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import shutil
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path, PureWindowsPath
@@ -362,6 +363,90 @@ class AdminDocumentImportService:
             with self._lock:
                 if self._active_job_id == job_id:
                     self._active_job_id = None
+
+    def delete_job(self, role: AdminRole, job_id: str) -> dict[str, Any]:
+        """Delete an import job, removing its chunks from the vector index when published."""
+        target, folder, job = self._locate_job(role, job_id)
+
+        with self._lock:
+            if self._active_job_id is not None:
+                raise ConflictError("正在处理文档，请稍后再删除")
+            job = self._read_job_file(folder / "job.json")
+            if job.get("status") in {"converting", "indexing"}:
+                raise ConflictError("正在处理文档，请稍后再删除")
+
+            filename = str(job.get("filename", ""))
+            published = job.get("status") == "published" or bool(job.get("publishedRevision"))
+            other_same_name = self._has_other_published_same_name(target, job_id, filename)
+
+            removed_from_index = False
+            removed_chunks = 0
+            remaining_chunks: int | None = None
+            if published:
+                # If another published job shares the filename, only match by docId so
+                # the still-published document's chunks are never removed by name.
+                result = self._publisher.remove(
+                    target=target,
+                    doc_id=str(job["docId"]),
+                    doc_name=None if other_same_name else filename,
+                )
+                removed_from_index = result.removed_chunks > 0
+                removed_chunks = result.removed_chunks
+                remaining_chunks = result.remaining_chunks
+
+            self._cleanup_local_files(target, folder, job, clean_chunks=not other_same_name)
+            return {
+                "id": job_id,
+                "target": target,
+                "filename": filename,
+                "removedFromIndex": removed_from_index,
+                "removedChunks": removed_chunks,
+                "remainingChunks": remaining_chunks,
+            }
+
+    def _has_other_published_same_name(
+        self, target: KnowledgeTarget, job_id: str, filename: str
+    ) -> bool:
+        if not filename:
+            return False
+        for path in self._imports_dir(target).glob("*/job.json"):
+            try:
+                other = self._read_job_file(path)
+            except (OSError, ValueError):
+                continue
+            if other.get("id") == job_id or other.get("filename") != filename:
+                continue
+            if other.get("status") == "published" or bool(other.get("publishedRevision")):
+                return True
+        return False
+
+    def _cleanup_local_files(
+        self,
+        target: KnowledgeTarget,
+        folder: Path,
+        job: dict[str, Any],
+        *,
+        clean_chunks: bool,
+    ) -> None:
+        """Remove the job folder, markdown draft, and (optionally) exported chunks/receipt."""
+        shutil.rmtree(folder, ignore_errors=True)
+        markdown_file = job.get("markdownFile")
+        if markdown_file:
+            (self._markdown_dir(target) / Path(str(markdown_file)).name).unlink(missing_ok=True)
+        if clean_chunks:
+            for key in ("chunksPath", "receiptPath"):
+                recorded = job.get(key)
+                if not recorded:
+                    continue
+                exported = Path(str(recorded))
+                shutil.rmtree(exported.parent, ignore_errors=True)
+            # Also remove by safe_stem so legacy jobs without recorded paths are cleaned.
+            safe_stem = Path(str(job.get("filename", ""))).stem or str(job.get("docId", ""))[:16]
+            if safe_stem:
+                shutil.rmtree(
+                    Path(self._settings.knowledge_storage_dir) / target / "chunks" / safe_stem,
+                    ignore_errors=True,
+                )
 
     def _assert_target_access(self, role: AdminRole, target: KnowledgeTarget) -> None:
         if not can_access_source(role, target):

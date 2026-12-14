@@ -40,6 +40,17 @@ class PublishResult:
     skipped_unchanged: bool
 
 
+@dataclass(frozen=True, slots=True)
+class RemoveResult:
+    """Result summary after removing a document's chunks from a target vector index."""
+
+    target: KnowledgeTarget
+    doc_id: str
+    removed_chunks: int
+    remaining_chunks: int
+    index_path: Path
+
+
 def resolve_index_path(target: KnowledgeTarget, settings: Settings | None = None) -> Path:
     """Resolve the active vector index path for `target`, isolating BGE-M3 from legacy indexes."""
     cfg = settings if settings is not None else get_settings()
@@ -211,6 +222,81 @@ class KnowledgeIndexPublisher:
             chunks_path=chunks_path,
             receipt_path=receipt_path,
             skipped_unchanged=False,
+        )
+
+    def remove(
+        self,
+        *,
+        target: KnowledgeTarget,
+        doc_id: str,
+        doc_name: str | None = None,
+    ) -> RemoveResult:
+        """Remove every chunk belonging to a document from the active target index.
+
+        When ``doc_name`` is provided, legacy entries that only carry ``docName``
+        (no ``docId``) are matched too; otherwise only exact ``docId`` matches are
+        removed, so a same-named already-published document stays intact. The
+        index JSON file is always kept — even when the last chunk is removed —
+        with a legal empty top-level structure, so retrievers never hit a
+        missing-file 500. Atomic write refreshes ``st_mtime_ns`` for hot reload.
+        """
+        index_path = resolve_index_path(target, self._settings)
+        if not index_path.is_file():
+            return RemoveResult(
+                target=target,
+                doc_id=doc_id,
+                removed_chunks=0,
+                remaining_chunks=0,
+                index_path=index_path,
+            )
+        try:
+            payload = json.loads(index_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ValueError("无法读取目标向量索引") from exc
+        if not isinstance(payload, dict) or payload.get("version") != INDEX_VERSION:
+            raise ValueError("不支持的目标向量索引格式版本")
+        list_key = "items" if target == "teaching" else "chunks"
+        entries = payload.get(list_key)
+        if not isinstance(entries, list):
+            raise ValueError(f"目标索引缺少列表字段 {list_key}")
+
+        def _matches(entry: Any) -> bool:
+            if not isinstance(entry, dict):
+                return False
+            if doc_name is None:
+                return entry.get("docId") == doc_id
+            return _belongs_to_document(entry, doc_id=doc_id, doc_name=doc_name)
+
+        kept = [entry for entry in entries if not _matches(entry)]
+        removed_count = len(entries) - len(kept)
+        if removed_count == 0:
+            return RemoveResult(
+                target=target,
+                doc_id=doc_id,
+                removed_chunks=0,
+                remaining_chunks=len(kept),
+                index_path=index_path,
+            )
+
+        write_atomic(
+            index_path,
+            json.dumps(
+                {
+                    "version": INDEX_VERSION,
+                    "embeddingProvider": payload.get("embeddingProvider", self._provider),
+                    "embeddingDim": payload.get("embeddingDim"),
+                    list_key: kept,
+                },
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ).encode("utf-8"),
+        )
+        return RemoveResult(
+            target=target,
+            doc_id=doc_id,
+            removed_chunks=removed_count,
+            remaining_chunks=len(kept),
+            index_path=index_path,
         )
 
     def _load_existing_entries(
