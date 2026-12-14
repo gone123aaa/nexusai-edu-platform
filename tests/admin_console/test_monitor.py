@@ -3,11 +3,10 @@
 from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
-from sqlalchemy import text
 
 from api.main import create_app
 from shared.infrastructure.config import Settings
-from shared.infrastructure.db.models import AdminTask
+from shared.infrastructure.db.models import AdminTask, LLMUsage
 from shared.infrastructure.db.session import Session, get_session
 
 BASE = "/api/v1/admin/monitor"
@@ -75,36 +74,25 @@ def test_monitor_endpoints(admin_engine):
 def test_token_usage_filters_to_recent_days(admin_engine):
     """Token usage must exclude rows older than the requested day window."""
     with Session(admin_engine) as setup:
-        setup.execute(
-            text(
-                "CREATE TABLE llm_usage ("
-                "model TEXT NOT NULL, date TEXT NOT NULL, "
-                "prompt_tokens INTEGER NOT NULL, completion_tokens INTEGER NOT NULL, "
-                "call_count INTEGER NOT NULL)"
-            )
-        )
+        # llm_usage table is created by Base.metadata.create_all (LLMUsage is registered).
         today = datetime.now(UTC).date()
-        setup.execute(
-            text(
-                "INSERT INTO llm_usage (model, date, prompt_tokens, completion_tokens, call_count) "
-                "VALUES (:m, :d, :pt, :ct, :n)"
-            ),
+        setup.add_all(
             [
-                {
-                    "m": "recent-model",
-                    "d": today.isoformat(),
-                    "pt": 100,
-                    "ct": 50,
-                    "n": 2,
-                },
-                {
-                    "m": "stale-model",
-                    "d": (today - timedelta(days=30)).isoformat(),
-                    "pt": 999,
-                    "ct": 999,
-                    "n": 99,
-                },
-            ],
+                LLMUsage(
+                    model="recent-model",
+                    date=today,
+                    prompt_tokens=100,
+                    completion_tokens=50,
+                    call_count=2,
+                ),
+                LLMUsage(
+                    model="stale-model",
+                    date=today - timedelta(days=30),
+                    prompt_tokens=999,
+                    completion_tokens=999,
+                    call_count=99,
+                ),
+            ]
         )
         setup.commit()
 
