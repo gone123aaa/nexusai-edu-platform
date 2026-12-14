@@ -282,6 +282,22 @@ class TestChapterExam:
         ).chapter_exam(TOKEN, STUDENT, COURSE)
         assert result.session_type == "chapter_exam"
 
+    def test_incomplete_exam_becomes_bad_request_without_session(self) -> None:
+        """出题不完整（缺题）转 BadRequestError，前端弹可重试提示，且不落空会话。"""
+        from contexts.exam_paper_generation.domain.exceptions import IncompleteExamError
+
+        class IncompleteGen(FakeQuestionGenerationPort):
+            def generate_chapter_exam(self, videos, history_stems=None):
+                raise IncompleteExamError("应出 27 题，实际 19 题")
+
+        repo = FakePracticeRepository()
+        gen = IncompleteGen()
+        with pytest.raises(BadRequestError):
+            make_service(
+                videos=[make_video("1", summary="知识点")], generation=gen, repo=repo
+            ).chapter_exam(TOKEN, STUDENT, COURSE)
+        assert repo.sessions == {}
+
     def test_quota_checked_first(self) -> None:
         repo = FakePracticeRepository()
         repo.session_count = 1

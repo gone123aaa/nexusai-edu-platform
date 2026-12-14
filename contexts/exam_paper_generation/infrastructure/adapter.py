@@ -14,6 +14,7 @@ from contexts.exam_paper_generation.domain.counting_rules import (
 from contexts.exam_paper_generation.domain.counting_rules import (
     plan_counts as plan_counts_rule,
 )
+from contexts.exam_paper_generation.domain.exceptions import IncompleteExamError
 from contexts.exam_paper_generation.infrastructure.prompts.question_prompt import build_messages
 from contexts.self_practice.domain.ports import (
     Question,
@@ -65,9 +66,16 @@ class QuestionGenerationAdapter:
         document = "\n".join(
             f"视频标题：{video.title}\n知识点摘要：{video.summary}" for video in videos
         )
-        return self._generate(
-            document, plan_chapter_exam_counts(), video_id=None, history_stems=history_stems
-        )
+        counts = plan_chapter_exam_counts()
+        questions = self._generate(document, counts, video_id=None, history_stems=history_stems)
+        # 满分恒 100 的前提是题量恰好 20+5+1+1=27。LLM 偶发少出题会让满分漂到
+        # 98/96……契约不允许"部分试卷"，缺题即整场失败，由上层转成可重试提示。
+        expected = counts.multi_choice + counts.short_answer + counts.scenario + counts.code_fill
+        if len(questions) < expected:
+            raise IncompleteExamError(
+                f"章节考试出题不完整：应出 {expected} 题，实际 {len(questions)} 题"
+            )
+        return questions
 
     def _generate(
         self,
@@ -106,32 +114,47 @@ class QuestionGenerationAdapter:
         messages = build_messages(
             document, _one_type_counts(qtype, count), history_stems=history_stems
         )
+        collected: list[Question] = []
         for attempt in range(2):
+            # 第二次只要求补足缺口，避免整批重出导致题干趋同；已收集题量满足即提前退出。
+            need = count - len(collected)
+            if need <= 0:
+                break
+            round_messages = (
+                messages
+                if attempt == 0
+                else build_messages(
+                    document, _one_type_counts(qtype, need), history_stems=history_stems
+                )
+                + [
+                    {
+                        "role": "user",
+                        "content": (
+                            f"上次仅得到 {len(collected)} 道合法题目，还缺 {need} 道，"
+                            "请只补足缺少的题目，严格按要求只返回合法 JSON。"
+                        ),
+                    }
+                ]
+            )
             try:
-                result = self._llm.chat(messages)
+                result = self._llm.chat(round_messages)
             except LLMUnavailableError:
                 raise
             payload = extract_json_block(result.content)
             candidates = payload.get("questions") if isinstance(payload, dict) else None
             if not isinstance(candidates, list):
                 candidates = payload if isinstance(payload, list) else []
-            questions = []
             for item in candidates:
                 question = self._validate_item(item, qtype, video_id=video_id)
                 if question is not None:
-                    questions.append(question)
-                if len(questions) >= count:
+                    collected.append(question)
+                if len(collected) >= count:
                     break
-            if questions:
-                return questions[:count]
-            if attempt == 0:
-                messages = messages + [
-                    {
-                        "role": "user",
-                        "content": "上次结果未通过结构校验，请严格按要求只返回合法 JSON。",
-                    }
-                ]
-        return []
+            if len(collected) >= count:
+                break
+        # 补齐后仍不足时返回实际题量：章节考试由 generate_chapter_exam 校验题量后整场失败，
+        # 自主练习按实际题量出题（题量随字数档位浮动，不强制满分）。
+        return collected[:count]
 
     @staticmethod
     def _validate_item(item: Any, qtype: QuestionType, *, video_id: str | None) -> Question | None:

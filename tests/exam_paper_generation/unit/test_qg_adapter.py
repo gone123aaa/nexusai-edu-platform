@@ -59,6 +59,68 @@ def _valid(code: str, ref: str) -> str:
     )
 
 
+def _full_exam_responses() -> list[str]:
+    """按 _generate_type 调用顺序提供满额合法题：20 多选 + 5 论述 + 1 场景 + 1 代码填空。"""
+    multi = json.dumps(
+        {
+            "questions": [
+                {
+                    "type": "multi_choice",
+                    "stem": f"多选题{i}",
+                    "options": ["A", "B", "C", "D"],
+                    "referenceAnswer": [i % 4],
+                    "explanation": "说明",
+                }
+                for i in range(20)
+            ]
+        },
+        ensure_ascii=False,
+    )
+    essay = json.dumps(
+        {
+            "questions": [
+                {
+                    "type": "short_answer",
+                    "stem": f"论述题{i}",
+                    "referenceAnswer": "要点一二三",
+                    "explanation": "说明",
+                }
+                for i in range(5)
+            ]
+        },
+        ensure_ascii=False,
+    )
+    scenario = json.dumps(
+        {
+            "questions": [
+                {
+                    "type": "scenario",
+                    "stem": "场景题",
+                    "scenario": "场景描述",
+                    "referenceAnswer": "参考思路",
+                    "explanation": "说明",
+                }
+            ]
+        },
+        ensure_ascii=False,
+    )
+    code = json.dumps(
+        {
+            "questions": [
+                {
+                    "type": "code_fill",
+                    "stem": "补全代码",
+                    "code": "x = ___(1)___",
+                    "referenceAnswer": ["1"],
+                    "explanation": "说明",
+                }
+            ]
+        },
+        ensure_ascii=False,
+    )
+    return [multi, essay, scenario, code]
+
+
 def test_generate_by_video_validates_and_maps_types() -> None:
     llm = FakeLLMAdapter([_valid("x = ___(1)___", "1")])
     adapter = QuestionGenerationAdapter(llm)
@@ -108,12 +170,17 @@ def test_invalid_question_retried_once_then_dropped() -> None:
 
 
 def test_generate_chapter_exam_uses_fixed_counts_and_no_video_id() -> None:
-    llm = FakeLLMAdapter([_valid("x = ___(1)___", "1")])
+    llm = FakeLLMAdapter(_full_exam_responses())
     adapter = QuestionGenerationAdapter(llm)
 
     questions = adapter.generate_chapter_exam([_video()])
 
-    assert len(questions) == 4
+    assert len(questions) == 27
+    types = [q.type for q in questions]
+    assert types.count(QuestionType.MULTI_CHOICE) == 20
+    assert types.count(QuestionType.SHORT_ANSWER) == 5
+    assert types.count(QuestionType.SCENARIO) == 1
+    assert types.count(QuestionType.CODE_FILL) == 1
     assert all(q.video_id is None for q in questions)
     assert any("知识点摘要" in message["content"] for message in llm.calls[0])
 
@@ -149,7 +216,80 @@ def test_prompt_without_history_has_no_avoid_block() -> None:
 
 
 def test_generate_chapter_exam_passes_history_stems_to_prompt() -> None:
-    llm = FakeLLMAdapter([_valid("x = ___(1)___", "1")])
+    llm = FakeLLMAdapter(_full_exam_responses())
     adapter = QuestionGenerationAdapter(llm)
     adapter.generate_chapter_exam([_video()], ["历史题干甲"])
     assert any("历史题干甲" in message["content"] for call in llm.calls for message in call)
+
+
+def test_generate_type_tops_up_shortfall_on_second_attempt() -> None:
+    """题量不足时第二次只补缺口，凑够 count——修复满分漂到 98 的根因。"""
+    first = json.dumps(
+        {
+            "questions": [
+                {
+                    "type": "multi_choice",
+                    "stem": f"多选题{i}",
+                    "options": ["A", "B", "C", "D"],
+                    "referenceAnswer": [0],
+                    "explanation": "说明",
+                }
+                for i in range(3)
+            ]
+        },
+        ensure_ascii=False,
+    )
+    second = json.dumps(
+        {
+            "questions": [
+                {
+                    "type": "multi_choice",
+                    "stem": "补齐多选题",
+                    "options": ["A", "B", "C", "D"],
+                    "referenceAnswer": [1],
+                    "explanation": "说明",
+                }
+            ]
+        },
+        ensure_ascii=False,
+    )
+    llm = FakeLLMAdapter([first, second])
+    adapter = QuestionGenerationAdapter(llm)
+
+    questions = adapter._generate_type(
+        "内容",
+        QuestionType.MULTI_CHOICE,
+        4,
+        video_id=None,
+    )
+
+    assert len(questions) == 4
+    assert len(llm.calls) == 2
+    assert any("还缺 1 道" in message["content"] for message in llm.calls[1])
+
+
+def test_generate_chapter_exam_raises_when_questions_incomplete() -> None:
+    """补齐后仍不足 27 题则整场失败，不返回满分不足的空壳试卷。"""
+    import pytest
+
+    from contexts.exam_paper_generation.domain.exceptions import IncompleteExamError
+
+    only_two = json.dumps(
+        {
+            "questions": [
+                {
+                    "type": "multi_choice",
+                    "stem": "仅一道",
+                    "options": ["A", "B", "C", "D"],
+                    "referenceAnswer": [0],
+                    "explanation": "说明",
+                }
+            ]
+        },
+        ensure_ascii=False,
+    )
+    llm = FakeLLMAdapter([only_two])
+    adapter = QuestionGenerationAdapter(llm)
+
+    with pytest.raises(IncompleteExamError):
+        adapter.generate_chapter_exam([_video()])
