@@ -46,9 +46,9 @@ def _chunk(
 
 def test_json_index_builds_and_retrieves_by_cosine_similarity(tmp_path: Path) -> None:
     chunks = [
-        _chunk("a", "注意力"),
-        _chunk("b", "编码器"),
-        _chunk("c", "无关"),
+        _chunk("a", "注意力", doc_id="doc-a"),
+        _chunk("b", "编码器", doc_id="doc-b"),
+        _chunk("c", "无关", doc_id="doc-c"),
     ]
     embeddings = _StubEmbeddings(
         {
@@ -225,20 +225,19 @@ def test_neighbor_expansion_respects_character_budget(tmp_path: Path) -> None:
     chunks = [
         _chunk(
             f"long-{index}",
-            f"{index}：" + chr(65 + index) * 700,
+            f"{index}：" + chr(65 + index) * 900,
             doc_name="long.md",
             doc_id="long",
             heading_path=heading,
-            char_start=index * 700,
+            char_start=index * 900,
         )
         for index in range(3)
     ]
     embeddings = _StubEmbeddings(
         {
-            **{
-                f"课程\n长清单\n{index}：{chr(65 + index) * 700}": [0.5 + index * 0.1, 0.866]
-                for index in range(3)
-            },
+            f"课程\n长清单\n0：{'A' * 900}": [0.6, 0.8],
+            f"课程\n长清单\n1：{'B' * 900}": [1.0, 0.0],
+            f"课程\n长清单\n2：{'C' * 900}": [0.6, 0.8],
             "完整长清单": [1.0, 0.0],
         }
     )
@@ -249,3 +248,134 @@ def test_neighbor_expansion_respects_character_budget(tmp_path: Path) -> None:
 
     assert results
     assert len(results[0].chunk.text) <= MAX_EXPANDED_CHUNK_CHARS
+    assert 2400 <= MAX_EXPANDED_CHUNK_CHARS <= 2800
+    assert "0：" in results[0].chunk.text
+    assert "1：" in results[0].chunk.text
+    assert "2：" not in results[0].chunk.text
+
+
+def test_parent_sibling_expansion_adds_ordered_sections_without_cross_mixing(
+    tmp_path: Path,
+) -> None:
+    parent = ("课程", "六道防线")
+    chunks = [
+        _chunk(
+            "s1",
+            "1.1 输入过滤",
+            doc_name="security.md",
+            doc_id="security",
+            heading_path=parent + ("1.1 输入过滤",),
+            char_start=10,
+        ),
+        _chunk(
+            "s2",
+            "1.2 Prompt 约束",
+            doc_name="security.md",
+            doc_id="security",
+            heading_path=parent + ("1.2 Prompt 约束",),
+            char_start=20,
+        ),
+        _chunk(
+            "s3",
+            "1.3 SQL 检查",
+            doc_name="security.md",
+            doc_id="security",
+            heading_path=parent + ("1.3 SQL 检查",),
+            char_start=30,
+        ),
+        _chunk(
+            "s4",
+            "1.4 只读连接",
+            doc_name="security.md",
+            doc_id="security",
+            heading_path=parent + ("1.4 只读连接",),
+            char_start=40,
+        ),
+        _chunk(
+            "other-parent",
+            "另一个父级的无关小节",
+            doc_name="security.md",
+            doc_id="security",
+            heading_path=("课程", "另一个父级", "2.1"),
+            char_start=35,
+        ),
+        _chunk(
+            "other-doc",
+            "另一文档的同名小节",
+            doc_name="other.md",
+            doc_id="other",
+            heading_path=parent + ("1.2 Prompt 约束",),
+            char_start=20,
+        ),
+    ]
+    vectors = {
+        "课程\n六道防线\n1.1 输入过滤\n1.1 输入过滤": [0.7, 0.714],
+        "课程\n六道防线\n1.2 Prompt 约束\n1.2 Prompt 约束": [1.0, 0.0],
+        "课程\n六道防线\n1.3 SQL 检查\n1.3 SQL 检查": [0.65, 0.76],
+        "课程\n六道防线\n1.4 只读连接\n1.4 只读连接": [0.6, 0.8],
+        "课程\n另一个父级\n2.1\n另一个父级的无关小节": [0.2, 0.98],
+        "课程\n六道防线\n1.2 Prompt 约束\n另一文档的同名小节": [0.2, 0.98],
+        "锚点词": [1.0, 0.0],
+    }
+    embeddings = _StubEmbeddings(vectors)
+    index_path = tmp_path / "parent-siblings.json"
+    build_json_index(chunks, embeddings, index_path)
+
+    results = JsonKnowledgeRetriever(index_path, embeddings).search("锚点词", top_k=1)
+
+    assert results
+    expanded = results[0].chunk
+    assert expanded.chunk_id == "s2"
+    assert expanded.text.index("1.1 输入过滤") < expanded.text.index("1.2 Prompt 约束")
+    assert expanded.text.index("1.2 Prompt 约束") < expanded.text.index("1.3 SQL 检查")
+    assert expanded.text.index("1.3 SQL 检查") < expanded.text.index("1.4 只读连接")
+    assert "另一个父级" not in expanded.text
+    assert "另一文档" not in expanded.text
+    assert len(expanded.text) <= MAX_EXPANDED_CHUNK_CHARS
+
+
+def test_parent_sibling_expansion_only_applies_to_top_two_anchors(tmp_path: Path) -> None:
+    chunks = []
+    vectors = {"向量探针": [1.0, 0.0]}
+    for group, anchor_score in (("甲", 0.98), ("乙", 0.97), ("丙", 0.96)):
+        parent = ("课程", f"父级{group}")
+        anchor_id = f"anchor-{group}"
+        sibling_id = f"sibling-{group}"
+        anchor_text = f"{anchor_id} 内容"
+        sibling_text = f"{sibling_id} 相邻小节"
+        chunks.extend(
+            [
+                _chunk(
+                    anchor_id,
+                    anchor_text,
+                    doc_name="same.md",
+                    doc_id="same",
+                    heading_path=parent + ("1.1 命中",),
+                    char_start=0 if group == "甲" else (100 if group == "乙" else 200),
+                ),
+                _chunk(
+                    sibling_id,
+                    sibling_text,
+                    doc_name="same.md",
+                    doc_id="same",
+                    heading_path=parent + ("1.2 相邻",),
+                    char_start=10 if group == "甲" else (110 if group == "乙" else 210),
+                ),
+            ]
+        )
+        vectors[f"课程\n父级{group}\n1.1 命中\n{anchor_text}"] = [
+            anchor_score,
+            round((1 - anchor_score**2) ** 0.5, 6),
+        ]
+        vectors[f"课程\n父级{group}\n1.2 相邻\n{sibling_text}"] = [0.1, 0.995]
+    embeddings = _StubEmbeddings(vectors)
+    index_path = tmp_path / "top-two.json"
+    build_json_index(chunks, embeddings, index_path)
+
+    results = JsonKnowledgeRetriever(index_path, embeddings).search("向量探针", top_k=3)
+
+    by_id = {item.chunk.chunk_id: item.chunk.text for item in results}
+    assert set(by_id) == {"anchor-甲", "anchor-乙", "anchor-丙"}
+    assert "sibling-甲" in by_id["anchor-甲"]
+    assert "sibling-乙" in by_id["anchor-乙"]
+    assert "sibling-丙" not in by_id["anchor-丙"]

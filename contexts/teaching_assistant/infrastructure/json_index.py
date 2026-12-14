@@ -13,7 +13,8 @@ INDEX_VERSION = 1
 RRF_K = 60
 BM25_K1 = 1.5
 BM25_B = 0.75
-MAX_EXPANDED_CHUNK_CHARS = 1800
+MAX_EXPANDED_CHUNK_CHARS = 2600
+MAX_PARENT_EXPANSION_ANCHORS = 2
 _CANDIDATE_MULTIPLIER = 4
 _MIN_CANDIDATE_POOL = 16
 _IDENTIFIER_RE = re.compile(r"[A-Za-z0-9_@./+\-()]+")
@@ -21,7 +22,7 @@ _CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]+")
 
 
 class JsonKnowledgeRetriever:
-    """Hybrid dense/BM25 retriever with RRF ranking and adjacent-context expansion."""
+    """Hybrid dense/BM25 retriever with RRF ranking and leaf/parent context expansion."""
 
     def __init__(self, index_path: Path, embeddings: EmbeddingsPort) -> None:
         self._index_path = index_path
@@ -84,9 +85,10 @@ class JsonKnowledgeRetriever:
             ),
         )
         grouped, positions = _neighbor_groups(items)
+        parent_groups = _parent_sibling_groups(items)
         used_member_ids: set[str] = set()
         results: list[RetrievedChunk] = []
-        for index in ranked_indices:
+        for rank_position, index in enumerate(ranked_indices):
             dense_score = dense_scores[index]
             item = items[index]
             expanded, member_ids = _expand_neighbors(
@@ -94,6 +96,8 @@ class JsonKnowledgeRetriever:
                 items,
                 grouped,
                 positions,
+                parent_groups,
+                include_parent_siblings=rank_position < MAX_PARENT_EXPANSION_ANCHORS,
             )
             if member_ids & used_member_ids:
                 continue
@@ -260,7 +264,7 @@ def _neighbor_groups(
     grouped: dict[tuple[str, tuple[str, ...]], list[int]] = {}
     for index, item in enumerate(items):
         key = (
-            str(item.get("docId") or item.get("docName") or ""),
+            _document_key(item),
             tuple(str(value) for value in item.get("headingPath", [])),
         )
         grouped.setdefault(key, []).append(index)
@@ -281,37 +285,77 @@ def _expand_neighbors(
     items: Sequence[dict[str, Any]],
     grouped: dict[tuple[str, tuple[str, ...]], list[int]],
     positions: dict[int, int],
+    parent_groups: dict[tuple[str, tuple[str, ...]], list[list[int]]],
+    *,
+    include_parent_siblings: bool,
 ) -> tuple[dict[str, Any], set[str]]:
     item = items[index]
+    heading_path = tuple(str(value) for value in item.get("headingPath", []))
     key = (
-        str(item.get("docId") or item.get("docName") or ""),
-        tuple(str(value) for value in item.get("headingPath", [])),
+        _document_key(item),
+        heading_path,
     )
     indices = grouped[key]
     position = positions[index]
-    selected = [index]
+    leaf_selected: list[int] = [index]
     for neighbor_position in (position - 1, position + 1):
         if 0 <= neighbor_position < len(indices):
-            selected.append(indices[neighbor_position])
-    selected.sort(
-        key=lambda candidate: (
-            int(items[candidate].get("charStart", 0)),
-            str(items[candidate].get("chunkId", "")),
+            leaf_selected.append(indices[neighbor_position])
+    leaf_selected = list(dict.fromkeys(leaf_selected))
+
+    sibling_candidates: list[int] = []
+    if include_parent_siblings and item.get("page") is None and len(heading_path) >= 2:
+        sibling_sections = parent_groups.get((_document_key(item), heading_path[:-1]), [])
+        anchor_section = next(
+            (
+                group_position
+                for group_position, group in enumerate(sibling_sections)
+                if index in group
+            ),
+            None,
         )
-    )
+        if anchor_section is not None:
+            section_order = [anchor_section]
+            distance = 1
+            while len(section_order) < len(sibling_sections):
+                added = False
+                for candidate in (anchor_section - distance, anchor_section + distance):
+                    if 0 <= candidate < len(sibling_sections):
+                        section_order.append(candidate)
+                        added = True
+                if not added:
+                    break
+                distance += 1
+            for group_position in section_order:
+                sibling_candidates.extend(sibling_sections[group_position])
 
     chosen: list[int] = []
     text_length = 0
-    for candidate in selected:
+    for candidate in sorted(leaf_selected, key=lambda value: _item_position(items[value])):
         candidate_text = str(items[candidate]["text"])
         added_length = len(candidate_text) + (1 if chosen else 0)
-        if chosen and text_length + added_length > MAX_EXPANDED_CHUNK_CHARS:
+        if text_length + added_length > MAX_EXPANDED_CHUNK_CHARS:
             continue
         chosen.append(candidate)
         text_length += added_length
 
     if index not in chosen:
         chosen = [index]
+        text_length = len(str(item["text"]))
+
+    seen = set(chosen)
+    for candidate in sibling_candidates:
+        if candidate in seen:
+            continue
+        candidate_text = str(items[candidate]["text"])
+        added_length = len(candidate_text) + (1 if chosen else 0)
+        if text_length + added_length > MAX_EXPANDED_CHUNK_CHARS:
+            continue
+        chosen.append(candidate)
+        text_length += added_length
+        seen.add(candidate)
+
+    chosen.sort(key=lambda candidate: _item_position(items[candidate]))
 
     expanded = dict(item)
     expanded["text"] = "\n".join(str(items[candidate]["text"]) for candidate in chosen)
@@ -325,6 +369,38 @@ def _expand_neighbors(
         expanded["charEnd"] = max(char_ends)
     member_ids = {str(items[candidate]["chunkId"]) for candidate in chosen}
     return expanded, member_ids
+
+
+def _parent_sibling_groups(
+    items: Sequence[dict[str, Any]],
+) -> dict[tuple[str, tuple[str, ...]], list[list[int]]]:
+    grouped: dict[tuple[str, tuple[str, ...]], dict[tuple[str, ...], list[int]]] = {}
+    for index, item in enumerate(items):
+        heading_path = tuple(str(value) for value in item.get("headingPath", []))
+        if len(heading_path) < 2:
+            continue
+        parent_key = (_document_key(item), heading_path[:-1])
+        grouped.setdefault(parent_key, {}).setdefault(heading_path, []).append(index)
+
+    result: dict[tuple[str, tuple[str, ...]], list[list[int]]] = {}
+    for parent_key, sections in grouped.items():
+        ordered_sections = list(sections.values())
+        for section in ordered_sections:
+            section.sort(key=lambda candidate: _item_position(items[candidate]))
+        ordered_sections.sort(key=lambda section: _item_position(items[section[0]]))
+        result[parent_key] = ordered_sections
+    return result
+
+
+def _document_key(item: dict[str, Any]) -> str:
+    return str(item.get("docId") or item.get("docName") or "")
+
+
+def _item_position(item: dict[str, Any]) -> tuple[int, str]:
+    return (
+        int(item.get("charStart", 0)),
+        str(item.get("chunkId", "")),
+    )
 
 
 def _cosine_similarity(left: Sequence[float], right: Sequence[float]) -> float:
