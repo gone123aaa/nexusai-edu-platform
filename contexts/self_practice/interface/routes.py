@@ -29,7 +29,7 @@ def available_videos(
     actor: ActorDep,
     service: ServiceDep,
 ) -> dict:
-    result = service.available_videos(actor.token, course_id)
+    result = service.available_videos(actor.token, course_id, student_id=actor.student_id)
     return ok(AvailableVideosOut.from_dto(result).model_dump(by_alias=True))
 
 

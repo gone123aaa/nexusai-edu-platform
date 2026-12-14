@@ -285,10 +285,10 @@
                 <h2 class="lesson-title">{{ activeVideo.title }}</h2>
                 <div class="lesson-meta">
                   <span>时长 {{ formatVideoDuration(activeVideo.duration) }}</span>
-                  <span v-if="activeVideo.progress !== null && activeVideo.progress !== undefined">
-                    学习进度 {{ formatProgress(activeVideo.progress) }}%
+                  <span v-if="effectiveVideoProgress(activeVideo) > 0 || activeVideo.progress !== null && activeVideo.progress !== undefined">
+                    学习进度 {{ formatProgress(effectiveVideoProgress(activeVideo)) }}%
                   </span>
-                  <span v-if="Number(activeVideo.progress) >= 80" class="done-tag">已学完</span>
+                  <span v-if="effectiveVideoProgress(activeVideo) >= 80" class="done-tag">已学完</span>
                 </div>
               </div>
               <a
@@ -343,9 +343,9 @@
                   <span class="row-title">{{ video.title }}</span>
                   <span class="row-sub">
                     <span>{{ formatVideoDuration(video.duration) }}</span>
-                    <span v-if="Number(video.progress) >= 80" class="row-done">已完成</span>
-                    <span v-else-if="Number(video.progress) > 0">
-                      {{ formatProgress(video.progress) }}%
+                    <span v-if="effectiveVideoProgress(video) >= 80" class="row-done">已完成</span>
+                    <span v-else-if="effectiveVideoProgress(video) > 0">
+                      {{ formatProgress(effectiveVideoProgress(video)) }}%
                     </span>
                   </span>
                 </span>
@@ -495,6 +495,15 @@ function formatProgress(progress) {
   return Math.min(100, Math.max(0, Math.round(val)))
 }
 
+function effectiveVideoProgress(video) {
+  if (!video) return 0
+  const remote = Number(video.progress)
+  const local = Number(progressMap.value[video.id]?.maxProgress)
+  const remotePct = Number.isFinite(remote) ? remote : 0
+  const localPct = Number.isFinite(local) ? local : 0
+  return Math.min(100, Math.max(0, remotePct, localPct))
+}
+
 function extractDirectUrl(video) {
   const candidates = [
     video?.videoSourceId,
@@ -548,13 +557,15 @@ function readLocalProgress(cid) {
   }
 }
 
-function writeLocalProgress(cid, videoId, positionSeconds, durationSeconds) {
+function writeLocalProgress(cid, videoId, positionSeconds, durationSeconds, maxProgress = 0) {
   try {
     const cache = readLocalProgress(cid)
+    const prevMax = Number(cache.items?.[String(videoId)]?.maxProgress || 0)
     cache.lastVideoId = String(videoId)
     cache.items[String(videoId)] = {
       positionSeconds: Number(positionSeconds) || 0,
       durationSeconds: Number(durationSeconds) || 0,
+      maxProgress: Math.max(prevMax, Number(maxProgress) || 0),
       updatedAt: Date.now()
     }
     localStorage.setItem(localProgressKey(cid), JSON.stringify(cache))
@@ -576,9 +587,19 @@ async function loadCourseProgress() {
       latestId = String(data.lastVideoId)
     }
     for (const item of data?.items || []) {
+      const pos = Number(item.positionSeconds) || 0
+      const dur = Number(item.durationSeconds) || 0
+      const storedMax = Number(item.maxProgress)
+      const fallbackMax = dur > 0 && pos > 0 ? Math.min(100, (pos / dur) * 100) : 0
+      const prevMax = Number(merged[String(item.videoId)]?.maxProgress || 0)
       merged[String(item.videoId)] = {
-        positionSeconds: Number(item.positionSeconds) || 0,
-        durationSeconds: Number(item.durationSeconds) || 0
+        positionSeconds: pos,
+        durationSeconds: dur,
+        maxProgress: Math.max(
+          prevMax,
+          Number.isFinite(storedMax) ? storedMax : 0,
+          fallbackMax
+        )
       }
     }
   } catch {
@@ -589,7 +610,7 @@ async function loadCourseProgress() {
   lastWatchedVideoId.value = latestId
 }
 
-function persistCurrentProgress(force = false, overridePosition = null) {
+function persistCurrentProgress(force = false, overridePosition = null, completed = false) {
   const video = activeVideo.value
   const el = videoRef.value
   if (!video || !courseId.value) return
@@ -604,20 +625,28 @@ function persistCurrentProgress(force = false, overridePosition = null) {
 
   const pos = Number(rawPos.toFixed(2))
   const dur = Number.isFinite(rawDur) && rawDur > 0 ? Number(rawDur.toFixed(2)) : 0
+  const currentPct = completed
+    ? 100
+    : dur > 0 && pos > 0
+      ? Math.min(100, (pos / dur) * 100)
+      : 0
+  const prevMax = Number(progressMap.value[video.id]?.maxProgress || 0)
+  const nextMax = Number(Math.max(prevMax, currentPct).toFixed(2))
 
   lastSavedAt = now
   progressMap.value = {
     ...progressMap.value,
-    [video.id]: { positionSeconds: pos, durationSeconds: dur }
+    [video.id]: { positionSeconds: pos, durationSeconds: dur, maxProgress: nextMax }
   }
   lastWatchedVideoId.value = video.id
-  writeLocalProgress(courseId.value, video.id, pos, dur)
+  writeLocalProgress(courseId.value, video.id, pos, dur, nextMax)
 
   saveVideoProgress({
     courseId: courseId.value,
     videoId: video.id,
     positionSeconds: pos,
-    durationSeconds: dur
+    durationSeconds: dur,
+    completed
   }).catch(() => {
     // Local cache already saved
   })
@@ -1045,7 +1074,7 @@ function handleVideoEnded() {
   pauseStudyTracking()
   flushStudyHeartbeat({ force: true })
   stopRenderLoop()
-  persistCurrentProgress(true, 0)
+  persistCurrentProgress(true, 0, true)
   if (autoAdvance.value && hasNext.value) {
     playRelative(1)
   }

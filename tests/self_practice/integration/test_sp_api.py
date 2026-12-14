@@ -32,7 +32,7 @@ class FakeService:
     def __init__(self) -> None:
         self.calls: list[tuple[str, tuple[Any, ...]]] = []
 
-    def available_videos(self, *args):
+    def available_videos(self, *args, **kwargs):
         self.calls.append(("available_videos", args))
         return AvailableVideosResult(
             course_title="课程一",

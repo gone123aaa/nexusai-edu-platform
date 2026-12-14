@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import replace
 from decimal import ROUND_HALF_UP, Decimal
 
 from contexts.self_practice.domain.models import (
@@ -118,6 +120,23 @@ def _fmt(value: Decimal) -> str:
     """把 Decimal 格式化为最多 2 位小数的字符串（用于提示文案）。"""
     rounded = value.quantize(Decimal(SCORE_DIGITS), rounding=ROUND_HALF_UP)
     return str(rounded).rstrip("0").rstrip(".")
+
+
+def merge_video_progress(
+    videos: list[VideoContent], local_progress: Mapping[str, float]
+) -> list[VideoContent]:
+    """合并外部 mbz 进度与站内播放最高进度，取较大值（0–100）。"""
+    if not local_progress:
+        return list(videos)
+    merged: list[VideoContent] = []
+    for video in videos:
+        local_pct = float(local_progress.get(video.video_id, 0.0))
+        effective = max(video.progress, min(100.0, max(0.0, local_pct)))
+        if effective != video.progress:
+            merged.append(replace(video, progress=effective))
+        else:
+            merged.append(video)
+    return merged
 
 
 def select_completed(videos: list[VideoContent], threshold: float) -> list[VideoContent]:

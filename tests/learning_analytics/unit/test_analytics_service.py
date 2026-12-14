@@ -218,6 +218,31 @@ class TestOverviewAssembly:
         assert overview.profile.completed_video_count == 0
         assert overview.profile.total_video_count == 0
         assert overview.profile.overall_accuracy is None
+
+    def test_local_video_progress_merges_into_completed_count(self):
+        class FakeLocalProgress:
+            def get_student_max_progress(self, student_id: str) -> dict[str, float]:
+                assert student_id == "s1"
+                return {"v2": 92.0}
+
+        courses = [PurchasedCourse(course_id="c1", title="课程一")]
+        videos = {
+            "c1": [
+                VideoProgress(video_id="v1", course_id="c1", title="一", progress=85.0),
+                VideoProgress(video_id="v2", course_id="c1", title="二", progress=0.0),
+                VideoProgress(video_id="v3", course_id="c1", title="三", progress=20.0),
+            ],
+        }
+        study = FakeStudyProgress(courses, videos)
+        reader = FakeRecordReader()
+        attribution = FakeAttribution()
+        service = AnalyticsService(
+            study, reader, attribution, 80.0, local_video_progress=FakeLocalProgress()
+        )
+
+        overview = service.get_student_overview("s1", "s1", "tk")
+        assert overview.profile.completed_video_count == 2
+        assert overview.profile.total_video_count == 3
         assert overview.profile.subjective_average_score is None
         assert overview.profile.last_active_at is None
         assert overview.mastery_trend == []

@@ -27,6 +27,7 @@ from contexts.learning_analytics.domain.models import (
 from contexts.learning_analytics.domain.ports import (
     AttributionPort,
     AttributionRequest,
+    LocalVideoProgressReader,
     PracticeRecordReader,
     StudyProgressPort,
 )
@@ -60,6 +61,7 @@ class AnalyticsService:
         record_reader: PracticeRecordReader,
         attribution: AttributionPort,
         progress_threshold: float,
+        local_video_progress: LocalVideoProgressReader | None = None,
     ) -> None:
         """保存端口依赖与视频完成阈值。
 
@@ -69,11 +71,13 @@ class AnalyticsService:
             attribution: 薄弱点归因端口。
             progress_threshold: 视频完成阈值，由装配层从配置读取
                 （`video_completed_progress_threshold`，默认 80.0，0–100 刻度）。
+            local_video_progress: 站内视频最高播放进度只读端口（可选）。
         """
         self._study_progress = study_progress
         self._record_reader = record_reader
         self._attribution = attribution
         self._progress_threshold = progress_threshold
+        self._local_video_progress = local_video_progress
 
     def get_student_overview(
         self, student_id: str, current_student_id: str, token: str
@@ -102,6 +106,22 @@ class AnalyticsService:
         videos: list[VideoProgress] = []
         for course_id in unique_courses:
             videos.extend(self._study_progress.list_videos(token, course_id))
+
+        if self._local_video_progress is not None and videos:
+            local_progress = self._local_video_progress.get_student_max_progress(student_id)
+            if local_progress:
+                videos = [
+                    VideoProgress(
+                        video_id=v.video_id,
+                        course_id=v.course_id,
+                        title=v.title,
+                        progress=max(
+                            v.progress,
+                            min(100.0, max(0.0, float(local_progress.get(v.video_id, 0.0)))),
+                        ),
+                    )
+                    for v in videos
+                ]
 
         answers = self._record_reader.list_submitted_answers(student_id, INCLUDED_SESSION_TYPES)
         titles = resolve_course_titles(answers, list(unique_courses.values()))

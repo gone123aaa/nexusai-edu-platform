@@ -24,11 +24,37 @@ from shared.infrastructure.db.models.practice import (
     PracticeQuestion,
     PracticeSession,
 )
+from shared.infrastructure.db.models.video import VideoPlayProgress
 
 _logger = logging.getLogger(__name__)
 
 # 只有已提交会话参与学情统计（契约 §5.1）。
 SUBMITTED_STATUS = "submitted"
+
+
+class SqlAlchemyLocalVideoProgressReader:
+    """`LocalVideoProgressReader` 的 SQLAlchemy 只读实现。"""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def get_student_max_progress(self, student_id: str) -> dict[str, float]:
+        rows = self._session.execute(
+            select(
+                VideoPlayProgress.video_id,
+                VideoPlayProgress.max_progress,
+                VideoPlayProgress.position_seconds,
+                VideoPlayProgress.duration_seconds,
+            ).where(VideoPlayProgress.student_id == student_id)
+        ).all()
+        result: dict[str, float] = {}
+        for video_id, max_progress, position_seconds, duration_seconds in rows:
+            stored = float(max_progress or 0.0)
+            dur = float(duration_seconds or 0.0)
+            pos = float(position_seconds or 0.0)
+            fallback = min(100.0, max(0.0, (pos / dur) * 100.0)) if dur > 0 else 0.0
+            result[str(video_id)] = max(stored, fallback)
+        return result
 
 
 class SqlAlchemyPracticeRecordReader:

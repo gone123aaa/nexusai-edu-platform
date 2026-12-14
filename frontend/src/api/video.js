@@ -11,7 +11,13 @@ export function getCourseProgress(courseId) {
   })
 }
 
-export function saveVideoProgress({ courseId, videoId, positionSeconds, durationSeconds }) {
+export function saveVideoProgress({
+  courseId,
+  videoId,
+  positionSeconds,
+  durationSeconds,
+  completed = false
+}) {
   return request({
     url: '/video/progress',
     method: 'put',
@@ -19,7 +25,8 @@ export function saveVideoProgress({ courseId, videoId, positionSeconds, duration
       courseId: String(courseId),
       videoId: String(videoId),
       positionSeconds: Number(positionSeconds) || 0,
-      durationSeconds: Number(durationSeconds) || 0
+      durationSeconds: Number(durationSeconds) || 0,
+      completed: Boolean(completed)
     },
     silent: true
   })
