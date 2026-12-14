@@ -10,9 +10,11 @@ from contexts.admin_console.application.document_import_service import (
     MAX_PDF_BYTES,
     AdminDocumentImportService,
 )
+from contexts.admin_console.application.monitor_service import AdminMonitorService
 from contexts.admin_console.application.services import (
     AdminAnalyticsService,
     AdminAuthService,
+    AdminConfigService,
     AdminConversationService,
     AdminCourseService,
     AdminLeadService,
@@ -23,18 +25,22 @@ from contexts.admin_console.domain.rules import menus_for_role
 from contexts.admin_console.interface.dependencies import (
     AdminAll,
     AnalyticsReader,
+    ConfigAdmin,
     CourseReader,
     LeadReader,
     get_analytics_service,
     get_auth_service,
+    get_config_service,
     get_conversation_service,
     get_course_service,
     get_danmaku_service,
     get_document_import_service,
     get_lead_service,
+    get_monitor_service,
     get_question_service,
 )
 from contexts.admin_console.interface.schemas import (
+    ConfigUpdateRequest,
     ConversationListQuery,
     CourseListQuery,
     DanmakuListQuery,
@@ -44,9 +50,11 @@ from contexts.admin_console.interface.schemas import (
     LeadFollowRequest,
     LeadListQuery,
     LoginRequest,
+    MonitorTaskQuery,
     PracticeSessionListQuery,
     QuestionListQuery,
     QuestionStatusRequest,
+    TokenUsageQuery,
 )
 from shared.common.exception.base import BadRequestError
 from shared.infrastructure.web.response import ok
@@ -332,3 +340,55 @@ def list_practice_answers(
     service: Annotated[AdminAnalyticsService, Depends(get_analytics_service)],
 ) -> dict:
     return ok(service.list_answers(practice_id))
+
+
+@router.get("/config")
+def list_config(
+    _claims: ConfigAdmin,
+    service: Annotated[AdminConfigService, Depends(get_config_service)],
+) -> dict:
+    return ok(service.list_items())
+
+
+@router.put("/config")
+def update_config(
+    payload: ConfigUpdateRequest,
+    claims: ConfigAdmin,
+    service: Annotated[AdminConfigService, Depends(get_config_service)],
+) -> dict:
+    return ok(service.update_many(payload.values, claims.get("username", "unknown")))
+
+
+@router.get("/monitor/health")
+def monitor_health(
+    _claims: ConfigAdmin,
+    service: Annotated[AdminMonitorService, Depends(get_monitor_service)],
+) -> dict:
+    return ok(service.health())
+
+
+@router.get("/monitor/token-usage")
+def monitor_token_usage(
+    query: Annotated[TokenUsageQuery, Query()],
+    _claims: ConfigAdmin,
+    service: Annotated[AdminMonitorService, Depends(get_monitor_service)],
+) -> dict:
+    return ok(service.token_usage(query.days))
+
+
+@router.get("/monitor/tasks")
+def monitor_tasks(
+    query: Annotated[MonitorTaskQuery, Query()],
+    claims: ConfigAdmin,
+    service: Annotated[AdminMonitorService, Depends(get_monitor_service)],
+) -> dict:
+    return ok(service.tasks(AdminRole(claims["role"]), query.task_type))
+
+
+@router.get("/monitor/tasks/{task_id}/logs")
+def monitor_task_logs(
+    task_id: str,
+    _claims: ConfigAdmin,
+    service: Annotated[AdminMonitorService, Depends(get_monitor_service)],
+) -> dict:
+    return ok(service.task_logs(task_id))

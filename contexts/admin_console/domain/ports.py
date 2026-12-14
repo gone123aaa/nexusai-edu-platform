@@ -7,6 +7,7 @@ from contexts.admin_console.domain.analytics_models import (
     PracticeSessionItem,
     StudentSummary,
 )
+from contexts.admin_console.domain.config_models import ConfigAuditRecord
 from contexts.admin_console.domain.models import (
     AdminCredential,
     ConversationDetail,
@@ -103,3 +104,13 @@ class AnalyticsReadRepository(Protocol):
     ) -> Page[PracticeSessionItem]: ...
 
     def list_answers(self, practice_id: str) -> list[AnswerDetail]: ...
+
+
+class ConfigStore(Protocol):
+    """FR-034 配置存储端口（覆写文件 + os.environ 生效 + 审计，D-38）。"""
+
+    def read_all(self) -> dict[str, str]: ...
+
+    def write_values(self, updates: dict[str, str], operator: str) -> dict[str, str | None]: ...
+
+    def list_audit(self, limit: int = 50) -> list[ConfigAuditRecord]: ...

@@ -49,6 +49,18 @@ const adminRoutes = [
         meta: { title: '学情看板', module: 'analytics' }
       },
       {
+        path: 'settings',
+        name: 'settings',
+        component: () => import('../views/Settings.vue'),
+        meta: { title: '系统配置', module: 'settings' }
+      },
+      {
+        path: 'monitor',
+        name: 'monitor',
+        component: () => import('../views/Monitor.vue'),
+        meta: { title: '系统监控', module: 'monitor' }
+      },
+      {
         path: 'documents',
         name: 'documents',
         component: () => import('../views/Documents.vue'),

@@ -16,6 +16,8 @@ def test_role_menus_follow_fr025() -> None:
         "leads",
         "conversations",
         "analytics",
+        "settings",
+        "monitor",
     )
     assert menus_for_role(AdminRole.TEACHER) == (
         "courses",

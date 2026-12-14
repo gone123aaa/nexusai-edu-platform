@@ -108,6 +108,8 @@ def test_login_success_and_bad_password() -> None:
         "leads",
         "conversations",
         "analytics",
+        "settings",
+        "monitor",
     ]
 
     with pytest.raises(UnauthorizedError):

@@ -106,8 +106,29 @@ class PracticeSessionListQuery(BaseModel):
     page_size: int = Field(default=20, ge=1, le=100, alias="pageSize")
 
 
+class ConfigUpdateRequest(BaseModel):
+    """FR-034: batch update of whitelisted config keys (camelCase values map)."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    values: dict[str, str]
+
+
+class TokenUsageQuery(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    days: int = Field(default=7, ge=1, le=90)
+
+
+class MonitorTaskQuery(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    task_type: str | None = Field(default=None, alias="taskType")
+
+
 __all__ = [
     "AdminRole",
+    "ConfigUpdateRequest",
     "ConversationListQuery",
     "CourseListQuery",
     "DanmakuListQuery",
@@ -120,4 +141,6 @@ __all__ = [
     "PracticeSessionListQuery",
     "QuestionListQuery",
     "QuestionStatusRequest",
+    "TokenUsageQuery",
+    "MonitorTaskQuery",
 ]

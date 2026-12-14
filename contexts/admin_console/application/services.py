@@ -1,5 +1,11 @@
 """Admin console use cases. Depends only on domain ports and shared exceptions."""
 
+from contexts.admin_console.domain.config_rules import (
+    get_whitelist,
+    is_whitelisted,
+    validate_cross_field,
+    validate_value,
+)
 from contexts.admin_console.domain.models import (
     AdminRole,
     ConversationDetail,
@@ -9,6 +15,7 @@ from contexts.admin_console.domain.models import (
 from contexts.admin_console.domain.ports import (
     AdminUserRepository,
     AnalyticsReadRepository,
+    ConfigStore,
     ConversationRepository,
     CourseCatalog,
     LeadRepository,
@@ -29,6 +36,7 @@ from shared.common.exception.base import (
     NotFoundError,
     UnauthorizedError,
 )
+from shared.infrastructure.config import get_settings
 
 
 class AdminAuthService:
@@ -404,3 +412,60 @@ def _answer_to_dict(item) -> dict:
         "fullScore": item.full_score,
         "answeredAt": item.answered_at,
     }
+
+
+class AdminConfigService:
+    """FR-034: list / update whitelisted runtime parameters with audit."""
+
+    def __init__(self, store: ConfigStore) -> None:
+        self._store = store
+
+    def list_items(self) -> dict:
+        current = self._store.read_all()
+        items = []
+        for spec in get_whitelist():
+            raw = current.get(spec.key, spec.value)
+            items.append(
+                {
+                    "key": spec.key,
+                    "value": raw,
+                    "valueType": spec.value_type,
+                    "group": spec.group,
+                    "description": spec.description,
+                    "minimum": spec.minimum,
+                    "maximum": spec.maximum,
+                    "options": list(spec.options),
+                    "source": "env" if spec.key in current else "default",
+                }
+            )
+        return {"items": items, "audit": self.list_audit()}
+
+    def list_audit(self, limit: int = 50) -> list[dict]:
+        return [
+            {
+                "configKey": rec.config_key,
+                "oldValue": rec.old_value,
+                "newValue": rec.new_value,
+                "operator": rec.operator,
+                "changedAt": rec.changed_at,
+            }
+            for rec in self._store.list_audit(limit)
+        ]
+
+    def update_many(self, updates: dict[str, str], operator: str) -> dict:
+        """Validate, persist to override file + os.environ, clear settings cache."""
+        if not updates:
+            raise BadRequestError("没有要更新的配置")
+        for key in updates:
+            if not is_whitelisted(key):
+                raise BadRequestError(f"不支持配置参数: {key}")
+        normalized = {key: validate_value(key, raw) for key, raw in updates.items()}
+        validate_cross_field({**self._store.read_all(), **normalized})
+        old_values = self._store.write_values(normalized, operator)
+        # Store mirrors whitelist keys into os.environ; clear the lru_cache so
+        # the next request rebuilds Settings from those values (D-38, no restart).
+        get_settings.cache_clear()
+        return {
+            key: {"oldValue": old_values.get(key), "newValue": normalized[key]}
+            for key in normalized
+        }

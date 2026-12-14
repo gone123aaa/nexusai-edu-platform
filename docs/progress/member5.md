@@ -142,3 +142,23 @@
 - **端到端**：Edge headless + CDP 三角色实测，admin/teacher 侧栏含「学情看板」且看板页正常渲染真实统计（正确率 50%/得分率 75%），sales 无该菜单且接口 40300；截图 `admin-admin-analytics-1440.png`。实测期间造的临时练习数据已清理（清理后 questions 接口恢复 200）。
 - **契约补充**：冻结契约 `admin.md` 的 FR-033 §2.11~2.14 补充文本写在 `.workbuddy/admin-contract-fr033-append.md`（本地排除、不入库），交组长合并（冻结契约只有组长能改）；`decisions.md` 新决策号同样交组长。
 - **下一步**：第三期第二阶段 FR-034 系统配置中心、第三阶段 FR-035 系统监控，待用户确认后按序推进。
+
+## 12. 第三期 FR-034 系统配置中心 + FR-035 系统监控（2026-12-14）
+
+- **范围**：SRS 8.6.3 第三期剩余两块，均在组员5归属 admin_console 内独立交付；跨组事项（LLM token 落库、冻结契约）整理成变更清单转交组长。
+- **FR-034 关键设计**：`.env` 为配置单一来源，admin 原子写回（临时文件 + os.replace）+ `get_settings.cache_clear()` 使下次请求重新装配即生效——**不改 shared/config.py、不改各 context 装配点**（get_settings 有 lru_cache，清缓存即可，无需组员1/4配合）。审计复用 `admin_task` 表（task_type=config_change，detail 存变更前后值），不新建 shared 表（避开组长归属）。
+- **白名单**：13 项非敏感参数（LLM_PROVIDER / EMBEDDING_PROVIDER / 检索 3 项 / 练习考试 6 项 / PDF 分块 2 项）；**API_KEY/SECRET 等敏感配置不在 UI**，保持 .env 手工管理（FR-034 加密存储另案）。范围/类型/枚举校验 + 练习时长上下限跨字段校验。
+- **后端四层**：domain `config_models.py` + `config_rules.py`（纯校验）+ ports 加 ConfigStore；infrastructure `config_repository.py`（EnvConfigStore 原子写 + 审计）；application `services.py` 加 AdminConfigService；interface 加 ConfigUpdateRequest schema + 2 接口（GET/PUT `/config`）+ ConfigAdmin（仅 admin）守卫。
+- **FR-035**：application `monitor_service.py`（AdminMonitorService：健康探测 DB/索引文件/目录、token 用量探测 llm_usage 表是否存在、任务合并 job.json + admin_task、任务日志）；interface 4 接口（`/monitor/health`、`/monitor/token-usage`、`/monitor/tasks`、`/monitor/tasks/{id}/logs`）+ Query schemas；均仅 admin。token 表未接通时返回 `connected:false` + 提示，待组长接通 LLM 出口落库后自动出数据。
+- **前端**：`views/Settings.vue`（分组配置表格 + 行内编辑 + 批量保存 + 变更审计）、`views/Monitor.vue`（健康卡片 + token 提示/表格 + 任务表格 + 日志抽屉）；api 加 6 封装；store MODULES 加 settings/monitor（仅 admin）；router 加两子路由；后端 rules.py ALL_MENUS 加 settings/monitor（admin only，teacher/sales 无）。
+- **测试**：新增 `test_config.py`（4：校验规则、EnvConfigStore 写+审计、admin 读写+越权校验错误、角色守卫）、`test_monitor.py`（2：4 接口+审计种子、角色守卫）；更新 3 处旧菜单断言。
+- **门禁**：全量 pytest **584 passed**、ruff PASS、format PASS、import-linter **9 kept**；前端 lint 0 error（1 既有 warning）、build PASS（产物含 `Settings-*.js`/`Monitor-*.js`）。
+- **端到端**：Edge headless 三角色实测，admin 侧栏含「系统配置/系统监控」且两页正常渲染（配置 13 项、健康探测正确显示索引缺失、token 未接通提示、审计任务可见），teacher/sales 无菜单且接口 403；三角色所有页面 0 控制台错误；截图 `admin-admin-settings-1440.png`、`admin-admin-monitor-1440.png`。配置写回实测：PUT 改 TEACHING_TOP_K 5→9 验证 .env 变更+审计+缓存清除，随后恢复 .env。
+- **转交组长**：① `shared/infrastructure/llm/` 出口落库 token 到 `llm_usage` 表（FR-035 数据源）；② 冻结契约 `admin.md` FR-034/035 §2.15~2.16 + `decisions.md` 两条决策号，补充文本在 `.workbuddy/admin-contract-fr034-fr035-append.md`（本地排除）。组员1/4 无需改装配点（采用 .env 写回 + cache_clear 方案）。
+
+## 13. 组长对齐后两处微调（2026-12-14）
+
+- **背景**：组长回复第三期材料，确认口径并提两点微调；契约 §2.11~2.16 + D-37/38/39 由组长合入 `admin.md` / `decisions.md`，`llm_usage` 建表+Alembic 迁移+LLM 出口落库由组长负责——均非我方改动。
+- **微调 1（FR-035 日期窗口）**：`monitor_service.py` 的 token_usage SQL 增加 `WHERE date >= :since`（since = UTC today - (days-1)），保留 `ORDER BY date DESC LIMIT days*10`；新增 `test_monitor.py::test_token_usage_filters_to_recent_days`，造当天+30 天前两行，断言旧数据被过滤、近 N 天数据保留。此前无日期过滤、隐含"每天≤10 模型"假设，按组长建议补严谨。
+- **微调 2（FR-034 口径统一）**：代码层 `get_runtime_config_path()` 默认即 `storage/runtime_config.env`、`EnvConfigStore` 读写均只针对覆写文件——本地与生产已统一，无需改代码；仅把契约 §2.15 决策记录、PR 正文、本文档残留的"本地写 .env"旧措辞统一为"本地与生产统一只读写覆写文件"。组长同步在 `shared/infrastructure/config.py` 启动时按白名单加载覆写文件到 os.environ。
+- **门禁**：`scripts/check.ps1` CHECK PASSED（pytest 586 passed、9 kept、前端全绿）。改动追加 commit 推送到 `feat/fr034-fr035-config-monitor`。

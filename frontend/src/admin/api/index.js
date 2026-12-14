@@ -123,3 +123,29 @@ export function fetchPracticeSessions(params) {
 export function fetchPracticeAnswers(practiceId) {
   return request({ url: `/analytics/practice-sessions/${encodeURIComponent(practiceId)}/answers`, method: 'get' })
 }
+
+// 系统配置（FR-034，仅 admin）
+export function fetchConfig() {
+  return request({ url: '/config', method: 'get' })
+}
+
+export function updateConfig(values) {
+  return request({ url: '/config', method: 'put', data: { values } })
+}
+
+// 系统监控（FR-035）
+export function fetchMonitorHealth() {
+  return request({ url: '/monitor/health', method: 'get' })
+}
+
+export function fetchMonitorTokenUsage(params) {
+  return request({ url: '/monitor/token-usage', method: 'get', params })
+}
+
+export function fetchMonitorTasks(params) {
+  return request({ url: '/monitor/tasks', method: 'get', params })
+}
+
+export function fetchMonitorTaskLogs(taskId) {
+  return request({ url: `/monitor/tasks/${encodeURIComponent(taskId)}/logs`, method: 'get' })
+}

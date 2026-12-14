@@ -2,7 +2,15 @@
 
 from contexts.admin_console.domain.models import AdminIdentity, AdminRole
 
-ALL_MENUS: tuple[str, ...] = ("courses", "questions", "leads", "conversations", "analytics")
+ALL_MENUS: tuple[str, ...] = (
+    "courses",
+    "questions",
+    "leads",
+    "conversations",
+    "analytics",
+    "settings",
+    "monitor",
+)
 
 _ROLE_MENUS: dict[AdminRole, tuple[str, ...]] = {
     AdminRole.ADMIN: ALL_MENUS,
