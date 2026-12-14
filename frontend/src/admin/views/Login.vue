@@ -106,15 +106,17 @@ async function handleSubmit() {
 <style scoped>
 .admin-login {
   min-height: 100vh;
+  min-height: 100dvh;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   background: #f4f5f7;
 }
 .login-card {
   width: 100%;
-  max-width: 420px;
-  padding: 36px 32px 28px;
+  max-width: 484px;
+  padding: clamp(22px, 4vh, 36px) clamp(18px, 5vw, 32px) 28px;
   background: #fff;
   border: 1px solid #e6e8eb;
   border-radius: 14px;
@@ -145,7 +147,7 @@ async function handleSubmit() {
 }
 .login-brand p {
   margin: 4px 0 0;
-  color: #8a8f99;
+  color: #697483;
   font-size: 12px;
 }
 .login-submit {
@@ -157,8 +159,16 @@ async function handleSubmit() {
 }
 .login-hint {
   margin: 18px 0 0;
-  color: #a0a4ad;
+  color: #697483;
   font-size: 12px;
   text-align: center;
+}
+@media (max-height: 440px) {
+  .admin-login { padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
+  .login-card { padding-block: 12px; }
+  .login-brand { margin-bottom: 12px; }
+  .login-card :deep(.el-form-item__label) { margin-bottom: 4px; }
+  .login-submit { margin-top: 0; }
+  .login-hint { margin-top: 10px; }
 }
 </style>

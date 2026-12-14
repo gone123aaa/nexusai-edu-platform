@@ -48,8 +48,14 @@
         </div>
       </section>
 
-      <section v-loading="loading" class="results" aria-label="课程列表" :aria-busy="loading">
-        <div v-if="errorMessage" class="result-state">
+      <section v-loading="loading && items.length > 0" class="results" aria-label="课程列表" :aria-busy="loading">
+        <div v-if="loading && !items.length" class="course-grid" role="status" aria-label="正在加载课程">
+          <div v-for="n in 3" :key="n" class="course-card skeleton" aria-hidden="true">
+            <div class="cover" />
+            <el-skeleton class="course-body" :rows="2" animated />
+          </div>
+        </div>
+        <div v-else-if="errorMessage" class="result-state">
           <p role="alert">{{ errorMessage }}</p>
           <el-button @click="fetchCourses">重新加载</el-button>
         </div>
@@ -231,7 +237,7 @@ onBeforeUnmount(() => {
   width: min(92vw, 1480px);
   min-height: calc(100vh - 61px);
   margin: 0 auto;
-  padding: 52px 0 84px;
+  padding: clamp(28px, 5.6vh, 52px) 0 calc(100px + env(safe-area-inset-bottom));
   color: var(--claude-ink);
 }
 .yj-heading { align-items: flex-end; margin-bottom: 32px; }
@@ -265,13 +271,15 @@ h1 { margin: 0; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; line-heig
 }
 .results { min-height: 220px; margin-top: 36px; }
 .course-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
+.skeleton { pointer-events: none; }
 .course-card {
   overflow: hidden;
   background: var(--claude-card);
   display: flex;
   flex-direction: column;
   border: 1px solid var(--claude-border);
-  border-radius: 10px;
+  border-radius: 12px;
+  box-shadow: var(--surface-shadow);
   cursor: pointer;
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.28s ease, box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -284,7 +292,7 @@ h1 { margin: 0; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; line-heig
 .cover-image, .cover > .cover-fallback { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
 .course-card:hover .cover-image { transform: scale(1.03); }
 .cover-fallback { display: grid; place-items: center; height: 100%; font-size: 32px; color: var(--claude-muted); }
-.cover-badge { background: rgba(255, 255, 255, .90); backdrop-filter: blur(8px); position: absolute; top: 14px; left: 14px; }
+.cover-badge { overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 28px); background: rgba(255, 255, 255, .90); backdrop-filter: blur(8px); position: absolute; top: 14px; left: 14px; }
 .course-body { flex: 1; padding: 22px 22px 16px; min-width: 0; }
 .course-subject { margin: 0 0 8px; color: var(--claude-accent); font-size: 12px; font-weight: 500; letter-spacing: .04em; }
 .course-body h2, .excerpt {
@@ -311,11 +319,14 @@ h1 { margin: 0; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; line-heig
 .result-state { background: var(--claude-surface); padding: 48px 20px; text-align: center; border-radius: 10px; color: var(--claude-muted); }
 .result-state .state-icon { font-size: 26px; color: var(--claude-muted); }
 .yj-pagination { max-width: 100%; overflow-x: auto; margin-top: 36px; }
+@media (min-width: 641px) {
+  .course-body h2 { min-height: 2.9em; }
+}
 @media (max-width: 1120px) {
   .course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 }
 @media (max-width: 640px) {
-  .courses-page { width: calc(100% - 32px); padding: 32px 0 56px; }
+  .courses-page { width: calc(100% - 32px); padding: 32px 0 calc(88px + env(safe-area-inset-bottom)); }
   .yj-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
   .course-grid { grid-template-columns: minmax(0, 1fr); }
   .filter-row { flex-direction: column; align-items: flex-start; gap: 8px; }

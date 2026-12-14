@@ -8,7 +8,10 @@
   --claude-ink-soft: #2C3038;
   --claude-avatar: #1D2026;
   --claude-muted: #666C75;
-  --claude-muted-light: #939AA4;
+  --claude-muted-light: #697483;
+  --site-header-height: calc(61px + env(safe-area-inset-top));
+  --page-gutter: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --surface-shadow: 0 4px 16px rgb(23 42 62 / 4%);
   --claude-accent: #1E5A63;
   --claude-accent-hover: #15434A;
   --claude-accent-soft: #EDF5F6;
@@ -30,6 +33,10 @@
   --el-input-bg-color: var(--claude-card);
   --el-input-text-color: var(--claude-ink);
   --el-input-placeholder-color: var(--claude-muted-light);
+}
+
+@media (max-width: 800px) {
+  :root { --site-header-height: calc(93px + env(safe-area-inset-top)); }
 }
 
 body {
@@ -70,6 +77,7 @@ input:-webkit-autofill:active {
   transition: background-color 5000s ease-in-out 0s;
 }
 
+.el-button:not(.is-disabled):active { scale: .98; }
 .el-button--default {
   background: var(--claude-card);
   border-color: var(--claude-control-border);
@@ -78,7 +86,7 @@ input:-webkit-autofill:active {
 .el-button {
   border-radius: 999px;
   font-weight: 400;
-  transition: background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+  transition: scale .1s ease, background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
 }
 .el-button--default:not(.is-disabled):hover,
 .el-button--default:not(.is-disabled):focus,
@@ -262,6 +270,13 @@ input:-webkit-autofill:active {
 .yj-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
 .yj-heading h2 { font-family: var(--claude-serif); font-size: 29px; font-weight: 500; color: var(--claude-ink); margin: 0; }
 .yj-heading p { font-size: 13px; color: var(--claude-muted-light); margin: 13px 0 0; }
+:is(.session-page, .result-page, .practice-page, .exam-page, .history-page) {
+  overflow-wrap: anywhere;
+  .panel { box-shadow: var(--surface-shadow); }
+  .question :is(.el-checkbox, .el-radio) { height: auto; min-height: 38px; white-space: normal; }
+  .question :is(.el-checkbox__label, .el-radio__label) { white-space: normal; line-height: 1.6; }
+  @media (max-width: 640px) { .panel { padding: 18px 16px; } }
+}
 .yj-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 22px; }
 .yj-toolbar .el-button { margin: 0; }
 .yj-pagination { margin-top: 24px; }

@@ -215,9 +215,8 @@ h1 { margin: 0; font-size: clamp(28px, 3.2vw, 40px); font-weight: 400; letter-sp
   font-size: 14px;
   font-weight: 500;
   line-height: 1.4;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .option-meta {
   color: var(--claude-muted);

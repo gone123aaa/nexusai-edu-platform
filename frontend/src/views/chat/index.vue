@@ -31,8 +31,8 @@ const teachingView = teachingModules['./teaching/index.vue']
 }
 
 .chat-stage {
-  height: calc(100vh - 98px);
-  min-height: 540px;
+  height: calc(var(--visible-height, 100vh) - var(--site-header-height) - 36px);
+  min-height: 0;
 }
 
 .chat-placeholder {
@@ -47,14 +47,15 @@ const teachingView = teachingModules['./teaching/index.vue']
   border-radius: 14px;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 800px), (max-height: 500px) {
   .chat-page {
     width: 100%;
     padding: 0;
   }
 
   .chat-stage {
-    height: calc(100dvh - 94px);
+    height: calc(var(--visible-height, 100dvh) - var(--site-header-height));
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
     min-height: 0;
   }
 }

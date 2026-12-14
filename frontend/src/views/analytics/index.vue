@@ -247,7 +247,7 @@ function buildOption(model) {
 
   return {
     color: [...SERIES_COLORS, OTHER_COLOR],
-    animationDuration: 300,
+    animationDuration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300,
     grid: {
       left: 8,
       right: showEndLabel ? 112 : 24,
@@ -268,6 +268,7 @@ function buildOption(model) {
         }
       : { show: false },
     tooltip: {
+      confine: true,
       trigger: 'axis',
       axisPointer: { type: 'line', lineStyle: { color: AXIS_LINE, width: 1 } },
       backgroundColor: '#FFFFFF',
@@ -436,6 +437,9 @@ h1 {
   margin: 0 0 18px;
 }
 .metric {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  box-shadow: var(--surface-shadow);
   padding: 18px 20px;
   background: var(--claude-card);
   border: 1px solid var(--claude-border);
@@ -488,7 +492,7 @@ h2 {
 }
 .trend-chart {
   width: 100%;
-  height: 320px;
+  height: clamp(245px, 41vh, 320px);
 }
 .data-table {
   margin-top: 14px;

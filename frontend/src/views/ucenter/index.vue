@@ -258,6 +258,8 @@ h1 { margin: 0 0 32px; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; li
   color: var(--claude-muted);
 }
 .metric {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 24px 24px;
   background: transparent;
   border: none;
@@ -266,7 +268,7 @@ h1 { margin: 0 0 32px; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; li
 .metric + .metric { border-left: 1px solid var(--claude-border); }
 .metric dt, .metric dd { font-size: 13px; color: var(--claude-muted); }
 .metric dd { margin: 8px 0 0; font-variant-numeric: tabular-nums; }
-.metric strong { color: var(--claude-ink); font-size: 28px; font-weight: 500; }
+.metric strong { color: var(--claude-ink); font-size: clamp(22px, 3vw, 28px); font-weight: 500; }
 .tools-section { margin: 0 0 36px; }
 .tools-section h2 { margin: 0 0 16px; font-size: 16px; font-weight: 500; color: var(--claude-ink); }
 .tools-grid {
@@ -274,6 +276,7 @@ h1 { margin: 0 0 32px; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; li
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
+.tool-card, .profile-card, .account-card { box-shadow: var(--surface-shadow); }
 .tool-card {
   display: flex;
   align-items: center;

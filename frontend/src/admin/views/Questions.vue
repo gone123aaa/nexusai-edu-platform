@@ -2,7 +2,7 @@
   <section class="admin-page">
     <header class="page-heading">
       <div>
-        <p class="eyebrow">题目管理 · FR-027</p>
+        <p class="eyebrow">题目管理</p>
         <h1>题目列表</h1>
         <p class="subtitle">按视频、题型、状态筛选，查看详情与上下架</p>
       </div>

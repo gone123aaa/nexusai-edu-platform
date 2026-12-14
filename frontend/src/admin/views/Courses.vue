@@ -2,9 +2,9 @@
   <section class="admin-page">
     <header class="page-heading">
       <div>
-        <p class="eyebrow">课程管理 · FR-026</p>
+        <p class="eyebrow">课程管理</p>
         <h1>课程列表</h1>
-        <p class="subtitle">只读展示外部课程系统同步的课程，不支持编辑（D-14）</p>
+        <p class="subtitle">只读展示外部课程系统同步的课程，不支持编辑</p>
       </div>
     </header>
 

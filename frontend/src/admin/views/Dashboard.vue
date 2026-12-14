@@ -30,7 +30,7 @@
           <span>账号信息</span>
         </el-menu-item>
       </el-menu>
-      <div class="sidebar-foot">后台管理 · FR-025~035</div>
+      <div class="sidebar-foot">后台管理</div>
     </aside>
 
     <div class="admin-main">
@@ -115,9 +115,13 @@ async function handleLogout() {
   flex: 1;
   border: none;
 }
+.sidebar-menu :deep(.el-menu-item.is-active) {
+  background: #324467;
+  box-shadow: inset 3px 0 #87baff;
+}
 .sidebar-foot {
   padding: 16px 18px;
-  color: #6f7684;
+  color: #a8b2c6;
   font-size: 12px;
   border-top: 1px solid #ffffff14;
 }
@@ -145,7 +149,7 @@ async function handleLogout() {
   font-size: 16px;
 }
 .topbar-eyebrow {
-  color: #9aa0aa;
+  color: #68758a;
   font-size: 11px;
   letter-spacing: .08em;
 }
@@ -174,7 +178,15 @@ async function handleLogout() {
 }
 @media (max-width: 760px) {
   .admin-layout { grid-template-columns: minmax(0, 1fr); }
-  .admin-sidebar { display: none; }
-  .admin-content { padding: 16px; }
+  .admin-layout { grid-template-rows: auto 1fr; }
+  .admin-sidebar { min-width: 0; padding-top: env(safe-area-inset-top); }
+  .sidebar-brand, .sidebar-foot { display: none; }
+  .sidebar-menu { display: flex; overflow-x: auto; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  .sidebar-menu :deep(.el-menu-item) { height: 48px; padding: 0 14px; flex: none; }
+  .sidebar-menu :deep(.el-menu-item.is-active) { box-shadow: inset 0 -3px #87baff; }
+  .admin-topbar, .admin-content { padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
+  .admin-topbar { height: auto; min-height: 60px; gap: 8px; flex-wrap: wrap; padding-block: 8px; }
+  .topbar-account { min-width: 0; overflow-wrap: anywhere; }
+  .admin-content { padding-block: 16px calc(24px + env(safe-area-inset-bottom)); }
 }
 </style>

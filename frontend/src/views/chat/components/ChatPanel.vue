@@ -1,7 +1,9 @@
 <template>
   <section class="chat-panel">
     <div ref="listRef" class="chat-list" role="log" aria-live="polite">
-      <p v-if="messages.length === 0" class="chat-empty">{{ emptyText }}</p>
+      <slot v-if="messages.length === 0" name="empty" :prefill="prefill" :has-draft="!!draft.trim()">
+        <p class="chat-empty">{{ emptyText }}</p>
+      </slot>
 
       <article
         v-for="message in messages"
@@ -26,8 +28,13 @@
             <span>已思考 {{ finishedDurations[message.id] }}s</span>
           </div>
 
-          <p v-if="message.text || message.status !== 'streaming'" class="bubble-text">
-            {{ formatBubbleText(message) }}<span
+          <AssistantReply
+            v-if="message.role === 'assistant' && message.status === 'done'"
+            class="bubble-text"
+            :text="message.text"
+          />
+          <p v-else-if="message.text || message.status !== 'streaming'" class="bubble-text">
+            {{ message.text }}<span
               v-if="message.status === 'streaming' && message.text"
               class="caret"
               aria-hidden="true"
@@ -68,12 +75,13 @@
       <div class="composer-box">
         <div class="composer-inner">
           <textarea
+            ref="composerInput"
             v-model="draft"
             class="composer-input"
             :placeholder="placeholder"
             :disabled="disabled || loading"
             rows="2"
-            @keydown.enter.exact.prevent="submit"
+            @keydown.enter.exact="onEnter"
           ></textarea>
           <div class="composer-actions">
             <button v-if="loading" type="button" class="action-button is-stop" @click="emit('stop')">
@@ -91,6 +99,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import AssistantReply from './AssistantReply.vue'
 
 const props = defineProps({
   messages: { type: Array, default: () => [] },
@@ -177,16 +186,18 @@ function formatScore(score) {
   return typeof score === 'number' && Number.isFinite(score) ? score.toFixed(2) : ''
 }
 
-function formatBubbleText(message) {
-  const raw = message?.text ?? ''
-  if (message?.role !== 'assistant' || !raw) return raw
-  return raw
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/\*\*(.*?)\*\*/g, '$1')
-    .replace(/__(.*?)__/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/^\s*\*\s+/gm, '- ')
-    .replace(/\*\*/g, '')
+const composerInput = ref(null)
+
+function prefill(question) {
+  if (draft.value.trim() || props.loading || props.disabled) return
+  draft.value = question
+  composerInput.value?.focus({ preventScroll: true })
+}
+
+function onEnter(event) {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  submit()
 }
 
 function submit() {
@@ -245,6 +256,8 @@ watch(
 }
 
 .bubble {
+  min-width: 0;
+  overflow-wrap: anywhere;
   max-width: min(760px, 80%);
   padding: 13px 18px;
   color: var(--claude-ink);
@@ -454,16 +467,7 @@ watch(
   position: absolute;
   inset: 0;
   border-radius: 16px;
-  background: linear-gradient(
-    90deg,
-    #3b82f6 0%,
-    #06b6d4 16.66%,
-    #22c55e 33.33%,
-    #f59e0b 50%,
-    #ec4899 66.66%,
-    #8b5cf6 83.33%,
-    #3b82f6 100%
-  );
+  background: linear-gradient(90deg, #4974df, #26b8bb, #8b74ec, #4974df);
   background-size: 200% 100%;
   background-position: 0% 50%;
   opacity: 0;
@@ -584,7 +588,7 @@ watch(
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) {
   .chat-list {
     padding: 14px 12px;
     gap: 14px;
@@ -618,7 +622,7 @@ watch(
 
   .action-button {
     min-width: 62px;
-    height: 34px;
+    height: 40px;
     padding: 0 14px;
     font-size: 13px;
   }

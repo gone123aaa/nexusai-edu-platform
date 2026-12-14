@@ -2,7 +2,7 @@
   <section class="admin-page">
     <header class="page-heading">
       <div>
-        <p class="eyebrow">线索管理 · FR-028</p>
+        <p class="eyebrow">线索管理</p>
         <h1>线索列表</h1>
         <p class="subtitle">查看学员完整联系方式，可更新跟进状态与备注</p>
       </div>

@@ -4,13 +4,24 @@
       :messages="messages"
       :loading="streaming"
       :error="error"
-      placeholder="想了解哪个方向、哪门课，或报名/学习问题，都可以问我"
-      empty-text="你好！我是码帮主学院的营销助手，可以帮你选方向、看课程、解答报名与学习问题。"
+      placeholder="说说你的基础和目标，或直接问一门课…"
       @send="send"
       @retry="retry"
       @stop="stop"
       @source-click="showSource"
     >
+      <template #empty="{ prefill, hasDraft }">
+        <div class="welcome">
+          <AssistantOrb class="welcome-orb" />
+          <h2>你想学会做什么？</h2>
+          <p>告诉我你的经验和目标，我可以帮你比较方向、找合适的课程。</p>
+          <div v-if="!hasDraft" class="starters">
+            <button v-for="question in questions" :key="question" type="button" @click="prefill(question)">
+              {{ question }}<el-icon><TopRight /></el-icon>
+            </button>
+          </div>
+        </div>
+      </template>
       <template #extra="{ message }">
         <div
           v-if="message.role === 'assistant' && message.subjectOptions && message.subjectOptions.length > 0"
@@ -50,7 +61,7 @@
       </template>
     </ChatPanel>
 
-    <el-dialog v-model="sourceVisible" :title="activeSource?.title || 'FAQ 来源'" width="520px" append-to-body>
+    <el-dialog v-model="sourceVisible" :title="activeSource?.title || 'FAQ 来源'" width="min(520px, 94vw)" append-to-body>
       <p class="source-text">{{ activeSource?.snippet }}</p>
       <p v-if="activeSource" class="source-score">相关度 {{ formatScore(activeSource.score) }}</p>
     </el-dialog>
@@ -59,9 +70,17 @@
 
 <script setup>
 import { ref } from 'vue'
+import { TopRight } from '@element-plus/icons-vue'
+import AssistantOrb from '@/components/AssistantOrb.vue'
 
 import ChatPanel from '../components/ChatPanel.vue'
 import { useChatStream } from '../components/useChatStream'
+
+const questions = [
+  '零基础想做网站，从哪门课开始？',
+  '我会 Python，想学大模型应用开发',
+  '前端和后端的工作有什么区别？'
+]
 
 let sequence = 0
 function nextId(prefix) {
@@ -171,6 +190,54 @@ function formatScore(score) {
 <style scoped>
 .sales-chat {
   height: 100%;
+}
+
+.welcome {
+  margin: auto;
+  padding: 10px 0;
+  text-align: center;
+  color: var(--claude-ink);
+}
+.welcome-orb { font-size: 56px; }
+.welcome h2 { margin: 18px 0 8px; font-size: clamp(21px, 2.3vw, 28px); }
+.welcome p { margin: 0 auto; max-width: 32em; line-height: 1.7; font-size: 14px; color: var(--claude-muted); }
+.starters { display: grid; gap: 8px; max-width: 340px; margin: 22px auto 0; }
+.starters button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 15px;
+  min-height: 44px;
+  text-align: left;
+  border: 1px solid var(--claude-border);
+  border-radius: 13px;
+  background: var(--claude-card);
+  color: var(--claude-ink-soft);
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color .2s, background-color .2s;
+}
+.starters button:hover { border-color: #a6b9f7; background: #f5f8ff; }
+.starters .el-icon { color: #4563bb; }
+@media (max-height: 760px) {
+  .welcome { padding-block: 4px; }
+  .welcome-orb { font-size: 44px; }
+  .welcome h2 { margin: 10px 0 4px; font-size: 22px; }
+  .starters { margin-top: 14px; }
+}
+@media (max-height: 650px) {
+  .welcome-orb { display: none; }
+  .welcome h2 { margin-top: 0; }
+  .starters { margin-top: 12px; gap: 6px; }
+}
+
+@media (min-width: 540px) and (max-height: 450px) {
+  .welcome { padding: 0; }
+  .welcome h2 { font-size: 18px; }
+  .welcome p { font-size: 13px; }
+  .starters { grid-template-columns: repeat(3, 1fr); max-width: 790px; }
+  .starters button { padding: 8px 10px; gap: 4px; font-size: 13px; line-height: 1.5; }
 }
 
 .option-chips {

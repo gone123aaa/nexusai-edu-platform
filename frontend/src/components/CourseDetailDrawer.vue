@@ -106,7 +106,9 @@ function showUnavailable() {
 
 <style>
 .course-detail-drawer.el-drawer {
-  max-width: 100vw;
+  max-width: 100%;
+  padding-top: env(safe-area-inset-top);
+  padding-right: env(safe-area-inset-right);
 }
 
 .course-detail-drawer .el-drawer__body {
@@ -116,7 +118,7 @@ function showUnavailable() {
 </style>
 
 <style scoped>
-.drawer-layout { display: flex; flex-direction: column; height: 100%; }
+.drawer-layout { overflow-wrap: anywhere; display: flex; flex-direction: column; height: 100%; }
 .drawer-content { flex: 1; min-height: 0; overflow: auto; padding: 24px 28px 32px; }
 .cover {
   position: relative;
@@ -148,7 +150,7 @@ h3 { font-family: var(--claude-serif); margin: 12px 0; color: var(--claude-ink);
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 16px 28px;
+  padding: 16px 28px calc(16px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--claude-border);
   background: var(--claude-surface);
 }

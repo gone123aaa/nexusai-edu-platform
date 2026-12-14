@@ -2,7 +2,7 @@
   <section class="admin-page">
     <header class="page-heading">
       <div>
-        <p class="eyebrow">学情与练习看板 · FR-033</p>
+        <p class="eyebrow">学情与练习看板</p>
         <h1>学情看板</h1>
         <p class="subtitle">多学员学情对比，下钻查看练习记录与逐题作答明细（只读）</p>
       </div>

@@ -439,7 +439,8 @@ onBeforeUnmount(() => abort())
 <style scoped>
 .teaching-chat {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: clamp(216px, 23vw, 280px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -621,6 +622,7 @@ onBeforeUnmount(() => abort())
 }
 
 .chat-main :deep(.chat-panel) {
+  min-height: 0;
   border: none;
   border-radius: 0;
 }
@@ -674,7 +676,7 @@ onBeforeUnmount(() => abort())
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 800px), (max-height: 500px) {
   .teaching-chat {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);

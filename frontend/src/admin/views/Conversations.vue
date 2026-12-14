@@ -2,7 +2,7 @@
   <section class="admin-page">
     <header class="page-heading">
       <div>
-        <p class="eyebrow">会话管理 · FR-029</p>
+        <p class="eyebrow">会话管理</p>
         <h1>会话列表</h1>
         <p class="subtitle">按来源与时间筛选，查看完整对话与引用来源</p>
       </div>

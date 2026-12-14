@@ -380,7 +380,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .portal {
-  --portal-nav-height: 60px;
+  --portal-nav-height: var(--site-header-height);
   color: var(--claude-ink);
   background: var(--claude-bg);
 }
@@ -392,7 +392,7 @@ onBeforeUnmount(() => {
 
 .hero {
   position: relative;
-  min-height: 440px;
+  min-height: 320px;
   height: 100vh;
   height: 100dvh;
   color: var(--claude-card);
@@ -443,7 +443,9 @@ onBeforeUnmount(() => {
 }
 
 .hero-shade {
-  background: linear-gradient(180deg, rgba(28, 22, 18, .50), rgba(28, 22, 18, .32) 40%, rgba(24, 19, 16, .20) 68%, rgba(24, 19, 16, .58));
+  background:
+    radial-gradient(ellipse at 50% 44%, rgb(8 17 30 / 20%), transparent 52%),
+    linear-gradient(180deg, #0b111d8c, #10182742 42%, #11141b40 66%, #090f1ea6);
 }
 
 .hero-copy {
@@ -458,7 +460,7 @@ onBeforeUnmount(() => {
 .hero h1 {
   font-family: var(--claude-serif);
   margin: 0 0 20px;
-  font-size: clamp(48px, 5.8vw, 84px);
+  font-size: clamp(40px, min(5.8vw, 10.5vh), 84px);
   font-weight: 700;
   letter-spacing: .04em;
   line-height: 1.2;
@@ -468,7 +470,7 @@ onBeforeUnmount(() => {
 .hero-copy p {
   margin: 0;
   font-family: var(--claude-serif);
-  font-size: clamp(18px, 2vw, 28px);
+  font-size: clamp(17px, min(2vw, 3.6vh), 28px);
   font-weight: 700;
   letter-spacing: .06em;
   line-height: 1.5;
@@ -477,7 +479,7 @@ onBeforeUnmount(() => {
 
 .hero-bottom {
   position: absolute;
-  bottom: 28px;
+  bottom: max(28px, calc(8px + env(safe-area-inset-bottom)));
   width: 100%;
   text-align: center;
 }
@@ -632,7 +634,9 @@ onBeforeUnmount(() => {
 
 .service-card {
   min-width: 0;
-  padding: 10px 26px;
+  display: flex;
+  flex-direction: column;
+  padding: 10px clamp(14px, 2vw, 26px);
   border-left: 1px solid var(--claude-border);
   transition: background .2s;
 }
@@ -665,6 +669,7 @@ onBeforeUnmount(() => {
 }
 
 .service-card small {
+  margin-top: auto;
   color: var(--claude-muted);
   font-size: 12px;
 }
@@ -984,16 +989,8 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 800px) {
-  .portal {
-    --portal-nav-height: 94px;
-  }
-
   .section-wrap {
     width: calc(100% - 48px);
-  }
-
-  .hero {
-    min-height: 580px;
   }
 
   .hero-copy {
@@ -1084,6 +1081,28 @@ onBeforeUnmount(() => {
   }
 }
 
+@media (max-height: 540px) {
+  .hero-copy { top: 42%; }
+  .hero h1 { margin-bottom: 8px; font-size: clamp(30px, 9vh, 48px); }
+  .hero-copy p { font-size: clamp(15px, 3.6vh, 18px); }
+  .hero-actions .el-button, .hero-actions .hero-ghost {
+    min-height: 44px;
+    padding-block: 10px;
+  }
+  .hero-controls { margin-top: 4px; }
+  .scroll-services { margin-top: 0; height: 30px; }
+  .hero-bottom { bottom: calc(8px + env(safe-area-inset-bottom)); }
+}
+@media (max-height: 420px) and (max-width: 800px) {
+  .hero-copy { top: 46%; }
+}
+@media (max-height: 370px) {
+  .hero-copy { top: 44%; }
+  .hero h1 { margin-bottom: 2px; font-size: 27px; }
+  .hero-indicator { height: 30px; }
+  .hero-bottom { bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .scroll-services { height: 26px; font-size: 20px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .hero-video,
   .hero-indicator.is-active .hero-progress-fill {

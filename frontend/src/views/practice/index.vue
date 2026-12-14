@@ -341,9 +341,8 @@ h1 { margin: 0; font-size: clamp(28px, 3.2vw, 40px); font-weight: 400; letter-sp
   font-size: 14px;
   font-weight: 500;
   line-height: 1.4;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .option-meta {
   color: var(--claude-muted);
@@ -366,8 +365,10 @@ h1 { margin: 0; font-size: clamp(28px, 3.2vw, 40px); font-weight: 400; letter-sp
 }
 .video-item:hover { border-color: var(--claude-border-hover); }
 .video-item.is-checked { border-color: var(--claude-accent); background: var(--claude-accent-soft); }
-.video-title { font-size: 14px; }
-.video-meta { color: var(--claude-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.video-item :deep(.el-checkbox) { min-width: 0; height: auto; margin-right: 0; }
+.video-item :deep(.el-checkbox__label) { white-space: normal; overflow-wrap: anywhere; }
+.video-title { font-size: 14px; line-height: 1.6; }
+.video-meta { flex: none; color: var(--claude-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .empty { padding: 32px 20px; text-align: center; color: var(--claude-muted); font-size: 14px; }
 .summary-panel { display: grid; gap: 14px; }
 .summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 20px; font-size: 14px; color: var(--claude-muted); }

@@ -24,8 +24,14 @@
         <el-button class="accent-btn assistant-btn" @click="router.push('/chat')">智能助教</el-button>
       </div>
 
-      <section v-loading="loading" class="course-list" aria-label="已开通课程列表" :aria-busy="loading">
-        <div v-if="errorMessage" class="result-state">
+      <section v-loading="loading && items.length > 0" class="course-list" aria-label="已开通课程列表" :aria-busy="loading">
+        <div v-if="loading && !items.length" role="status" aria-label="正在加载课程">
+          <div v-for="n in 3" :key="n" class="course-card skeleton" aria-hidden="true">
+            <div class="cover" />
+            <el-skeleton :rows="2" animated />
+          </div>
+        </div>
+        <div v-else-if="errorMessage" class="result-state">
           <p role="alert">{{ errorMessage }}</p>
           <el-button @click="fetchCourses">重新加载</el-button>
         </div>
@@ -186,7 +192,7 @@ onBeforeUnmount(() => {
   width: min(92vw, 1480px);
   min-height: calc(100vh - 61px);
   margin: 0 auto;
-  padding: 52px 0 84px;
+  padding: clamp(28px, 5.6vh, 52px) 0 84px;
   color: var(--claude-ink);
 }
 .learning-heading {
@@ -232,12 +238,13 @@ h1 { margin: 0; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; line-heig
 .metric strong { color: var(--claude-ink); font-size: 20px; font-weight: 500; }
 .assistant-btn { margin: 0; }
 .course-list { display: flex; flex-direction: column; min-height: 220px; }
+.skeleton { pointer-events: none; }
 .course-card {
   display: grid;
-  grid-template-columns: 380px minmax(0, 1fr);
+  grid-template-columns: clamp(280px, 30vw, 380px) minmax(0, 1fr);
   align-items: center;
-  gap: 44px;
-  padding: 36px 0;
+  gap: clamp(24px, 3vw, 44px);
+  padding: clamp(24px, 4vh, 36px) 0;
   background: transparent;
   border: none;
   border-bottom: 1px solid var(--claude-border);
@@ -245,6 +252,7 @@ h1 { margin: 0; font-size: clamp(32px, 3.4vw, 44px); font-weight: 400; line-heig
   transition: background-color 0.25s ease;
 }
 .cover {
+  box-shadow: var(--surface-shadow);
   position: relative;
   padding-top: 56.25%;
   overflow: hidden;

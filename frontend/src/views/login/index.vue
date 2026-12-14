@@ -104,7 +104,7 @@ async function submit() {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  padding: 36px 7%;
+  padding: max(36px, env(safe-area-inset-top)) 7% 36px max(7%, env(safe-area-inset-left));
 }
 
 .login-brand > span {
@@ -246,7 +246,7 @@ async function submit() {
 
   .login-brand {
     min-height: 240px;
-    padding: 28px 24px;
+    padding: calc(28px + env(safe-area-inset-top)) 24px 28px;
     background-position: center 45%;
   }
 
@@ -266,12 +266,12 @@ async function submit() {
 
   .back-home {
     color: var(--claude-card);
-    top: 28px;
+    top: calc(28px + env(safe-area-inset-top));
     right: 24px;
   }
 
   .login-panel {
-    padding: 40px 24px 56px;
+    padding: 40px 24px max(32px, env(safe-area-inset-bottom));
   }
 
   .login-card h2 {
@@ -281,5 +281,40 @@ async function submit() {
   .muted {
     margin-bottom: 28px;
   }
+}
+
+@media (max-width: 720px) and (max-height: 760px) {
+  .login-brand { min-height: clamp(150px, 28svh, 212px); padding-block: calc(20px + env(safe-area-inset-top)) 14px; }
+  .back-home { top: calc(22px + env(safe-area-inset-top)); color: white; text-shadow: 0 1px 4px #162530; }
+  .login-brand h1 { margin-top: 30px; }
+  .login-panel { padding-block: 24px max(20px, env(safe-area-inset-bottom)); }
+  .muted { margin-bottom: 18px; }
+  .login-submit { margin-top: 0; }
+}
+@media (max-width: 720px) and (max-height: 620px) {
+  .login-brand h1 { margin-top: 20px; font-size: 24px; }
+  .login-panel { padding-top: 16px; }
+  .login-card :deep(.el-form-item) { margin-bottom: 18px; }
+  .login-card :deep(.el-form-item__label) { padding-bottom: 0; }
+}
+@media (min-width: 721px) and (max-height: 610px), (orientation: landscape) and (max-height: 480px) {
+  .login-page { display: grid; grid-template-columns: 48% 52%; }
+  .login-brand { min-height: 100dvh; padding-left: max(6%, env(safe-area-inset-left)); }
+  .login-brand h1 { margin-top: auto; font-size: clamp(22px, 3vw, 32px); }
+  .login-panel { padding: 42px max(24px, env(safe-area-inset-right)) 14px 24px; }
+  .login-card h2 { margin-bottom: 6px; font-size: 26px; }
+  .login-card :deep(.el-form-item) { margin-bottom: 18px; }
+  .login-card :deep(.el-form-item__label) { padding: 0; margin-bottom: 4px; }
+  .login-card :deep(.el-input__wrapper) { padding-block: 3px; }
+  .muted { margin-bottom: 14px; font-size: 14px; line-height: 1.5; }
+  .back-home { top: 14px; text-shadow: none; right: max(24px, env(safe-area-inset-right)); color: var(--claude-muted); }
+  .login-submit { height: 44px; margin-top: 0; }
+}
+@media (orientation: landscape) and (max-height: 360px) {
+  .login-panel { padding-block: 10px; }
+  .login-card h2 { font-size: 22px; }
+  .muted { margin-bottom: 6px; font-size: 13px; }
+  .login-card :deep(.el-input__wrapper) { padding-block: 0; }
+  .login-card :deep(.el-form-item__label) { margin-bottom: 2px; }
 }
 </style>

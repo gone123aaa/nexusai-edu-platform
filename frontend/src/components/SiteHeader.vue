@@ -83,10 +83,12 @@ async function handleLogout() {
 .site-header {
   position: sticky;
   top: 0;
+  padding-top: env(safe-area-inset-top);
   z-index: 20;
   color: var(--claude-ink);
   background: rgba(255, 255, 255, .88);
-  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  backdrop-filter: blur(16px) saturate(135%);
   border-bottom: 1px solid var(--claude-border);
   transition: background-color .28s cubic-bezier(0.22, 1, 0.36, 1), color .28s ease, border-color .28s ease;
 }
@@ -96,12 +98,14 @@ async function handleLogout() {
   inset: 0 0 auto;
   color: var(--claude-card);
   background: transparent;
+  -webkit-backdrop-filter: none;
   backdrop-filter: none;
   border-color: #ffffff20;
 }
 
 .site-header.is-frosted {
   background: rgba(255, 255, 255, .90);
+  -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
   color: var(--claude-ink);
   border-color: var(--claude-border);
@@ -109,7 +113,7 @@ async function handleLogout() {
 
 .nav-wrap {
   min-height: 60px;
-  padding: 0 4%;
+  padding: 0 max(4%, env(safe-area-inset-right)) 0 max(4%, env(safe-area-inset-left));
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
@@ -149,22 +153,35 @@ async function handleLogout() {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-bottom: 2px solid transparent;
+  position: relative;
   color: var(--claude-muted);
-  transition: color .2s ease, border-color .2s ease;
+  transition: color .2s ease;
+}
+
+.main-nav a::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: currentColor;
+  transform: scaleX(0);
+  transition: transform .22s ease;
+}
+.main-nav a:hover::after { transform: scaleX(.55); }
+.main-nav a.is-current::after {
+  transform: scaleX(1);
 }
 
 .main-nav .is-current {
   color: var(--claude-ink);
   font-weight: 500;
-  border-color: var(--claude-ink);
 }
 
 .is-transparent:not(.is-frosted) .main-nav a { color: var(--claude-card); opacity: .82; }
 .is-transparent:not(.is-frosted) .main-nav a:hover,
 .is-transparent:not(.is-frosted) .main-nav a:focus,
 .is-transparent:not(.is-frosted) .main-nav .is-current { color: var(--claude-card); opacity: 1; }
-.is-transparent:not(.is-frosted) .main-nav .is-current { border-color: rgba(255, 255, 255, .85); }
+
 
 .nav-account {
   min-width: 0;
@@ -217,7 +234,7 @@ async function handleLogout() {
   .nav-wrap {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: 52px 40px;
-    padding: 0 16px;
+    padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
     gap: 0 12px;
   }
 
