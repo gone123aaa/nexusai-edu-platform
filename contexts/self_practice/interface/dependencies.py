@@ -18,7 +18,10 @@ from contexts.self_practice.infrastructure.mbz_adapter import (
     MbzPurchasedCourseAdapter,
     MbzVideoContentAdapter,
 )
-from contexts.self_practice.infrastructure.repository import SqlPracticeRepository
+from contexts.self_practice.infrastructure.repository import (
+    SqlLocalVideoProgressReader,
+    SqlPracticeRepository,
+)
 from shared.common.exception.base import MbzTokenExpiredError
 from shared.infrastructure.config import Settings, get_settings
 from shared.infrastructure.db.session import Session, get_session
@@ -64,6 +67,10 @@ def get_repository(session: SessionDep) -> SqlPracticeRepository:
     return SqlPracticeRepository(session)
 
 
+def get_local_video_progress_port(session: SessionDep) -> SqlLocalVideoProgressReader:
+    return SqlLocalVideoProgressReader(session)
+
+
 def get_generation_port(settings: SettingsDep) -> QuestionGenerationAdapter:
     return QuestionGenerationAdapter(get_llm(settings))
 
@@ -79,6 +86,9 @@ def get_practice_service(
     generation: Annotated[QuestionGenerationAdapter, Depends(get_generation_port)],
     grading: Annotated[GradingAdapter, Depends(get_grading_port)],
     repository: Annotated[SqlPracticeRepository, Depends(get_repository)],
+    local_video_progress: Annotated[
+        SqlLocalVideoProgressReader, Depends(get_local_video_progress_port)
+    ],
 ) -> PracticeService:
     return PracticeService(
         video_content=videos,
@@ -86,6 +96,7 @@ def get_practice_service(
         generation=generation,
         grading=grading,
         repository=repository,
+        local_video_progress=local_video_progress,
         min_minutes=settings.practice_min_minutes,
         max_minutes=settings.practice_max_minutes,
         practice_daily_limit=settings.practice_daily_limit,

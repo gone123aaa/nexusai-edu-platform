@@ -36,6 +36,7 @@ def make_service(
     course=None,
     generation=None,
     repo=None,
+    local_progress=None,
     min_minutes=45,
     max_minutes=120,
     practice_limit=2,
@@ -50,6 +51,7 @@ def make_service(
         generation=generation or FakeQuestionGenerationPort([make_question("q1")]),
         grading=None,
         repository=repo or FakePracticeRepository(),
+        local_video_progress=local_progress,
         min_minutes=min_minutes,
         max_minutes=max_minutes,
         practice_daily_limit=practice_limit,
@@ -217,6 +219,32 @@ class TestStartContiguity:
         ]
         result = make_service(videos=videos).start(TOKEN, STUDENT, COURSE, ["2", "3"])
         assert result.session_type == "practice"
+
+    def test_local_video_progress_unlocks_available_and_start(self) -> None:
+        class FakeLocalProgress:
+            def __init__(self, mapping: dict[str, float]) -> None:
+                self._mapping = mapping
+
+            def get_course_max_progress(self, student_id: str, course_id: str) -> dict[str, float]:
+                assert student_id == STUDENT
+                assert course_id == COURSE
+                return dict(self._mapping)
+
+        videos = [
+            make_video("1", duration=1800.0, sort=1, progress=0.0),
+            make_video("2", duration=1800.0, sort=2, progress=10.0),
+            make_video("3", duration=1800.0, sort=3, progress=0.0),
+        ]
+        service = make_service(
+            videos=videos,
+            local_progress=FakeLocalProgress({"1": 85.0, "2": 100.0, "3": 40.0}),
+        )
+        avail = service.available_videos(TOKEN, COURSE, student_id=STUDENT)
+        assert [v.video_id for v in avail.videos] == ["1", "2"]
+
+        started = service.start(TOKEN, STUDENT, COURSE, ["1", "2"])
+        assert started.session_type == "practice"
+        assert started.total_duration_seconds == 3600.0
 
 
 class TestChapterExam:

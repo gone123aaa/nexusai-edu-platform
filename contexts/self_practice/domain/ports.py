@@ -50,6 +50,7 @@ __all__ = [
     "QuestionGenerationPort",
     "GradingPort",
     "VideoContentPort",
+    "LocalVideoProgressPort",
     "PurchasedCoursePort",
     "PracticeRepository",
 ]
@@ -88,6 +89,13 @@ class VideoContentPort(Protocol):
 
     def list_videos(self, token: str, course_id: str) -> list[VideoContent]:
         """调 MbzClient.getFrontVideoList，逐条转领域对象；id 转字符串（D-26）。"""
+
+
+class LocalVideoProgressPort(Protocol):
+    """站内视频最高播放进度只读端口（读取 video_play_progress 表）。"""
+
+    def get_course_max_progress(self, student_id: str, course_id: str) -> dict[str, float]:
+        """返回某学员在某课程下各视频的站内最高完成百分比（0–100）。"""
 
 
 class PurchasedCoursePort(Protocol):

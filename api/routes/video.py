@@ -43,6 +43,7 @@ class VideoProgressSaveRequest(BaseModel):
     video_id: str = Field(alias="videoId", min_length=1, max_length=64)
     position_seconds: float = Field(alias="positionSeconds", ge=0.0, le=86400.0)
     duration_seconds: float = Field(default=0.0, alias="durationSeconds", ge=0.0, le=86400.0)
+    completed: bool = Field(default=False)
 
     @field_validator("course_id", "video_id")
     @classmethod
@@ -90,12 +91,23 @@ class DanmakuCreateRequest(BaseModel):
         return cleaned
 
 
+def _compute_progress_pct(
+    position_seconds: float, duration_seconds: float, *, completed: bool = False
+) -> float:
+    if completed:
+        return 100.0
+    if duration_seconds <= 0 or position_seconds <= 0:
+        return 0.0
+    return round(min(100.0, max(0.0, (position_seconds / duration_seconds) * 100.0)), 2)
+
+
 def _serialize_progress(row: VideoPlayProgress) -> dict:
     return {
         "courseId": row.course_id,
         "videoId": row.video_id,
         "positionSeconds": round(float(row.position_seconds), 2),
         "durationSeconds": round(float(row.duration_seconds), 2),
+        "maxProgress": round(float(row.max_progress or 0.0), 2),
         "updatedAt": row.updated_at.isoformat() if row.updated_at else None,
     }
 
@@ -160,6 +172,11 @@ def save_video_progress(
     ).scalar_one_or_none()
     now = utcnow()
     if existing is None:
+        initial_max = _compute_progress_pct(
+            body.position_seconds,
+            body.duration_seconds,
+            completed=body.completed,
+        )
         existing = VideoPlayProgress(
             id=str(uuid.uuid4()),
             student_id=student.student_id,
@@ -167,6 +184,7 @@ def save_video_progress(
             video_id=body.video_id,
             position_seconds=body.position_seconds,
             duration_seconds=body.duration_seconds,
+            max_progress=initial_max,
             updated_at=now,
         )
         session.add(existing)
@@ -175,6 +193,13 @@ def save_video_progress(
         existing.position_seconds = body.position_seconds
         if body.duration_seconds > 0:
             existing.duration_seconds = body.duration_seconds
+        effective_duration = float(existing.duration_seconds or 0.0)
+        current_pct = _compute_progress_pct(
+            body.position_seconds,
+            effective_duration,
+            completed=body.completed,
+        )
+        existing.max_progress = max(float(existing.max_progress or 0.0), current_pct)
         existing.updated_at = now
     session.commit()
     session.refresh(existing)

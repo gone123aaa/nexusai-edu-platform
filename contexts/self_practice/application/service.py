@@ -33,6 +33,7 @@ from contexts.self_practice.domain.ports import (
     GradeResult,
     GradeStatus,
     GradingPort,
+    LocalVideoProgressPort,
     PracticeRepository,
     PracticeSession,
     PurchasedCoursePort,
@@ -40,6 +41,7 @@ from contexts.self_practice.domain.ports import (
     QuestionCounts,
     QuestionGenerationPort,
     QuestionType,
+    VideoContent,
     VideoContentPort,
 )
 from contexts.self_practice.domain.rules import (
@@ -48,6 +50,7 @@ from contexts.self_practice.domain.rules import (
     exam_score_weights,
     is_contiguous_selection,
     merge_document,
+    merge_video_progress,
     remaining_quota,
     score_weights_for_questions,
     select_completed,
@@ -81,6 +84,7 @@ class PracticeService:
         grading: GradingPort | None,
         repository: PracticeRepository,
         purchased_course: PurchasedCoursePort | None = None,
+        local_video_progress: LocalVideoProgressPort | None = None,
         min_minutes: int = 45,
         max_minutes: int = 120,
         practice_daily_limit: int = 2,
@@ -92,17 +96,29 @@ class PracticeService:
         self._grading = grading
         self._repo = repository
         self._purchased = purchased_course
+        self._local_progress = local_video_progress
         self._min_minutes = min_minutes
         self._max_minutes = max_minutes
         self._practice_limit = practice_daily_limit
         self._exam_limit = exam_daily_limit
         self._threshold = progress_threshold
 
+    def _list_videos_with_progress(
+        self, token: str, course_id: str, student_id: str | None
+    ) -> list[VideoContent]:
+        videos = self._videos.list_videos(token, course_id)
+        if self._local_progress is None or not student_id:
+            return videos
+        local_map = self._local_progress.get_course_max_progress(student_id, course_id)
+        return merge_video_progress(videos, local_map)
+
     # ---- 1. available-videos ----
-    def available_videos(self, token: str, course_id: str) -> AvailableVideosResult:
+    def available_videos(
+        self, token: str, course_id: str, student_id: str | None = None
+    ) -> AvailableVideosResult:
         """列出某课程已学完视频；未购课程 40300。"""
         course = self._require_purchased(token, course_id)
-        videos = self._videos.list_videos(token, course_id)
+        videos = self._list_videos_with_progress(token, course_id, student_id)
         # 按 sort 排序，保证前端勾选顺序与 start() 的连续性判定基准一致（FR-010）。
         completed = sort_videos_by_sort(select_completed(videos, self._threshold))
         return AvailableVideosResult(
@@ -129,7 +145,7 @@ class PracticeService:
         self._check_quota(student_id, "practice", self._practice_limit)
 
         course = self._require_purchased(token, course_id)
-        all_videos = self._videos.list_videos(token, course_id)
+        all_videos = self._list_videos_with_progress(token, course_id, student_id)
         by_id = {v.video_id: v for v in all_videos}
         selected = [by_id[vid] for vid in video_ids if vid in by_id]
         completed = select_completed(selected, self._threshold)

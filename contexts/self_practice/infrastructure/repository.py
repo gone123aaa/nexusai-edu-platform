@@ -22,6 +22,7 @@ from shared.infrastructure.db.models import (
     PracticeAnswer,
     PracticeQuestion,
     PracticeSessionQuestion,
+    VideoPlayProgress,
 )
 from shared.infrastructure.db.models import (
     PracticeSession as SessionRow,
@@ -39,6 +40,34 @@ def _question_type(value: str) -> QuestionType:
         return QuestionType(value)
     except ValueError:
         return QuestionType.MULTI_CHOICE
+
+
+class SqlLocalVideoProgressReader:
+    """读取站内 video_play_progress 表的最高播放进度（0–100）。"""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def get_course_max_progress(self, student_id: str, course_id: str) -> dict[str, float]:
+        rows = self._session.execute(
+            select(
+                VideoPlayProgress.video_id,
+                VideoPlayProgress.max_progress,
+                VideoPlayProgress.position_seconds,
+                VideoPlayProgress.duration_seconds,
+            ).where(
+                VideoPlayProgress.student_id == student_id,
+                VideoPlayProgress.course_id == course_id,
+            )
+        ).all()
+        result: dict[str, float] = {}
+        for video_id, max_progress, position_seconds, duration_seconds in rows:
+            stored = float(max_progress or 0.0)
+            dur = float(duration_seconds or 0.0)
+            pos = float(position_seconds or 0.0)
+            fallback = min(100.0, max(0.0, (pos / dur) * 100.0)) if dur > 0 else 0.0
+            result[str(video_id)] = max(stored, fallback)
+        return result
 
 
 class SqlPracticeRepository:

@@ -56,6 +56,14 @@ class StudyProgressPort(Protocol):
         ...
 
 
+class LocalVideoProgressReader(Protocol):
+    """站内视频最高播放进度的只读端口（读取 `video_play_progress` 表）。"""
+
+    def get_student_max_progress(self, student_id: str) -> Mapping[str, float]:
+        """返回某学员所有视频的站内最高完成百分比（video_id -> 0–100）。"""
+        ...
+
+
 class PracticeRecordReader(Protocol):
     """本地练习记录的只读仓储端口。"""
 

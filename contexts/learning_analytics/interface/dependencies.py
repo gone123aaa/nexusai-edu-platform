@@ -20,6 +20,7 @@ from contexts.learning_analytics.infrastructure.attribution_adapter import (
 )
 from contexts.learning_analytics.infrastructure.mbz_adapter import MbzStudyProgressAdapter
 from contexts.learning_analytics.infrastructure.repositories import (
+    SqlAlchemyLocalVideoProgressReader,
     SqlAlchemyPracticeRecordReader,
 )
 from contexts.learning_analytics.infrastructure.study_time_repository import (
@@ -78,6 +79,11 @@ def get_record_reader(session: SessionDep) -> SqlAlchemyPracticeRecordReader:
     return SqlAlchemyPracticeRecordReader(session)
 
 
+def get_local_video_progress(session: SessionDep) -> SqlAlchemyLocalVideoProgressReader:
+    """站内视频最高播放进度只读端口：基于当前请求的 SQLAlchemy Session。"""
+    return SqlAlchemyLocalVideoProgressReader(session)
+
+
 @lru_cache(maxsize=1)
 def load_attribution_prompt() -> str:
     """读取薄弱点归因提示词，进程内只读一次。
@@ -100,6 +106,9 @@ def get_analytics_service(
     study_progress: Annotated[MbzStudyProgressAdapter, Depends(get_study_progress)],
     record_reader: Annotated[SqlAlchemyPracticeRecordReader, Depends(get_record_reader)],
     attribution: Annotated[LlmAttributionAdapter, Depends(get_attribution)],
+    local_video_progress: Annotated[
+        SqlAlchemyLocalVideoProgressReader | None, Depends(get_local_video_progress)
+    ] = None,
 ) -> AnalyticsService:
     """组装学情总览用例，阈值从配置读取（默认 80.0，0–100 刻度）。"""
     return AnalyticsService(
@@ -107,6 +116,7 @@ def get_analytics_service(
         record_reader=record_reader,
         attribution=attribution,
         progress_threshold=settings.video_completed_progress_threshold,
+        local_video_progress=local_video_progress,
     )
 
 

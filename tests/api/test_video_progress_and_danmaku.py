@@ -145,6 +145,52 @@ def test_video_progress_rejects_negative_position(video_client: TestClient) -> N
     assert resp.status_code == 400
 
 
+def test_video_progress_tracks_monotonic_max_progress_and_completion(
+    video_client: TestClient,
+) -> None:
+    # Watch to 85% (850 / 1000)
+    r1 = video_client.put(
+        "/api/v1/video/progress",
+        json={
+            "courseId": "course-101",
+            "videoId": "vid-c",
+            "positionSeconds": 850.0,
+            "durationSeconds": 1000.0,
+        },
+    )
+    assert r1.status_code == 200
+    assert r1.json()["data"]["maxProgress"] == 85.0
+
+    # Seek backwards to 100s -> positionSeconds updates, maxProgress stays 85.0
+    r2 = video_client.put(
+        "/api/v1/video/progress",
+        json={
+            "courseId": "course-101",
+            "videoId": "vid-c",
+            "positionSeconds": 100.0,
+            "durationSeconds": 1000.0,
+        },
+    )
+    assert r2.status_code == 200
+    assert r2.json()["data"]["positionSeconds"] == 100.0
+    assert r2.json()["data"]["maxProgress"] == 85.0
+
+    # Finish video: reset resume checkpoint to 0 with completed=True -> maxProgress becomes 100.0
+    r3 = video_client.put(
+        "/api/v1/video/progress",
+        json={
+            "courseId": "course-101",
+            "videoId": "vid-c",
+            "positionSeconds": 0.0,
+            "durationSeconds": 1000.0,
+            "completed": True,
+        },
+    )
+    assert r3.status_code == 200
+    assert r3.json()["data"]["positionSeconds"] == 0.0
+    assert r3.json()["data"]["maxProgress"] == 100.0
+
+
 def test_danmaku_create_list_and_validation(video_client: TestClient) -> None:
     # Create two danmaku out of time order
     r1 = video_client.post(
