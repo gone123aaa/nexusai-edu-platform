@@ -62,6 +62,12 @@
       title="正在生成章节试卷"
       summary="章节考试 · 共 27 题"
     />
+
+    <GenerateErrorModal
+      v-model="errorVisible"
+      scene="exam"
+      :message="errorMessage"
+    />
   </div>
 </template>
 
@@ -75,6 +81,8 @@ import { getUsersCourseList } from '@/api/mbz'
 import { startChapterExam } from '@/api/practice'
 import { resolveCourseCover } from '@/constants/subjects'
 import ProgressModal from '@/views/practice/components/ProgressModal.vue'
+import GenerateErrorModal from '@/views/practice/components/GenerateErrorModal.vue'
+import { GENERATE_BUSY_MESSAGE, hasQuestions, resolveErrorMessage } from '@/views/practice/components/generateError'
 
 const route = useRoute()
 const router = useRouter()
@@ -84,6 +92,8 @@ const loadingCourses = ref(false)
 const courseId = ref(String(route.query.courseId || ''))
 const starting = ref(false)
 const progressVisible = ref(false)
+const errorVisible = ref(false)
+const errorMessage = ref(GENERATE_BUSY_MESSAGE)
 
 async function loadCourses() {
   loadingCourses.value = true
@@ -111,6 +121,13 @@ async function start() {
   progressVisible.value = true
   try {
     const res = await startChapterExam(courseId.value)
+    // 模型/后台出题失败时，后端仍可能返回 practiceId 但题目为空；此时不得进入作答页。
+    if (!hasQuestions(res.data)) {
+      progressVisible.value = false
+      errorMessage.value = GENERATE_BUSY_MESSAGE
+      errorVisible.value = true
+      return
+    }
     const active = {
       ...res.data,
       courseTitle: courses.value.find((c) => String(c.id) === courseId.value)?.title || ''
@@ -120,9 +137,10 @@ async function start() {
     progressVisible.value = false
     router.push({ name: 'ExamSession', params: { practiceId: res.data.practiceId } })
   } catch (err) {
-    // 业务错误保留原页面课程选择，弹窗关闭后用页面级提示反馈准确原因。
+    // 网络/后台崩溃或业务错误：关闭进度弹窗，改用可自主关闭的提示，停留在本页供重试。
     progressVisible.value = false
-    ElMessage.error(err.message || '发起考试失败')
+    errorMessage.value = resolveErrorMessage(err.message)
+    errorVisible.value = true
   } finally {
     starting.value = false
   }
