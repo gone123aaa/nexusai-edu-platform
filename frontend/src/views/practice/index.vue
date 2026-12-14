@@ -134,6 +134,12 @@
       title="正在生成练习试卷"
       :summary="progressSummary"
     />
+
+    <GenerateErrorModal
+      v-model="errorVisible"
+      scene="practice"
+      :message="errorMessage"
+    />
   </div>
 </template>
 
@@ -148,6 +154,8 @@ import { getUsersCourseList } from '@/api/mbz'
 import { getAvailableVideos, startPractice } from '@/api/practice'
 import { resolveCourseCover } from '@/constants/subjects'
 import ProgressModal from './components/ProgressModal.vue'
+import GenerateErrorModal from './components/GenerateErrorModal.vue'
+import { GENERATE_BUSY_MESSAGE, hasQuestions, resolveErrorMessage } from './components/generateError'
 
 const route = useRoute()
 const router = useRouter()
@@ -162,6 +170,8 @@ const loaded = ref(false)
 const starting = ref(false)
 const progressVisible = ref(false)
 const progressSummary = ref('')
+const errorVisible = ref(false)
+const errorMessage = ref(GENERATE_BUSY_MESSAGE)
 const groupKey = ref(0) // 跳选被拒时强制 remount，让 checkbox 回弹到受控值
 
 const selectedSeconds = computed(() =>
@@ -299,6 +309,13 @@ async function start() {
   progressVisible.value = true
   try {
     const res = await startPractice(courseId.value, selected.value)
+    // 模型/后台出题失败时，后端仍可能返回 practiceId 但题目为空；此时不得进入作答页。
+    if (!hasQuestions(res.data)) {
+      progressVisible.value = false
+      errorMessage.value = GENERATE_BUSY_MESSAGE
+      errorVisible.value = true
+      return
+    }
     const active = {
       ...res.data,
       courseTitle: courses.value.find((c) => String(c.id) === courseId.value)?.title || ''
@@ -308,9 +325,10 @@ async function start() {
     progressVisible.value = false
     router.push({ name: 'PracticeSession', params: { practiceId: res.data.practiceId } })
   } catch (err) {
-    // 业务错误保留原页面已选状态，弹窗关闭后用页面级提示反馈准确原因。
+    // 网络/后台崩溃或业务错误：关闭进度弹窗，改用可自主关闭的提示，停留在本页供重试。
     progressVisible.value = false
-    ElMessage.error(err.message || '发起练习失败')
+    errorMessage.value = resolveErrorMessage(err.message)
+    errorVisible.value = true
   } finally {
     starting.value = false
   }
