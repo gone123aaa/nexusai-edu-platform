@@ -53,6 +53,10 @@ QUERY_PLANNING_RETRY_INSTRUCTION = (
     "并保留原问题中的比较或分析维度。"
     '只输出 JSON 对象：{"queries":["主题1查询","主题2查询"]}。'
 )
+_COMPARISON_CONNECTOR_RE = re.compile(
+    r"\s+(?:vs\.?|versus)\s+|\s*[和与]\s*",
+    re.IGNORECASE,
+)
 
 logger = get_logger(__name__)
 
@@ -156,6 +160,15 @@ class TeachingService:
             score_threshold=self._score_threshold,
             top_k=self._top_k,
         )
+        if not relevant:
+            fallback_query = _followup_fallback_query(recent_history, question)
+            if fallback_query is not None:
+                fallback_retrieved = self._search_queries((fallback_query,))
+                relevant = select_relevant_chunks(
+                    fallback_retrieved,
+                    score_threshold=self._score_threshold,
+                    top_k=self._top_k,
+                )
 
         if relevant:
             messages = self._build_messages(question, relevant, recent_history)
@@ -358,6 +371,7 @@ class TeachingService:
                 question,
                 recent_history,
                 correction=True,
+                previous_queries=queries,
             )
             if queries is None or len(queries) < 2:
                 if queries is not None:
@@ -365,6 +379,10 @@ class TeachingService:
                         "teaching_query_planning_retry_insufficient",
                         query_count=len(queries),
                     )
+                fallback_queries = _fallback_comparison_queries(question)
+                if fallback_queries is not None:
+                    logger.warning("teaching_query_planning_structural_fallback")
+                    return fallback_queries
                 return (question,)
         return queries
 
@@ -374,20 +392,36 @@ class TeachingService:
         recent_history: Sequence[_HistoryMessage],
         *,
         correction: bool = False,
+        previous_queries: Sequence[str] = (),
     ) -> tuple[str, ...] | None:
-        user_content = (
-            f"原问题：\n{question}\n\n{QUERY_PLANNING_RETRY_INSTRUCTION}"
-            if correction
-            else f"当前追问：\n{question}\n\n只输出规定的 JSON 对象。"
-        )
-        messages = [
+        messages: list[dict[str, str]] = [
             {"role": "system", "content": QUERY_PLANNING_SYSTEM_PROMPT},
             *(
                 {"role": message.role.value, "content": message.message}
                 for message in recent_history
             ),
-            {"role": "user", "content": user_content},
+            {
+                "role": "user",
+                "content": (
+                    f"当前追问：\n{question}"
+                    if correction
+                    else f"当前追问：\n{question}\n\n只输出规定的 JSON 对象。"
+                ),
+            },
         ]
+        if correction:
+            messages.extend(
+                (
+                    {
+                        "role": "assistant",
+                        "content": json.dumps(
+                            {"queries": list(previous_queries)},
+                            ensure_ascii=False,
+                        ),
+                    },
+                    {"role": "user", "content": QUERY_PLANNING_RETRY_INSTRUCTION},
+                )
+            )
         try:
             planned = self._llm.chat(messages, temperature=0.0).content
         except Exception as exc:
@@ -656,6 +690,48 @@ def _looks_multi_topic(question: str) -> bool:
         "又能",
     )
     return any(marker in normalized for marker in markers)
+
+
+def _fallback_comparison_queries(question: str) -> tuple[str, str] | None:
+    """Split an explicit comparison into two single-topic retrieval queries."""
+
+    normalized = question.strip()
+    if not normalized:
+        return None
+    for connector in _COMPARISON_CONNECTOR_RE.finditer(normalized):
+        left = _normalize_rewritten_question(normalized[: connector.start()])
+        right = _normalize_rewritten_question(normalized[connector.end() :])
+        if left is None or right is None:
+            continue
+        if len(left) < 2 or len(right) < 2:
+            continue
+        if " ".join(left.casefold().split()) == " ".join(right.casefold().split()):
+            continue
+        return left, right
+    return None
+
+
+def _followup_fallback_query(
+    recent_history: Sequence[_HistoryMessage],
+    question: str,
+) -> str | None:
+    """Use the last completed turn as retrieval context after an empty rewrite."""
+
+    current = question.strip()
+    previous_user: str | None = None
+    previous_answer: str | None = None
+    for message in reversed(recent_history):
+        text = message.message.strip()
+        if message.role is MessageRole.ASSISTANT:
+            if previous_answer is None and text and text != LOW_CONFIDENCE_ANSWER:
+                previous_answer = text
+            continue
+        previous_user = text or None
+        break
+    parts = [part for part in (previous_user, previous_answer, current) if part]
+    if len(parts) <= 1:
+        return None
+    return "\n".join(parts)
 
 
 def _normalized_created_at(value: datetime) -> datetime:

@@ -496,6 +496,9 @@ def test_comparison_planning_retries_once_after_insufficient_plan() -> None:
 
     assert llm.chat_temperatures == [0.0, 0.0]
     assert len(llm.calls) == 3
+    assert llm.calls[1][-2]["role"] == "assistant"
+    assert "缓存和队列怎么比较" in llm.calls[1][-2]["content"]
+    assert llm.calls[1][-1]["role"] == "user"
     assert "必须输出两条" in llm.calls[1][-1]["content"]
     assert "每个查询只聚焦一个主题" in llm.calls[1][-1]["content"]
     assert retriever.calls == [
@@ -504,15 +507,44 @@ def test_comparison_planning_retries_once_after_insufficient_plan() -> None:
     ]
 
 
-def test_comparison_planning_falls_back_after_one_failed_retry() -> None:
-    question = "缓存和队列的差异是什么？"
-    fallback = RetrievedChunk(chunk=_chunk(), score=0.9)
-    retriever = FakeRetriever({question: [fallback]})
+@pytest.mark.parametrize(
+    ("question", "left_query", "right_query"),
+    [
+        (
+            "缓存和队列的差异是什么？",
+            "缓存",
+            "队列的差异是什么？",
+        ),
+        (
+            "关系型数据库和非关系型数据库的差异是什么？",
+            "关系型数据库",
+            "非关系型数据库的差异是什么？",
+        ),
+        (
+            "TCP vs UDP 的对比是什么？",
+            "TCP",
+            "UDP 的对比是什么？",
+        ),
+    ],
+)
+def test_comparison_planning_uses_structural_fallback_after_failed_retry(
+    question: str,
+    left_query: str,
+    right_query: str,
+) -> None:
+    left = _chunk("left", doc_name="left.md", text="左侧主题的课件资料。")
+    right = _chunk("right", doc_name="right.md", text="右侧主题的课件资料。")
+    retriever = FakeRetriever(
+        {
+            left_query: [RetrievedChunk(chunk=left, score=0.91)],
+            right_query: [RetrievedChunk(chunk=right, score=0.89)],
+        }
+    )
     llm = RecordingFakeLLMAdapter(
         [
-            '{"queries":["缓存和队列怎么比较"]}',
+            json.dumps({"queries": [question]}, ensure_ascii=False),
             '{"queries":["仍然只有一条"]}',
-            "基于原问句检索后的回答",
+            "比较后的回答",
         ]
     )
     service, _, _, _ = _service(
@@ -530,7 +562,147 @@ def test_comparison_planning_falls_back_after_one_failed_retry() -> None:
     )
 
     assert llm.chat_temperatures == [0.0, 0.0]
-    assert retriever.calls == [(question, 3)]
+    assert retriever.calls == [(left_query, 3), (right_query, 3)]
+    answer_context = llm.calls[-1][-1]["content"]
+    assert "左侧主题的课件资料" in answer_context
+    assert "右侧主题的课件资料" in answer_context
+
+
+def test_comparison_planning_falls_back_to_original_when_structure_is_not_splittable() -> None:
+    question = "缓存和队列的差异是什么？"
+    fallback = RetrievedChunk(chunk=_chunk(), score=0.9)
+    retriever = FakeRetriever({question: [fallback]})
+    llm = RecordingFakeLLMAdapter(
+        [
+            '{"queries":["同时支持离线和在线分析怎么设计"]}',
+            '{"queries":["仍然只有一条"]}',
+            "基于原问句检索后的回答",
+        ]
+    )
+    service, _, _, _ = _service(
+        retrieved=[],
+        retriever=retriever,
+        llm=llm,
+    )
+
+    list(
+        service.ask_stream(
+            student_id="student-1",
+            conversation_id="conversation-1",
+            question="既要支持离线查询，又能支持在线分析，系统怎么设计？",
+        )
+    )
+
+    assert llm.chat_temperatures == [0.0, 0.0]
+    assert retriever.calls == [("既要支持离线查询，又能支持在线分析，系统怎么设计？", 3)]
+
+
+def test_followup_without_relevant_rewrite_uses_previous_user_question_fallback() -> None:
+    now = datetime(2026, 12, 10, 12, 30, tzinfo=UTC)
+    repository = FakeConversationRepository()
+    previous_question = "如果类属性是一个 list，多个实例都去 append，会发生什么？"
+    previous_answer = "历史回答中不应作为检索依据的文本。"
+    current_question = "那要所有实例共享数据、又不想互相污染，应该怎么做？"
+    repository.history_messages = (
+        _history_message(
+            "old-user",
+            MessageRole.USER,
+            previous_question,
+            created_at=now - timedelta(minutes=2),
+        ),
+        _history_message(
+            "old-assistant",
+            MessageRole.ASSISTANT,
+            previous_answer,
+            created_at=now - timedelta(minutes=1),
+        ),
+    )
+    fallback_chunk = _chunk(
+        "class-attribute",
+        heading_path=("OOP", "类属性"),
+        text="类属性由所有对象共享，实例属性每个对象独立。",
+        doc_name="oop.md",
+    )
+    fallback_query = f"{previous_question}\n{previous_answer}\n{current_question}"
+    retriever = FakeRetriever(
+        {
+            "追问改写查询": [],
+            fallback_query: [RetrievedChunk(chunk=fallback_chunk, score=0.88)],
+        }
+    )
+    llm = RecordingFakeLLMAdapter(["追问改写查询", "基于历史相关课件片段的回答"])
+    service, _, _, _ = _service(
+        retrieved=[],
+        retriever=retriever,
+        llm=llm,
+        repository=repository,
+    )
+
+    events = list(
+        service.ask_stream(
+            student_id="student-1",
+            conversation_id="conversation-1",
+            question=current_question,
+        )
+    )
+
+    assert retriever.calls == [
+        ("追问改写查询", 3),
+        (fallback_query, 3),
+    ]
+    assert llm.chat_temperatures == [0.0]
+    done = events[-1]
+    assert isinstance(done, TeachingDone)
+    assert [source.chunk_id for source in done.sources] == ["class-attribute"]
+    assert "类属性由所有对象共享" in llm.calls[-1][-1]["content"]
+
+
+def test_followup_fallback_keeps_low_confidence_refusal_when_no_chunk_matches() -> None:
+    now = datetime(2026, 12, 10, 12, 30, tzinfo=UTC)
+    repository = FakeConversationRepository()
+    previous_question = "上一条问题是什么？"
+    previous_answer = "上一条历史回答。"
+    current_question = "那它还有别的限制吗？"
+    repository.history_messages = (
+        _history_message(
+            "old-user",
+            MessageRole.USER,
+            previous_question,
+            created_at=now - timedelta(minutes=2),
+        ),
+        _history_message(
+            "old-assistant",
+            MessageRole.ASSISTANT,
+            previous_answer,
+            created_at=now - timedelta(minutes=1),
+        ),
+    )
+    retriever = FakeRetriever({})
+    llm = RecordingFakeLLMAdapter(["追问改写查询"])
+    service, _, _, _ = _service(
+        retrieved=[],
+        retriever=retriever,
+        llm=llm,
+        repository=repository,
+    )
+
+    events = list(
+        service.ask_stream(
+            student_id="student-1",
+            conversation_id="conversation-1",
+            question=current_question,
+        )
+    )
+
+    assert retriever.calls == [
+        ("追问改写查询", 3),
+        (f"{previous_question}\n{previous_answer}\n{current_question}", 3),
+    ]
+    assert llm.chat_temperatures == [0.0]
+    assert events == [
+        TeachingDelta(LOW_CONFIDENCE_ANSWER),
+        TeachingDone(message_id="assistant-message", sources=()),
+    ]
 
 
 def test_two_query_merge_reserves_top_two_from_each_route() -> None:
