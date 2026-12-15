@@ -93,6 +93,7 @@
         :error="error"
         placeholder="请输入课程问题，例如：为什么需要多头注意力？"
         :disabled="!hasToken"
+        :show-sources="true"
         empty-text="发起一个新的问题，助教会依据课件为你解答"
         @send="send"
         @retry="retry"
