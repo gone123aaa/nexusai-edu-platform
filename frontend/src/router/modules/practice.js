@@ -42,5 +42,11 @@ export default [
     name: 'PracticeHistory',
     component: () => import('@/views/practice/history.vue'),
     meta: { title: '练习记录', requiresAuth: true }
+  },
+  {
+    path: '/exam/history',
+    name: 'ExamHistory',
+    component: () => import('@/views/exam/history.vue'),
+    meta: { title: '考试记录', requiresAuth: true }
   }
 ]

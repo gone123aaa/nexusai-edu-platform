@@ -10,7 +10,7 @@
           <h1>章节考试</h1>
         </div>
         <div class="actions">
-          <el-button @click="router.push('/practice/history')">练习记录</el-button>
+          <el-button @click="router.push('/exam/history')">考试记录</el-button>
         </div>
       </header>
 

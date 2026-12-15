@@ -3,12 +3,12 @@
     <site-header />
     <main class="history-page">
       <header class="yj-heading">
-        <h1>练习记录</h1>
+        <div class="heading-left">
+          <h1>练习记录</h1>
+          <p class="subtitle">仅展示自主练习作答历史</p>
+        </div>
         <div class="actions">
-          <el-select v-model="sessionType" placeholder="全部类型" clearable style="width: 160px" @change="fetchHistory">
-            <el-option label="自主练习" value="practice" />
-            <el-option label="章节考试" value="chapter_exam" />
-          </el-select>
+          <el-button @click="router.push('/exam/history')">考试记录</el-button>
           <el-button @click="router.push('/ucenter')">返回个人中心</el-button>
         </div>
       </header>
@@ -20,17 +20,13 @@
         <div class="record-list">
           <article v-for="draft in activeDrafts" :key="draft.practiceId" class="record-item draft-item">
             <div class="record-main">
-              <el-tag size="small" :type="draft.sessionType === 'chapter_exam' ? 'warning' : 'primary'">
-                {{ draft.sessionType === 'chapter_exam' ? '章节考试' : '自主练习' }}
-              </el-tag>
-              <h2>{{ draft.courseTitle || (draft.sessionType === 'chapter_exam' ? '章节考试' : '自主练习') }}</h2>
+              <el-tag size="small" type="primary">自主练习</el-tag>
+              <h2>{{ draft.courseTitle || '自主练习' }}</h2>
               <p class="record-meta">
                 作答中 · 剩余 <strong class="countdown">{{ formatRemaining(remainingMs(draft, now)) }}</strong>
               </p>
             </div>
-            <el-button type="primary" @click="resume(draft)">
-              {{ draft.sessionType === 'chapter_exam' ? '继续考试' : '继续练习' }}
-            </el-button>
+            <el-button type="primary" @click="resume(draft)">继续练习</el-button>
           </article>
         </div>
       </section>
@@ -39,9 +35,7 @@
         <div v-if="items.length" class="record-list">
           <article v-for="item in items" :key="item.practiceId" class="record-item">
             <div class="record-main">
-              <el-tag size="small" :type="item.sessionType === 'chapter_exam' ? 'warning' : 'primary'">
-                {{ item.sessionType === 'chapter_exam' ? '章节考试' : '自主练习' }}
-              </el-tag>
+              <el-tag size="small" type="primary">自主练习</el-tag>
               <h2>{{ item.courseTitle }}</h2>
               <p class="record-meta">提交于 {{ formatTime(item.submittedAt) }}</p>
             </div>
@@ -70,16 +64,15 @@ import { getPracticeHistory } from '@/api/practice'
 import { clearExpiredDrafts, formatRemaining, listDrafts, remainingMs } from './components/practiceDraft'
 
 const router = useRouter()
-const sessionType = ref('')
 const items = ref([])
 const loading = ref(false)
 const drafts = ref([])
 const now = ref(Date.now())
 let tickTimer = null
 
-// 只展示未过期的草稿；倒计时基准是首次退出时间，再退出不刷新（见 practiceDraft.saveDraft）。
+// 只展示自主练习草稿；倒计时基准是首次退出时间，再退出不刷新（见 practiceDraft.saveDraft）。
 const activeDrafts = computed(() =>
-  drafts.value.filter((d) => !d.sessionType || sessionType.value === '' || d.sessionType === sessionType.value)
+  drafts.value.filter((d) => !d.sessionType || d.sessionType === 'practice')
     .filter((d) => remainingMs(d, now.value) > 0)
     .sort((a, b) => a.firstExitedAt - b.firstExitedAt)
 )
@@ -91,23 +84,17 @@ function formatTime(value) {
 }
 
 function openDetail(item) {
-  router.push({
-    name: item.sessionType === 'chapter_exam' ? 'ExamResult' : 'PracticeResult',
-    params: { practiceId: item.practiceId }
-  })
+  router.push({ name: 'PracticeResult', params: { practiceId: item.practiceId } })
 }
 
 function resume(draft) {
-  router.push({
-    name: draft.sessionType === 'chapter_exam' ? 'ExamSession' : 'PracticeSession',
-    params: { practiceId: draft.practiceId }
-  })
+  router.push({ name: 'PracticeSession', params: { practiceId: draft.practiceId } })
 }
 
 async function fetchHistory() {
   loading.value = true
   try {
-    const res = await getPracticeHistory(sessionType.value || undefined)
+    const res = await getPracticeHistory('practice')
     items.value = res.data?.sessions || []
   } catch (err) {
     ElMessage.error(err.message || '记录加载失败')
@@ -140,7 +127,7 @@ onUnmounted(() => {
 }
 .eyebrow { margin: 0 0 10px; color: var(--claude-accent); font-size: 13px; font-weight: 600; letter-spacing: .08em; }
 h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); }
-.subtitle { color: var(--claude-muted); line-height: 1.6; font-size: 14px; }
+.subtitle { margin: 8px 0 0; color: var(--claude-muted); line-height: 1.6; font-size: 14px; }
 .actions { display: flex; gap: 10px; }
 .actions .el-button { margin: 0; }
 .panel { padding: 22px 24px; margin-bottom: 16px; background: var(--claude-card); border: 1px solid var(--claude-border); border-radius: 8px; }
