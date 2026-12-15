@@ -123,6 +123,44 @@ def test_split_plain_markdown_and_dispatcher_for_direct_md_upload() -> None:
     assert dispatched[0].page == 1
 
 
+def test_split_plain_markdown_keeps_bodyless_leaf_headings_without_duplicating_containers() -> None:
+    md = (
+        "# 架构分层\n\n"
+        "## 核心组件\n"
+        "### 组件A：负责基础抽象与协议定义\n"
+        "### 组件B：负责第三方服务集成\n"
+        "### 组件C：负责多步状态编排\n"
+        "## 详细说明\n"
+        "正文内容照常切分。\n"
+        "### 末尾无正文条目：仅在标题行给出定义\n"
+    )
+    chunks = split_plain_markdown(md, doc_name="arch.md", doc_id="md-leaf")
+    texts = [chunk.text for chunk in chunks]
+    paths = [chunk.heading_path for chunk in chunks]
+
+    # Container-only headings ("架构分层", "核心组件") must NOT create empty/duplicate chunks
+    assert "架构分层" not in texts
+    assert "核心组件" not in texts
+
+    # Bodyless leaf headings (followed by sibling/higher heading or EOF) MUST be preserved
+    assert texts == [
+        "组件A：负责基础抽象与协议定义",
+        "组件B：负责第三方服务集成",
+        "组件C：负责多步状态编排",
+        "正文内容照常切分。",
+        "末尾无正文条目：仅在标题行给出定义",
+    ]
+    assert paths == [
+        ("架构分层", "核心组件", "组件A：负责基础抽象与协议定义"),
+        ("架构分层", "核心组件", "组件B：负责第三方服务集成"),
+        ("架构分层", "核心组件", "组件C：负责多步状态编排"),
+        ("架构分层", "详细说明"),
+        ("架构分层", "详细说明", "末尾无正文条目：仅在标题行给出定义"),
+    ]
+    # Offsets remain monotonic for sibling expansion ordering
+    assert [chunk.char_start for chunk in chunks] == sorted(chunk.char_start for chunk in chunks)
+
+
 def test_publisher_idempotent_replace_and_failure_preserves_existing_index(tmp_path: Path) -> None:
     settings = _make_settings(tmp_path)
     embeddings = FakeEmbeddings()

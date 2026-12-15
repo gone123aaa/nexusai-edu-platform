@@ -209,7 +209,7 @@ def _extract_heading_sections(
     doc_name: str,
 ) -> list[tuple[tuple[str, ...], int, str]]:
     sections: list[tuple[tuple[str, ...], int, str]] = []
-    stack: list[tuple[int, str, int]] = []
+    stack: list[tuple[int, str, int, int]] = []
     fence: str | None = None
     offset = 0
     preamble_end: int | None = None
@@ -235,6 +235,9 @@ def _extract_heading_sections(
             offset += len(line)
             continue
 
+        level = len(heading_match.group(1))
+        title = heading_match.group(2).strip()
+
         if not stack and preamble_end is None:
             preamble_end = offset
             preamble_raw = normalized[:preamble_end]
@@ -243,17 +246,15 @@ def _extract_heading_sections(
                 lead = len(preamble_raw) - len(preamble_raw.lstrip())
                 sections.append(((doc_name,), lead, preamble_stripped))
         elif stack:
-            _flush_heading(stack, normalized, offset, sections)
+            _flush_heading(stack, normalized, offset, sections, next_level=level)
 
-        level = len(heading_match.group(1))
-        title = heading_match.group(2).strip()
         while stack and stack[-1][0] >= level:
             stack.pop()
-        stack.append((level, title, offset + len(line)))
+        stack.append((level, title, offset, offset + len(line)))
         offset += len(line)
 
     if stack:
-        _flush_heading(stack, normalized, len(normalized), sections)
+        _flush_heading(stack, normalized, len(normalized), sections, next_level=None)
     elif preamble_end is None:
         stripped = normalized.strip()
         if stripped:
@@ -264,19 +265,26 @@ def _extract_heading_sections(
 
 
 def _flush_heading(
-    stack: list[tuple[int, str, int]],
+    stack: list[tuple[int, str, int, int]],
     source: str,
     body_end: int,
     sections: list[tuple[tuple[str, ...], int, str]],
+    *,
+    next_level: int | None,
 ) -> None:
-    body_start = stack[-1][2]
+    level, title, heading_start, body_start = stack[-1]
     raw = source[body_start:body_end]
     stripped = raw.strip()
-    if not stripped:
+    heading_path = tuple(item[1] for item in stack)
+    if stripped:
+        lead = len(raw) - len(raw.lstrip())
+        sections.append((heading_path, body_start + lead, stripped))
         return
-    lead = len(raw) - len(raw.lstrip())
-    heading_path = tuple(title for _, title, _ in stack)
-    sections.append((heading_path, body_start + lead, stripped))
+    # Preserve bodyless leaf headings (outline-style definitions written on the
+    # heading line itself), while skipping container headings that precede child
+    # subheadings.
+    if title and (next_level is None or next_level <= level):
+        sections.append((heading_path, heading_start, title))
 
 
 def _recursive_split_with_offsets(
