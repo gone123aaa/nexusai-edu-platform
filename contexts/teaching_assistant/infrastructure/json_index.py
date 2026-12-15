@@ -15,6 +15,10 @@ BM25_K1 = 1.5
 BM25_B = 0.75
 MAX_EXPANDED_CHUNK_CHARS = 2600
 MAX_PARENT_EXPANSION_ANCHORS = 4
+HYBRID_IDENTIFIER_BONUS = 0.10
+HYBRID_LEXICAL_SMOOTHING = 5.0
+MIN_HYBRID_RESCUE_DENSE = 0.55
+MIN_IDENTIFIER_LENGTH = 3
 _CANDIDATE_MULTIPLIER = 4
 _MIN_CANDIDATE_POOL = 16
 _IDENTIFIER_RE = re.compile(r"[A-Za-z0-9_@./+\-()]+")
@@ -41,6 +45,7 @@ class JsonKnowledgeRetriever:
         self._cached_token_counts: list[Counter[str]] = []
         self._cached_token_lengths: list[int] = []
         self._cached_average_length = 0.0
+        self._cached_identifiers: list[frozenset[str]] = []
 
     def search(self, query: str, top_k: int) -> list[RetrievedChunk]:
         if top_k <= 0:
@@ -69,6 +74,16 @@ class JsonKnowledgeRetriever:
             self._cached_token_lengths,
             self._cached_average_length,
         )
+        query_identifiers = _identifier_tokens(query)
+        hybrid_scores = [
+            _hybrid_confidence(
+                dense_scores[index],
+                lexical_scores[index],
+                query_identifiers,
+                self._cached_identifiers[index],
+            )
+            for index in range(len(items))
+        ]
         lexical_order = sorted(
             (index for index, score in enumerate(lexical_scores) if score > 0),
             key=lambda index: (
@@ -99,12 +114,12 @@ class JsonKnowledgeRetriever:
         expanded_parent_keys: set[tuple[str, tuple[str, ...]]] = set()
         results: list[RetrievedChunk] = []
         for index in ranked_indices:
-            dense_score = dense_scores[index]
+            hybrid_score = hybrid_scores[index]
             item = items[index]
             parent_key = _parent_expansion_key(item)
             include_parent_siblings = (
                 parent_key is not None
-                and dense_score >= self._score_threshold
+                and hybrid_score >= self._score_threshold
                 and parent_key not in expanded_parent_keys
                 and len(expanded_parent_keys) < MAX_PARENT_EXPANSION_ANCHORS
             )
@@ -126,7 +141,7 @@ class JsonKnowledgeRetriever:
             results.append(
                 RetrievedChunk(
                     chunk=_item_to_chunk(expanded),
-                    score=dense_score,
+                    score=hybrid_score,
                 )
             )
             if len(results) >= top_k:
@@ -150,6 +165,9 @@ class JsonKnowledgeRetriever:
         token_counts = [_token_counts(_item_search_text(item)) for item in items]
         self._cached_token_counts = token_counts
         self._cached_token_lengths = [sum(counts.values()) for counts in token_counts]
+        self._cached_identifiers = [
+            frozenset(_identifier_tokens(_item_search_text(item))) for item in items
+        ]
         self._cached_average_length = (
             sum(self._cached_token_lengths) / len(self._cached_token_lengths)
             if self._cached_token_lengths
@@ -277,6 +295,34 @@ def _bm25_scores(
                 inverse_document_frequency * term_frequency * (BM25_K1 + 1.0) / denominator
             )
     return scores
+
+
+def _identifier_tokens(text: str) -> set[str]:
+    tokens = set()
+    for match in _IDENTIFIER_RE.finditer(text):
+        token = match.group(0).casefold()
+        if len(token) >= MIN_IDENTIFIER_LENGTH and any(character.isalnum() for character in token):
+            tokens.add(token)
+    return tokens
+
+
+def _hybrid_confidence(
+    dense_score: float,
+    lexical_score: float,
+    query_identifiers: set[str],
+    item_identifiers: frozenset[str],
+) -> float:
+    """Give a bounded lexical-confidence bonus only to exact technical identifiers."""
+
+    if dense_score < MIN_HYBRID_RESCUE_DENSE or lexical_score <= 0 or not query_identifiers:
+        return dense_score
+    matched = query_identifiers & item_identifiers
+    if not matched:
+        return dense_score
+    coverage = len(matched) / len(query_identifiers)
+    lexical_strength = lexical_score / (lexical_score + HYBRID_LEXICAL_SMOOTHING)
+    bonus = HYBRID_IDENTIFIER_BONUS * coverage * lexical_strength
+    return min(1.0, dense_score + bonus)
 
 
 def _neighbor_groups(

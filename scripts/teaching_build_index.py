@@ -45,6 +45,9 @@ def _load_chunks(chunks_path: Path) -> list[DocumentChunk]:
                 video_id=str(item["videoId"]) if item.get("videoId") is not None else None,
                 text=str(item["text"]),
                 char_start=int(item["charStart"]),
+                doc_id=str(item["docId"]) if item.get("docId") is not None else None,
+                page=int(item["page"]) if item.get("page") is not None else None,
+                char_end=int(item["charEnd"]) if item.get("charEnd") is not None else None,
             )
         )
     return chunks

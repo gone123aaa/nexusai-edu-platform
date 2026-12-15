@@ -128,8 +128,8 @@ def test_hybrid_retrieval_promotes_exact_identifier_and_formula(
     results = JsonKnowledgeRetriever(index_path, embeddings).search(query, top_k=1)
 
     assert [item.chunk.chunk_id for item in results] == [lexical_chunk_id]
-    # 词法召回只能改变候选排序，不能伪造语义置信分。
-    assert results[0].score == pytest.approx(0.6)
+    # 精确标识符可提供有上限的混合置信度补充，原始语义分仍是基础。
+    assert 0.6 < results[0].score < 0.7
 
 
 def test_hybrid_retrieval_keeps_unrelated_question_below_threshold(tmp_path: Path) -> None:
@@ -154,6 +154,89 @@ def test_hybrid_retrieval_keeps_unrelated_question_below_threshold(tmp_path: Pat
 
     assert all(item.score < 0.55 for item in results)
     assert select_relevant_chunks(results, score_threshold=0.55, top_k=5) == ()
+
+
+def test_hybrid_confidence_lifts_identifier_anchor_across_calibrated_threshold(
+    tmp_path: Path,
+) -> None:
+    dense_score = 0.5774
+    chunk = _chunk(
+        "agent-core",
+        "Agent 的四大核心模块包含记忆。",
+        heading_path=("课程", "Agent", "核心组成"),
+    )
+    embeddings = _StubEmbeddings(
+        {
+            "课程\nAgent\n核心组成\nAgent 的四大核心模块包含记忆。": [
+                dense_score,
+                (1 - dense_score**2) ** 0.5,
+            ],
+            "Agent 的四大核心模块是什么？": [1.0, 0.0],
+        }
+    )
+    index_path = tmp_path / "identifier-confidence.json"
+    build_json_index([chunk], embeddings, index_path)
+
+    results = JsonKnowledgeRetriever(index_path, embeddings).search(
+        "Agent 的四大核心模块是什么？",
+        top_k=1,
+    )
+
+    assert results[0].score > 0.585
+    assert select_relevant_chunks(results, score_threshold=0.585, top_k=1)
+
+
+def test_hybrid_confidence_keeps_non_identifier_negative_below_calibrated_threshold(
+    tmp_path: Path,
+) -> None:
+    dense_score = 0.5787
+    chunk = _chunk(
+        "course-goal",
+        "课程学习目标。",
+        heading_path=("课程", "课程目标"),
+    )
+    embeddings = _StubEmbeddings(
+        {
+            "课程\n课程目标\n课程学习目标。": [
+                dense_score,
+                (1 - dense_score**2) ** 0.5,
+            ],
+            "课程学完是否保证就业？": [1.0, 0.0],
+        }
+    )
+    index_path = tmp_path / "negative-confidence.json"
+    build_json_index([chunk], embeddings, index_path)
+
+    results = JsonKnowledgeRetriever(index_path, embeddings).search(
+        "课程学完是否保证就业？",
+        top_k=1,
+    )
+
+    assert results[0].score == pytest.approx(dense_score, abs=1e-4)
+    assert select_relevant_chunks(results, score_threshold=0.585, top_k=1) == ()
+
+
+def test_hybrid_confidence_does_not_rescue_low_semantic_identifier_match(
+    tmp_path: Path,
+) -> None:
+    chunk = _chunk(
+        "low-semantic",
+        "Agent 相关词面内容",
+        heading_path=("课程", "Agent"),
+    )
+    embeddings = _StubEmbeddings(
+        {
+            "课程\nAgent\nAgent 相关词面内容": [0.2, 0.9798],
+            "Agent 的问题": [1.0, 0.0],
+        }
+    )
+    index_path = tmp_path / "low-semantic.json"
+    build_json_index([chunk], embeddings, index_path)
+
+    results = JsonKnowledgeRetriever(index_path, embeddings).search("Agent 的问题", top_k=1)
+
+    assert results[0].score < 0.4
+    assert select_relevant_chunks(results, score_threshold=0.55, top_k=1) == ()
 
 
 def test_retrieval_expands_same_section_neighbors_without_cross_document_mix(

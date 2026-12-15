@@ -47,6 +47,12 @@ QUERY_PLANNING_SYSTEM_PROMPT = (
     "不得回答问题，不得补充课件之外的事实。只输出 JSON 对象："
     '{"queries":["问题1"]}，最多两个字符串。'
 )
+QUERY_PLANNING_RETRY_INSTRUCTION = (
+    "上一轮输出没有给出两条查询。当前问题明确涉及两个主题，必须输出两条独立查询："
+    "第一条只聚焦第一个主题，第二条只聚焦第二个主题；每个查询只聚焦一个主题，"
+    "并保留原问题中的比较或分析维度。"
+    '只输出 JSON 对象：{"queries":["主题1查询","主题2查询"]}。'
+)
 
 logger = get_logger(__name__)
 
@@ -336,18 +342,51 @@ class TeachingService:
         question: str,
         recent_history: Sequence[_HistoryMessage],
     ) -> tuple[str, ...]:
-        if not recent_history and not _looks_multi_topic(question):
+        requires_two = _looks_multi_topic(question)
+        if not recent_history and not requires_two:
             return (question,)
+
+        queries = self._request_planned_queries(question, recent_history)
+        if queries is None:
+            return (question,)
+        if requires_two and len(queries) < 2:
+            logger.warning(
+                "teaching_query_planning_insufficient",
+                query_count=len(queries),
+            )
+            queries = self._request_planned_queries(
+                question,
+                recent_history,
+                correction=True,
+            )
+            if queries is None or len(queries) < 2:
+                if queries is not None:
+                    logger.warning(
+                        "teaching_query_planning_retry_insufficient",
+                        query_count=len(queries),
+                    )
+                return (question,)
+        return queries
+
+    def _request_planned_queries(
+        self,
+        question: str,
+        recent_history: Sequence[_HistoryMessage],
+        *,
+        correction: bool = False,
+    ) -> tuple[str, ...] | None:
+        user_content = (
+            f"原问题：\n{question}\n\n{QUERY_PLANNING_RETRY_INSTRUCTION}"
+            if correction
+            else f"当前追问：\n{question}\n\n只输出规定的 JSON 对象。"
+        )
         messages = [
             {"role": "system", "content": QUERY_PLANNING_SYSTEM_PROMPT},
             *(
                 {"role": message.role.value, "content": message.message}
                 for message in recent_history
             ),
-            {
-                "role": "user",
-                "content": f"当前追问：\n{question}\n\n只输出规定的 JSON 对象。",
-            },
+            {"role": "user", "content": user_content},
         ]
         try:
             planned = self._llm.chat(messages, temperature=0.0).content
@@ -356,12 +395,12 @@ class TeachingService:
                 "teaching_query_planning_failed",
                 error_type=type(exc).__name__,
             )
-            return (question,)
+            return None
 
         queries = _normalize_planned_queries(planned)
         if not queries:
             logger.warning("teaching_query_planning_empty")
-            return (question,)
+            return None
         return queries
 
     def _search_queries(self, queries: Sequence[str]) -> list[RetrievedChunk]:

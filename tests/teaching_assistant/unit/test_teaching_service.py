@@ -464,6 +464,75 @@ def test_generic_comparison_planning_requests_two_single_topic_queries(
     assert "右侧主题的课件资料" in answer_context
 
 
+def test_comparison_planning_retries_once_after_insufficient_plan() -> None:
+    left = _chunk("left", doc_name="left.md", text="缓存课件资料。")
+    right = _chunk("right", doc_name="right.md", text="队列课件资料。")
+    retriever = FakeRetriever(
+        {
+            "缓存的特点是什么": [RetrievedChunk(chunk=left, score=0.91)],
+            "队列的特点是什么": [RetrievedChunk(chunk=right, score=0.89)],
+        }
+    )
+    llm = RecordingFakeLLMAdapter(
+        [
+            '{"queries":["缓存和队列怎么比较"]}',
+            '{"queries":["缓存的特点是什么","队列的特点是什么"]}',
+            "比较后的回答",
+        ]
+    )
+    service, _, _, _ = _service(
+        retrieved=[],
+        retriever=retriever,
+        llm=llm,
+    )
+
+    list(
+        service.ask_stream(
+            student_id="student-1",
+            conversation_id="conversation-1",
+            question="缓存和队列的差异是什么？",
+        )
+    )
+
+    assert llm.chat_temperatures == [0.0, 0.0]
+    assert len(llm.calls) == 3
+    assert "必须输出两条" in llm.calls[1][-1]["content"]
+    assert "每个查询只聚焦一个主题" in llm.calls[1][-1]["content"]
+    assert retriever.calls == [
+        ("缓存的特点是什么", 3),
+        ("队列的特点是什么", 3),
+    ]
+
+
+def test_comparison_planning_falls_back_after_one_failed_retry() -> None:
+    question = "缓存和队列的差异是什么？"
+    fallback = RetrievedChunk(chunk=_chunk(), score=0.9)
+    retriever = FakeRetriever({question: [fallback]})
+    llm = RecordingFakeLLMAdapter(
+        [
+            '{"queries":["缓存和队列怎么比较"]}',
+            '{"queries":["仍然只有一条"]}',
+            "基于原问句检索后的回答",
+        ]
+    )
+    service, _, _, _ = _service(
+        retrieved=[],
+        retriever=retriever,
+        llm=llm,
+    )
+
+    list(
+        service.ask_stream(
+            student_id="student-1",
+            conversation_id="conversation-1",
+            question=question,
+        )
+    )
+
+    assert llm.chat_temperatures == [0.0, 0.0]
+    assert retriever.calls == [(question, 3)]
+
+
 def test_two_query_merge_reserves_top_two_from_each_route() -> None:
     left = [
         RetrievedChunk(
