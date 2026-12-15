@@ -6,6 +6,7 @@ import pytest
 
 from contexts.teaching_assistant.application.services import (
     LOW_CONFIDENCE_ANSWER,
+    QUERY_PLANNING_SYSTEM_PROMPT,
     TeachingDelta,
     TeachingDone,
     TeachingService,
@@ -399,6 +400,68 @@ def test_cross_topic_question_uses_two_queries_and_deduplicates_chunks() -> None
     assert answer_context.count("两者都约束数据，但发生层次和机制不同。") == 1
     assert "封装把状态和行为绑定" in answer_context
     assert "Pydantic 在运行时校验" in answer_context
+
+
+@pytest.mark.parametrize(
+    ("question", "left_query", "right_query"),
+    [
+        (
+            "关系型数据库和非关系型数据库的差异是什么？",
+            "关系型数据库的特点是什么",
+            "非关系型数据库的特点是什么",
+        ),
+        (
+            "TCP 和 UDP 的对比是什么？",
+            "TCP 的特点是什么",
+            "UDP 的特点是什么",
+        ),
+    ],
+)
+def test_generic_comparison_planning_requests_two_single_topic_queries(
+    question: str,
+    left_query: str,
+    right_query: str,
+) -> None:
+    left = _chunk("left", doc_name="left.md", text="左侧主题的课件资料。")
+    right = _chunk("right", doc_name="right.md", text="右侧主题的课件资料。")
+    retriever = FakeRetriever(
+        {
+            left_query: [RetrievedChunk(chunk=left, score=0.91)],
+            right_query: [RetrievedChunk(chunk=right, score=0.89)],
+        }
+    )
+    llm = RecordingFakeLLMAdapter(
+        [
+            json.dumps(
+                {"queries": [left_query, right_query]},
+                ensure_ascii=False,
+            ),
+            "基于两篇课件比较后的回答",
+        ]
+    )
+    service, _, _, _ = _service(
+        retrieved=[],
+        retriever=retriever,
+        llm=llm,
+    )
+
+    list(
+        service.ask_stream(
+            student_id="student-1",
+            conversation_id="conversation-1",
+            question=question,
+        )
+    )
+
+    assert llm.chat_temperatures == [0.0]
+    assert retriever.calls == [(left_query, 3), (right_query, 3)]
+    planner_prompt = llm.calls[0][0]["content"]
+    assert planner_prompt == QUERY_PLANNING_SYSTEM_PROMPT
+    assert "两个独立" in planner_prompt
+    assert "每个查询只聚焦一个主题" in planner_prompt
+    answer_context = llm.calls[-1][-1]["content"]
+    assert "左侧主题的课件资料" in answer_context
+    assert "右侧主题的课件资料" in answer_context
 
 
 def test_two_query_merge_reserves_top_two_from_each_route() -> None:

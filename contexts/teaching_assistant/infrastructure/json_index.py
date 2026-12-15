@@ -14,7 +14,7 @@ RRF_K = 60
 BM25_K1 = 1.5
 BM25_B = 0.75
 MAX_EXPANDED_CHUNK_CHARS = 2600
-MAX_PARENT_EXPANSION_ANCHORS = 2
+MAX_PARENT_EXPANSION_ANCHORS = 4
 _CANDIDATE_MULTIPLIER = 4
 _MIN_CANDIDATE_POOL = 16
 _IDENTIFIER_RE = re.compile(r"[A-Za-z0-9_@./+\-()]+")
@@ -24,9 +24,18 @@ _CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]+")
 class JsonKnowledgeRetriever:
     """Hybrid dense/BM25 retriever with RRF ranking and leaf/parent context expansion."""
 
-    def __init__(self, index_path: Path, embeddings: EmbeddingsPort) -> None:
+    def __init__(
+        self,
+        index_path: Path,
+        embeddings: EmbeddingsPort,
+        *,
+        score_threshold: float = 0.0,
+    ) -> None:
+        if not 0 <= score_threshold <= 1:
+            raise ValueError("score_threshold must be between 0 and 1")
         self._index_path = index_path
         self._embeddings = embeddings
+        self._score_threshold = float(score_threshold)
         self._cached_mtime_ns: int | None = None
         self._cached_items: list[dict[str, Any]] = []
         self._cached_token_counts: list[Counter[str]] = []
@@ -87,21 +96,33 @@ class JsonKnowledgeRetriever:
         grouped, positions = _neighbor_groups(items)
         parent_groups = _parent_sibling_groups(items)
         used_member_ids: set[str] = set()
+        expanded_parent_keys: set[tuple[str, tuple[str, ...]]] = set()
         results: list[RetrievedChunk] = []
-        for rank_position, index in enumerate(ranked_indices):
+        for index in ranked_indices:
             dense_score = dense_scores[index]
             item = items[index]
-            expanded, member_ids = _expand_neighbors(
+            parent_key = _parent_expansion_key(item)
+            include_parent_siblings = (
+                parent_key is not None
+                and dense_score >= self._score_threshold
+                and parent_key not in expanded_parent_keys
+                and len(expanded_parent_keys) < MAX_PARENT_EXPANSION_ANCHORS
+            )
+            expanded, leaf_member_ids = _expand_neighbors(
                 index,
                 items,
                 grouped,
                 positions,
                 parent_groups,
-                include_parent_siblings=rank_position < MAX_PARENT_EXPANSION_ANCHORS,
+                include_parent_siblings=include_parent_siblings,
             )
-            if member_ids & used_member_ids:
+            if leaf_member_ids & used_member_ids:
                 continue
-            used_member_ids.update(member_ids)
+            if include_parent_siblings and parent_key is not None:
+                expanded_parent_keys.add(parent_key)
+            # Parent siblings are borrowed context only. They remain eligible as
+            # independent high-scoring hits so their precise source title is kept.
+            used_member_ids.update(leaf_member_ids)
             results.append(
                 RetrievedChunk(
                     chunk=_item_to_chunk(expanded),
@@ -291,6 +312,7 @@ def _expand_neighbors(
 ) -> tuple[dict[str, Any], set[str]]:
     item = items[index]
     heading_path = tuple(str(value) for value in item.get("headingPath", []))
+    parent_key = _parent_expansion_key(item)
     key = (
         _document_key(item),
         heading_path,
@@ -304,8 +326,8 @@ def _expand_neighbors(
     leaf_selected = list(dict.fromkeys(leaf_selected))
 
     sibling_candidates: list[int] = []
-    if include_parent_siblings and item.get("page") is None and len(heading_path) >= 2:
-        sibling_sections = parent_groups.get((_document_key(item), heading_path[:-1]), [])
+    if include_parent_siblings and parent_key is not None:
+        sibling_sections = parent_groups.get(parent_key, [])
         anchor_section = next(
             (
                 group_position
@@ -330,35 +352,56 @@ def _expand_neighbors(
                 sibling_candidates.extend(sibling_sections[group_position])
 
     chosen: list[int] = []
+    rendered: dict[int, str] = {}
+    seen_rendered_paths: set[tuple[str, ...]] = set()
     text_length = 0
     for candidate in sorted(leaf_selected, key=lambda value: _item_position(items[value])):
         candidate_text = str(items[candidate]["text"])
-        added_length = len(candidate_text) + (1 if chosen else 0)
+        candidate_path = _heading_path(items[candidate])
+        prefix = ""
+        if include_parent_siblings and candidate_path and candidate_path not in seen_rendered_paths:
+            prefix = f"{candidate_path[-1]}\n"
+        rendered_text = f"{prefix}{candidate_text}"
+        added_length = len(rendered_text) + (1 if chosen else 0)
         if text_length + added_length > MAX_EXPANDED_CHUNK_CHARS:
             continue
         chosen.append(candidate)
+        rendered[candidate] = rendered_text
+        seen_rendered_paths.add(candidate_path)
         text_length += added_length
 
     if index not in chosen:
         chosen = [index]
-        text_length = len(str(item["text"]))
+        fallback_text = str(item["text"])
+        if include_parent_siblings and heading_path:
+            fallback_text = f"{heading_path[-1]}\n{fallback_text}"
+        text_length = len(fallback_text)
+        rendered = {index: fallback_text}
+        seen_rendered_paths = {heading_path}
 
     seen = set(chosen)
     for candidate in sibling_candidates:
         if candidate in seen:
             continue
         candidate_text = str(items[candidate]["text"])
-        added_length = len(candidate_text) + (1 if chosen else 0)
+        candidate_path = _heading_path(items[candidate])
+        prefix = ""
+        if candidate_path not in seen_rendered_paths and candidate_path:
+            prefix = f"{candidate_path[-1]}\n"
+        rendered_text = f"{prefix}{candidate_text}"
+        added_length = len(rendered_text) + (1 if chosen else 0)
         if text_length + added_length > MAX_EXPANDED_CHUNK_CHARS:
             continue
         chosen.append(candidate)
+        rendered[candidate] = rendered_text
+        seen_rendered_paths.add(candidate_path)
         text_length += added_length
         seen.add(candidate)
 
     chosen.sort(key=lambda candidate: _item_position(items[candidate]))
 
     expanded = dict(item)
-    expanded["text"] = "\n".join(str(items[candidate]["text"]) for candidate in chosen)
+    expanded["text"] = "\n".join(rendered[candidate] for candidate in chosen)
     expanded["charStart"] = min(int(items[candidate]["charStart"]) for candidate in chosen)
     char_ends = [
         int(items[candidate]["charEnd"])
@@ -367,8 +410,11 @@ def _expand_neighbors(
     ]
     if char_ends:
         expanded["charEnd"] = max(char_ends)
-    member_ids = {str(items[candidate]["chunkId"]) for candidate in chosen}
-    return expanded, member_ids
+    leaf_member_set = set(leaf_selected)
+    leaf_member_ids = {
+        str(items[candidate]["chunkId"]) for candidate in chosen if candidate in leaf_member_set
+    }
+    return expanded, leaf_member_ids
 
 
 def _parent_sibling_groups(
@@ -394,6 +440,19 @@ def _parent_sibling_groups(
 
 def _document_key(item: dict[str, Any]) -> str:
     return str(item.get("docId") or item.get("docName") or "")
+
+
+def _heading_path(item: dict[str, Any]) -> tuple[str, ...]:
+    return tuple(str(value) for value in item.get("headingPath", []))
+
+
+def _parent_expansion_key(
+    item: dict[str, Any],
+) -> tuple[str, tuple[str, ...]] | None:
+    heading_path = _heading_path(item)
+    if item.get("page") is not None or len(heading_path) < 2:
+        return None
+    return (_document_key(item), heading_path[:-1])
 
 
 def _item_position(item: dict[str, Any]) -> tuple[int, str]:

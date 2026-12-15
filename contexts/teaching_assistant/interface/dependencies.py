@@ -38,7 +38,11 @@ def get_teaching_service(
 ) -> TeachingService:
     index_path = resolve_index_path("teaching", settings)
     return TeachingService(
-        retriever=JsonKnowledgeRetriever(index_path, get_embeddings(settings)),
+        retriever=JsonKnowledgeRetriever(
+            index_path,
+            get_embeddings(settings),
+            score_threshold=settings.teaching_score_threshold,
+        ),
         conversation_repository=SqlAlchemyConversationRepository(session),
         llm=get_llm(settings),
         memory=_get_memory_store(),

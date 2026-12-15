@@ -7,6 +7,7 @@ from contexts.teaching_assistant.domain.models import DocumentChunk
 from contexts.teaching_assistant.domain.rules import select_relevant_chunks
 from contexts.teaching_assistant.infrastructure.json_index import (
     MAX_EXPANDED_CHUNK_CHARS,
+    MAX_PARENT_EXPANSION_ANCHORS,
     JsonKnowledgeRetriever,
     build_json_index,
 )
@@ -261,7 +262,7 @@ def test_parent_sibling_expansion_adds_ordered_sections_without_cross_mixing(
     chunks = [
         _chunk(
             "s1",
-            "1.1 输入过滤",
+            "第一节正文",
             doc_name="security.md",
             doc_id="security",
             heading_path=parent + ("1.1 输入过滤",),
@@ -269,7 +270,7 @@ def test_parent_sibling_expansion_adds_ordered_sections_without_cross_mixing(
         ),
         _chunk(
             "s2",
-            "1.2 Prompt 约束",
+            "第二节正文",
             doc_name="security.md",
             doc_id="security",
             heading_path=parent + ("1.2 Prompt 约束",),
@@ -277,7 +278,7 @@ def test_parent_sibling_expansion_adds_ordered_sections_without_cross_mixing(
         ),
         _chunk(
             "s3",
-            "1.3 SQL 检查",
+            "第三节正文",
             doc_name="security.md",
             doc_id="security",
             heading_path=parent + ("1.3 SQL 检查",),
@@ -285,7 +286,7 @@ def test_parent_sibling_expansion_adds_ordered_sections_without_cross_mixing(
         ),
         _chunk(
             "s4",
-            "1.4 只读连接",
+            "第四节正文",
             doc_name="security.md",
             doc_id="security",
             heading_path=parent + ("1.4 只读连接",),
@@ -309,10 +310,10 @@ def test_parent_sibling_expansion_adds_ordered_sections_without_cross_mixing(
         ),
     ]
     vectors = {
-        "课程\n六道防线\n1.1 输入过滤\n1.1 输入过滤": [0.7, 0.714],
-        "课程\n六道防线\n1.2 Prompt 约束\n1.2 Prompt 约束": [1.0, 0.0],
-        "课程\n六道防线\n1.3 SQL 检查\n1.3 SQL 检查": [0.65, 0.76],
-        "课程\n六道防线\n1.4 只读连接\n1.4 只读连接": [0.6, 0.8],
+        "课程\n六道防线\n1.1 输入过滤\n第一节正文": [0.7, 0.714],
+        "课程\n六道防线\n1.2 Prompt 约束\n第二节正文": [1.0, 0.0],
+        "课程\n六道防线\n1.3 SQL 检查\n第三节正文": [0.65, 0.76],
+        "课程\n六道防线\n1.4 只读连接\n第四节正文": [0.6, 0.8],
         "课程\n另一个父级\n2.1\n另一个父级的无关小节": [0.2, 0.98],
         "课程\n六道防线\n1.2 Prompt 约束\n另一文档的同名小节": [0.2, 0.98],
         "锚点词": [1.0, 0.0],
@@ -326,18 +327,30 @@ def test_parent_sibling_expansion_adds_ordered_sections_without_cross_mixing(
     assert results
     expanded = results[0].chunk
     assert expanded.chunk_id == "s2"
-    assert expanded.text.index("1.1 输入过滤") < expanded.text.index("1.2 Prompt 约束")
-    assert expanded.text.index("1.2 Prompt 约束") < expanded.text.index("1.3 SQL 检查")
-    assert expanded.text.index("1.3 SQL 检查") < expanded.text.index("1.4 只读连接")
+    assert expanded.text.index("1.1 输入过滤") < expanded.text.index("第一节正文")
+    assert expanded.text.index("第一节正文") < expanded.text.index("1.2 Prompt 约束")
+    assert expanded.text.index("1.2 Prompt 约束") < expanded.text.index("第二节正文")
+    assert expanded.text.index("第二节正文") < expanded.text.index("1.3 SQL 检查")
+    assert expanded.text.index("1.3 SQL 检查") < expanded.text.index("第三节正文")
+    assert expanded.text.index("第三节正文") < expanded.text.index("1.4 只读连接")
+    assert expanded.text.index("1.4 只读连接") < expanded.text.index("第四节正文")
     assert "另一个父级" not in expanded.text
     assert "另一文档" not in expanded.text
     assert len(expanded.text) <= MAX_EXPANDED_CHUNK_CHARS
 
 
-def test_parent_sibling_expansion_only_applies_to_top_two_anchors(tmp_path: Path) -> None:
+def test_parent_sibling_expansion_covers_first_four_distinct_parent_groups(
+    tmp_path: Path,
+) -> None:
     chunks = []
-    vectors = {"向量探针": [1.0, 0.0]}
-    for group, anchor_score in (("甲", 0.98), ("乙", 0.97), ("丙", 0.96)):
+    vectors = {"命中探针": [1.0, 0.0]}
+    for group, anchor_score in (
+        ("甲", 0.99),
+        ("乙", 0.98),
+        ("丙", 0.97),
+        ("丁", 0.96),
+        ("戊", 0.95),
+    ):
         parent = ("课程", f"父级{group}")
         anchor_id = f"anchor-{group}"
         sibling_id = f"sibling-{group}"
@@ -359,7 +372,7 @@ def test_parent_sibling_expansion_only_applies_to_top_two_anchors(tmp_path: Path
                     doc_name="same.md",
                     doc_id="same",
                     heading_path=parent + ("1.2 相邻",),
-                    char_start=10 if group == "甲" else (110 if group == "乙" else 210),
+                    char_start=10,
                 ),
             ]
         )
@@ -369,13 +382,246 @@ def test_parent_sibling_expansion_only_applies_to_top_two_anchors(tmp_path: Path
         ]
         vectors[f"课程\n父级{group}\n1.2 相邻\n{sibling_text}"] = [0.1, 0.995]
     embeddings = _StubEmbeddings(vectors)
-    index_path = tmp_path / "top-two.json"
+    index_path = tmp_path / "top-four.json"
     build_json_index(chunks, embeddings, index_path)
 
-    results = JsonKnowledgeRetriever(index_path, embeddings).search("向量探针", top_k=3)
+    results = JsonKnowledgeRetriever(index_path, embeddings).search("命中探针", top_k=5)
 
+    assert MAX_PARENT_EXPANSION_ANCHORS == 4
     by_id = {item.chunk.chunk_id: item.chunk.text for item in results}
-    assert set(by_id) == {"anchor-甲", "anchor-乙", "anchor-丙"}
+    assert set(by_id) == {
+        "anchor-甲",
+        "anchor-乙",
+        "anchor-丙",
+        "anchor-丁",
+        "anchor-戊",
+    }
     assert "sibling-甲" in by_id["anchor-甲"]
     assert "sibling-乙" in by_id["anchor-乙"]
-    assert "sibling-丙" not in by_id["anchor-丙"]
+    assert "sibling-丙" in by_id["anchor-丙"]
+    assert "sibling-丁" in by_id["anchor-丁"]
+    assert "sibling-戊" not in by_id["anchor-戊"]
+
+
+def test_low_confidence_anchors_do_not_consume_parent_expansion_slots(
+    tmp_path: Path,
+) -> None:
+    chunks = []
+    vectors = {"命中探针": [1.0, 0.0]}
+    for index in range(4):
+        parent = ("课程", f"低分父级{index}")
+        chunks.extend(
+            [
+                _chunk(
+                    f"low-{index}",
+                    "命中探针 命中探针 命中探针",
+                    doc_name="same.md",
+                    doc_id="same",
+                    heading_path=parent + ("1.1 低分项",),
+                    char_start=index * 20,
+                ),
+                _chunk(
+                    f"low-sibling-{index}",
+                    f"低分相邻{index}",
+                    doc_name="same.md",
+                    doc_id="same",
+                    heading_path=parent + ("1.2 相邻项",),
+                    char_start=index * 20 + 10,
+                ),
+            ]
+        )
+        vectors[f"课程\n低分父级{index}\n1.1 低分项\n命中探针 命中探针 命中探针"] = [
+            0.2,
+            0.979796,
+        ]
+        vectors[f"课程\n低分父级{index}\n1.2 相邻项\n低分相邻{index}"] = [0.1, 0.994987]
+
+    chunks.extend(
+        [
+            _chunk(
+                "qualified",
+                "高分目标内容",
+                doc_name="same.md",
+                doc_id="same",
+                heading_path=("课程", "高分父级", "1.1 命中项"),
+                char_start=200,
+            ),
+            _chunk(
+                "qualified-sibling",
+                "高分相邻内容",
+                doc_name="same.md",
+                doc_id="same",
+                heading_path=("课程", "高分父级", "1.2 相邻项"),
+                char_start=210,
+            ),
+        ]
+    )
+    vectors["课程\n高分父级\n1.1 命中项\n高分目标内容"] = [0.8, 0.6]
+    vectors["课程\n高分父级\n1.2 相邻项\n高分相邻内容"] = [0.1, 0.994987]
+    embeddings = _StubEmbeddings(vectors)
+    index_path = tmp_path / "qualified-anchors.json"
+    build_json_index(chunks, embeddings, index_path)
+
+    results = JsonKnowledgeRetriever(
+        index_path,
+        embeddings,
+        score_threshold=0.55,
+    ).search("命中探针", top_k=5)
+
+    by_id = {item.chunk.chunk_id: item.chunk for item in results}
+    assert set(by_id) == {
+        "low-0",
+        "low-1",
+        "low-2",
+        "low-3",
+        "qualified",
+    }
+    assert "高分相邻内容" in by_id["qualified"].text
+
+
+def test_parent_expansion_deduplicates_parent_groups_without_swallowing_hits(
+    tmp_path: Path,
+) -> None:
+    parent_a = ("课程", "父级甲")
+    chunks = [
+        _chunk(
+            "a1",
+            "a1 内容",
+            doc_name="same.md",
+            doc_id="same",
+            heading_path=parent_a + ("1.1 第一项",),
+            char_start=0,
+        ),
+        _chunk(
+            "a2",
+            "a2 内容",
+            doc_name="same.md",
+            doc_id="same",
+            heading_path=parent_a + ("1.2 第二项",),
+            char_start=10,
+        ),
+        _chunk(
+            "a3",
+            "a3 补充",
+            doc_name="same.md",
+            doc_id="same",
+            heading_path=parent_a + ("1.3 第三项",),
+            char_start=20,
+        ),
+    ]
+    vectors = {
+        "命中探针": [1.0, 0.0],
+        "课程\n父级甲\n1.1 第一项\na1 内容": [0.99, 0.141067],
+        "课程\n父级甲\n1.2 第二项\na2 内容": [0.98, 0.198997],
+        "课程\n父级甲\n1.3 第三项\na3 补充": [0.1, 0.994987],
+    }
+    for group, anchor_score, sibling_score in (
+        ("乙", 0.97, 0.11),
+        ("丙", 0.96, 0.12),
+        ("丁", 0.95, 0.13),
+    ):
+        parent = ("课程", f"父级{group}")
+        anchor_id = f"{group}-1"
+        sibling_id = f"{group}-2"
+        chunks.extend(
+            [
+                _chunk(
+                    anchor_id,
+                    f"{anchor_id} 内容",
+                    doc_name="same.md",
+                    doc_id="same",
+                    heading_path=parent + ("1.1 命中",),
+                    char_start=100,
+                ),
+                _chunk(
+                    sibling_id,
+                    f"{sibling_id} 相邻",
+                    doc_name="same.md",
+                    doc_id="same",
+                    heading_path=parent + ("1.2 相邻",),
+                    char_start=110,
+                ),
+            ]
+        )
+        vectors[f"课程\n父级{group}\n1.1 命中\n{anchor_id} 内容"] = [
+            anchor_score,
+            round((1 - anchor_score**2) ** 0.5, 6),
+        ]
+        vectors[f"课程\n父级{group}\n1.2 相邻\n{sibling_id} 相邻"] = [
+            sibling_score,
+            round((1 - sibling_score**2) ** 0.5, 6),
+        ]
+
+    embeddings = _StubEmbeddings(vectors)
+    index_path = tmp_path / "dedup-parents.json"
+    build_json_index(chunks, embeddings, index_path)
+
+    results = JsonKnowledgeRetriever(index_path, embeddings).search("命中探针", top_k=5)
+
+    by_id = {item.chunk.chunk_id: item.chunk for item in results}
+    assert set(by_id) == {"a1", "a2", "乙-1", "丙-1", "丁-1"}
+    assert "a3 补充" in by_id["a1"].text
+    assert by_id["a2"].heading_path == parent_a + ("1.2 第二项",)
+    assert by_id["a2"].text == "a2 内容"
+    assert "乙-2 相邻" in by_id["乙-1"].text
+    assert "丙-2 相邻" in by_id["丙-1"].text
+    assert "丁-2 相邻" in by_id["丁-1"].text
+
+
+def test_borrowed_parent_siblings_do_not_suppress_independent_hits(
+    tmp_path: Path,
+) -> None:
+    parent = ("课程", "核心组成")
+    chunks = [
+        _chunk(
+            "part-1",
+            "第一项内容",
+            doc_name="lesson.md",
+            doc_id="lesson",
+            heading_path=parent + ("1.1 第一项",),
+            char_start=0,
+        ),
+        _chunk(
+            "part-2",
+            "第二项内容",
+            doc_name="lesson.md",
+            doc_id="lesson",
+            heading_path=parent + ("1.2 第二项",),
+            char_start=10,
+        ),
+        _chunk(
+            "part-3",
+            "第三项内容",
+            doc_name="lesson.md",
+            doc_id="lesson",
+            heading_path=parent + ("1.3 第三项",),
+            char_start=20,
+        ),
+        _chunk(
+            "part-4",
+            "第四项内容",
+            doc_name="lesson.md",
+            doc_id="lesson",
+            heading_path=parent + ("1.4 第四项",),
+            char_start=30,
+        ),
+    ]
+    embeddings = _StubEmbeddings(
+        {
+            "命中探针": [1.0, 0.0],
+            "课程\n核心组成\n1.1 第一项\n第一项内容": [0.8, 0.6],
+            "课程\n核心组成\n1.2 第二项\n第二项内容": [1.0, 0.0],
+            "课程\n核心组成\n1.3 第三项\n第三项内容": [0.95, 0.31225],
+            "课程\n核心组成\n1.4 第四项\n第四项内容": [0.7, 0.714143],
+        }
+    )
+    index_path = tmp_path / "borrowed-siblings.json"
+    build_json_index(chunks, embeddings, index_path)
+
+    results = JsonKnowledgeRetriever(index_path, embeddings).search("命中探针", top_k=3)
+
+    assert [item.chunk.chunk_id for item in results] == ["part-2", "part-3", "part-1"]
+    assert "第三项内容" in results[0].chunk.text
+    assert results[1].chunk.heading_path == parent + ("1.3 第三项",)
+    assert results[1].chunk.text == "第三项内容"
+    assert results[2].chunk.heading_path == parent + ("1.1 第一项",)
