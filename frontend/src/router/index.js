@@ -68,7 +68,7 @@ const router = createRouter({
 
 router.beforeEach(async (to, _from, next) => {
   NProgress.start()
-  document.title = (to.meta?.title ? `${to.meta.title} · ` : '') + '码帮主学院'
+  document.title = (to.meta?.title ? `${to.meta.title} · ` : '') + '星枢学院 · NexusAI'
 
   const userStore = useUserStore()
   const hasToken = getToken()

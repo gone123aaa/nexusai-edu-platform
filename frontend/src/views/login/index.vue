@@ -4,7 +4,7 @@
       <el-icon><Back /></el-icon> 返回首页
     </router-link>
     <div class="login-brand">
-      <span>码帮主学院</span>
+      <span>星枢学院 · NexusAI</span>
       <h1>连接进阶的每一步</h1>
       <p>所有课程 · 我的学习 · 个人中心</p>
     </div>

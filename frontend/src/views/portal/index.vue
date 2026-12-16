@@ -128,7 +128,7 @@
         </div>
         <div class="about-copy">
           <h2 id="about-title">连接工程，服务成长</h2>
-          <p>从技术基础到项目实践，码帮主学院把课程、学习进度和个人档案汇集在一起，方便你持续学习。</p>
+          <p>从技术基础到项目实践，星枢学院把课程、学习进度和个人档案汇集在一起，方便你持续学习。</p>
           <router-link to="/courses">
             进入课程广场 <el-icon aria-hidden="true"><TopRight /></el-icon>
           </router-link>
@@ -145,7 +145,7 @@
 
     <footer class="portal-footer">
       <div class="section-wrap">
-        <strong>码帮主学院</strong>
+        <strong>星枢学院 · NexusAI</strong>
         <p>让每一次技术学习更有方向</p>
         <nav aria-label="页脚导航">
           <router-link to="/courses">所有课程</router-link>

@@ -2,9 +2,8 @@
   <div class="admin-login">
     <div class="login-card">
       <div class="login-brand">
-        <span class="brand-mark" aria-hidden="true">码</span>
         <div>
-          <h1>码帮智后台管理</h1>
+          <h1>星枢管理台</h1>
           <p>管理员 / 助教 / 营销客服统一入口</p>
         </div>
       </div>
@@ -123,26 +122,12 @@ async function handleSubmit() {
   box-shadow: 0 8px 30px rgb(31 30 28 / 6%);
 }
 .login-brand {
-  display: flex;
-  align-items: center;
-  gap: 14px;
   margin-bottom: 28px;
-}
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  flex: none;
-  border-radius: 12px;
-  background: #2f6feb;
-  color: #fff;
-  font-size: 22px;
-  font-weight: 600;
 }
 .login-brand h1 {
   margin: 0;
-  font-size: 20px;
+  font-size: 22px;
+  letter-spacing: .04em;
   line-height: 1.3;
 }
 .login-brand p {
