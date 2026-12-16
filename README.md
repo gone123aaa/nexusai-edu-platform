@@ -1,4 +1,4 @@
-# 码帮智 · 教育智能体平台
+# 星枢学院 · NexusAI（教育智能体平台）
 
 面向编程课教培场景的多智能体平台，覆盖「售前咨询 → 课后答疑 → 自主练习 / 章节考试 → 学情分析」，并提供后台管理端。后端采用 DDD 限界上下文 + Ports & Adapters 模块化单体（FastAPI），前端采用 Vue 3 + Vite + Element Plus。
 
@@ -36,16 +36,3 @@ powershell -ExecutionPolicy Bypass -File scripts/check.ps1
 # 仅改后端时可跳过前端检查
 powershell -ExecutionPolicy Bypass -File scripts/check.ps1 -SkipFrontend
 ```
-
-## 必读文档
-
-| 文档 | 说明 |
-|---|---|
-| [AGENTS.md](AGENTS.md) | 全体组员的编程 Agent 共用规范（必读） |
-| [docs/decisions.md](docs/decisions.md) | 需求冲突裁决与工程约定（最高优先级） |
-| [docs/architecture.md](docs/architecture.md) | 目录、分层、依赖规则、端口签名、数据表与接口总览 |
-| [docs/team/ownership.md](docs/team/ownership.md) | 文件归属表（只改自己归属的文件） |
-| [docs/team/git-workflow.md](docs/team/git-workflow.md) | Git 分支、rebase、冲突处理与 PR 操作手册 |
-| [docs/contracts/README.md](docs/contracts/README.md) | API 契约与端口契约目录说明 |
-| [docs/码帮智 · 教育智能体平台需求规格说明书.md](docs/码帮智 · 教育智能体平台需求规格说明书.md) | 业务需求与验收口径（FR / ACC） |
-| [docs/分组项目规划.md](docs/分组项目规划.md) | 6 人分工与 10 天计划 |
