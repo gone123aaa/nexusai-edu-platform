@@ -89,7 +89,7 @@ const adminRouter = createRouter({
 })
 
 adminRouter.beforeEach(async (to) => {
-  document.title = (to.meta?.title ? `${to.meta.title} · ` : '') + '码帮智后台管理'
+  document.title = (to.meta?.title ? `${to.meta.title} · ` : '') + '星枢管理台'
 
   const store = useAdminStore()
   const hasToken = getAdminToken()

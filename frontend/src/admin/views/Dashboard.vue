@@ -2,8 +2,7 @@
   <div class="admin-layout">
     <aside class="admin-sidebar">
       <div class="sidebar-brand">
-        <span class="brand-mark" aria-hidden="true">码</span>
-        <span>码帮智管理台</span>
+        <span>星枢管理台</span>
       </div>
       <el-menu
         :default-active="route.name"
@@ -95,21 +94,12 @@ async function handleLogout() {
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
   height: 61px;
-  padding: 0 18px;
-  font-size: 15px;
+  padding: 0 20px;
+  font-size: 16px;
   font-weight: 600;
+  letter-spacing: .08em;
   border-bottom: 1px solid #ffffff14;
-}
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: #2f6feb;
-  font-size: 15px;
 }
 .sidebar-menu {
   flex: 1;

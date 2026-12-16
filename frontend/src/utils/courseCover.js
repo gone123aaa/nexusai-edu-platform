@@ -266,7 +266,7 @@ export function generateCourseCoverDataUri(course = {}) {
   if (parentTitle) metaParts.push(parentTitle)
   if (childTitle && childTitle !== badge) metaParts.push(childTitle)
   if (lessonNum > 0) metaParts.push(`${lessonNum} 课时`)
-  const metaText = metaParts.join(' · ') || '码帮主学院 · 体系课程'
+  const metaText = metaParts.join(' · ') || '星枢学院 · 体系课程'
 
   const titleStartY = headingLines.length === 1 ? 228 : 206
   const titleSvg = headingLines

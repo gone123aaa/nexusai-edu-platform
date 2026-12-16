@@ -4,9 +4,18 @@
     :class="{ 'is-transparent': transparent, 'is-frosted': transparent && frosted }"
   >
     <div class="nav-wrap">
-      <router-link class="brand" to="/">
+      <router-link class="brand" to="/" aria-label="星枢学院 · NexusAI 首页">
         <img class="brand-logo" :src="brandLogo" alt="">
-        <span>码帮主学院</span>
+        <span class="brand-divider" aria-hidden="true" />
+        <span class="brand-wordmark">
+          <span class="brand-cn">星枢学院</span>
+          <span class="brand-en">
+            <svg class="brand-spark" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+              <path d="M6 0.5L7.35 4.65L11.5 6L7.35 7.35L6 11.5L4.65 7.35L0.5 6L4.65 4.65Z" />
+            </svg>
+            NEXUS AI
+          </span>
+        </span>
       </router-link>
       <nav class="main-nav" aria-label="主导航">
         <router-link
@@ -126,9 +135,6 @@ async function handleLogout() {
   gap: 10px;
   font-family: var(--claude-sans);
   justify-self: start;
-  font-size: 19px;
-  font-weight: 500;
-  letter-spacing: 2.5px;
   white-space: nowrap;
 }
 
@@ -138,6 +144,51 @@ async function handleLogout() {
   height: 34px;
   object-fit: contain;
   display: block;
+}
+
+.brand-divider {
+  flex: none;
+  width: 1px;
+  height: 22px;
+  background: currentColor;
+  opacity: .22;
+}
+
+.brand-wordmark {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  line-height: 1;
+}
+
+.brand-cn {
+  font-size: 16.5px;
+  font-weight: 600;
+  letter-spacing: .16em;
+  line-height: 1.1;
+}
+
+.brand-en {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .24em;
+  opacity: .76;
+  line-height: 1;
+}
+
+.brand-spark {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  color: var(--claude-accent);
+}
+
+.is-transparent:not(.is-frosted) .brand-spark {
+  color: #f4b898;
 }
 
 .main-nav {
@@ -258,8 +309,12 @@ async function handleLogout() {
 }
 
 @media (max-width: 480px) {
-  .brand { font-size: 17px; letter-spacing: 1px; gap: 8px; }
+  .brand { gap: 7px; }
   .brand-logo { width: 28px; height: 28px; }
+  .brand-divider { height: 18px; }
+  .brand-cn { font-size: 14.5px; letter-spacing: .1em; }
+  .brand-en { font-size: 8px; letter-spacing: .18em; }
+  .brand-spark { width: 7px; height: 7px; }
   .nickname { max-width: 72px; }
 }
 
