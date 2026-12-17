@@ -116,8 +116,8 @@ class PracticeRepository(Protocol):
     ) -> list[Question]:
         """复用 status=active 且 origin=practice 的历史题，返回前需打乱顺序（D-09）。"""
 
-    def list_course_question_stems(self, course_id: str, limit: int) -> list[str]:
-        """取某课程最近若干道题的题干（按创建时间倒序），供出题去重复使用。"""
+    def list_course_question_stems(self, student_id: str, course_id: str, limit: int) -> list[str]:
+        """取某学员在某课程下最近做过的若干道题干（按会话时间倒序），供出题去重复使用。"""
 
     def create_session(
         self, session: PracticeSession, questions: list[Question]

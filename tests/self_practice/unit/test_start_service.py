@@ -258,7 +258,7 @@ class TestChapterExam:
         assert gen.generate_chapter_calls == 1
 
     def test_passes_history_stems_for_dedup(self) -> None:
-        """去重复：本课程历史题干被取出并传入出题端口作负向约束。"""
+        """去重复：按当前学员 + 课程取历史题干并传入出题端口作负向约束。"""
         repo = FakePracticeRepository()
         repo.course_stems = ["历史 seq2seq 题", "历史 Transformer 题"]
         gen = FakeQuestionGenerationPort([make_question("q1")])
@@ -266,12 +266,13 @@ class TestChapterExam:
             videos=[make_video("1", summary="知识点")], generation=gen, repo=repo
         ).chapter_exam(TOKEN, STUDENT, COURSE)
         assert gen.last_history_stems == ["历史 seq2seq 题", "历史 Transformer 题"]
+        assert repo.last_stems_query == (STUDENT, COURSE, 50)
 
     def test_history_query_failure_degrades_without_error(self) -> None:
         """历史题干查询失败非致命：退回无约束出题，考试正常创建。"""
         repo = FakePracticeRepository()
 
-        def boom(course_id, limit):
+        def boom(student_id, course_id, limit):
             raise RuntimeError("db down")
 
         repo.list_course_question_stems = boom  # type: ignore[method-assign]

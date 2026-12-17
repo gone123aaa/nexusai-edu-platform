@@ -106,16 +106,37 @@ class SqlPracticeRepository:
         random.shuffle(rows)
         return [_to_question(row) for row in rows[:limit]]
 
-    def list_course_question_stems(self, course_id: str, limit: int) -> list[str]:
+    def list_course_question_stems(self, student_id: str, course_id: str, limit: int) -> list[str]:
         rows = list(
             self._session.scalars(
                 select(PracticeQuestion.content)
-                .where(PracticeQuestion.course_id == course_id)
-                .order_by(PracticeQuestion.created_at.desc())
-                .limit(limit)
+                .join(
+                    PracticeSessionQuestion,
+                    PracticeSessionQuestion.question_id == PracticeQuestion.question_id,
+                )
+                .join(
+                    SessionRow,
+                    SessionRow.practice_id == PracticeSessionQuestion.practice_id,
+                )
+                .where(
+                    SessionRow.student_id == student_id,
+                    SessionRow.course_id == course_id,
+                )
+                .order_by(SessionRow.started_at.desc(), PracticeSessionQuestion.sort_order.desc())
+                .limit(limit * 2)
             ).all()
         )
-        return [str(row["stem"]).strip() for row in rows if row.get("stem")][:limit]
+        stems: list[str] = []
+        seen: set[str] = set()
+        for row in rows:
+            stem = str(row.get("stem") or "").strip() if isinstance(row, dict) else ""
+            if not stem or stem in seen:
+                continue
+            seen.add(stem)
+            stems.append(stem)
+            if len(stems) >= limit:
+                break
+        return stems
 
     def create_session(
         self, session: PracticeSession, questions: list[Question]

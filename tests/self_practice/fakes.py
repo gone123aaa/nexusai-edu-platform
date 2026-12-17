@@ -107,7 +107,8 @@ class FakePracticeRepository:
     ) -> list[Question]:
         return [q for q in self.questions if q.type is qtype][:limit]
 
-    def list_course_question_stems(self, course_id: str, limit: int) -> list[str]:
+    def list_course_question_stems(self, student_id: str, course_id: str, limit: int) -> list[str]:
+        self.last_stems_query = (student_id, course_id, limit)
         return list(getattr(self, "course_stems", []))[:limit]
 
     def create_session(

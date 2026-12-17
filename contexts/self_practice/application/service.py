@@ -267,10 +267,10 @@ class PracticeService:
         if not with_summary:
             raise BadRequestError("该课程暂无可考内容", code=ErrorCode.EXAM_NO_CONTENT)
 
-        # 去重复：取本课程历史题干注入出题 prompt 作负向约束，避免同素材多次
-        # 出题趋同（同题干/同选项）。非致命：查询失败则退回无约束出题。
+        # 去重复：取当前学员在本课程下的历史题干注入出题 prompt 作负向约束，
+        # 既避免本人重复刷原题，又不让其他学员耗尽本课程核心考点。非致命：查询失败则退回无约束出题。
         try:
-            history_stems = self._repo.list_course_question_stems(course_id, 50)
+            history_stems = self._repo.list_course_question_stems(student_id, course_id, 50)
         except Exception:
             _logger.warning("查询历史题干失败，跳过去重复：course_id=%s", course_id)
             history_stems = []
