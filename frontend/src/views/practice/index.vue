@@ -76,7 +76,7 @@
 
           <p v-if="videos.length" class="selection-hint">
             <el-icon><InfoFilled /></el-icon>
-            知识点须按顺序连续选择，跳选不予选中
+            可从任意小节开始，知识点须连续选择，跳选不予选中
           </p>
           <template v-if="videos.length">
             <el-checkbox-group :key="groupKey" :model-value="selected" class="video-list" @change="onSelectionChange">
@@ -156,6 +156,12 @@ import { resolveCourseCover } from '@/constants/subjects'
 import ProgressModal from './components/ProgressModal.vue'
 import GenerateErrorModal from './components/GenerateErrorModal.vue'
 import { GENERATE_BUSY_MESSAGE, hasQuestions, resolveErrorMessage } from './components/generateError'
+import {
+  applySelectionChange,
+  isVideoLocked,
+  isVideoNext,
+  selectedBounds
+} from './components/selectionRange'
 
 const route = useRoute()
 const router = useRouter()
@@ -187,9 +193,10 @@ const diffMinutes = computed(() => {
 })
 const canStart = computed(() => Boolean(courseId.value) && selected.value.length > 0 && !outOfRange.value)
 
-// 按序连续选择的视觉状态（后端 FR-010 强制，前端只做可视化，不放开跳选）：
-// selected 始终是自 0 起的连续段，下标 index < selected.length 为已选，
-// index === selected.length 为「下一节」（高亮可点），再之后为锁定置灰。
+// 连续选择的视觉状态（后端 FR-010 强制，前端同步可视化）：
+// 未选时所有小节解锁，可从任意小节开始；已选后仅已选连续区间及紧邻左右端点可操作，其余锁定置灰。
+const videoOrder = computed(() => videos.value.map((v) => v.videoId))
+const currentBounds = computed(() => selectedBounds(videoOrder.value, selected.value))
 const selectionPercent = computed(() =>
   videos.value.length ? Math.round((selected.value.length / videos.value.length) * 100) : 0
 )
@@ -206,53 +213,21 @@ function toggleSelectAll() {
 }
 
 function isLocked(index) {
-  return index > selected.value.length
+  return isVideoLocked(index, currentBounds.value)
 }
 function isNext(index) {
-  return index === selected.value.length && !selected.value.includes(videos.value[index]?.videoId)
+  return isVideoNext(index, currentBounds.value)
 }
 
-// SRS FR-010：知识点按列表（后端已按 sort 排序）下标连续选择，每次只选一条，不能跳选。
+// SRS FR-010：可从任意小节开始，按列表下标连续扩展/从首尾收缩，不能跳选。
 function onSelectionChange(next) {
-  const list = Array.isArray(next) ? next : []
-  const order = videos.value.map((v) => v.videoId)
-  const prev = selected.value
-  const was = new Set(prev)
-  const is = new Set(list)
-  const added = list.filter((id) => !was.has(id))
-  const removed = prev.filter((id) => !is.has(id))
-
-  // 新增：只允许紧邻当前连续段的下一条（区间左右端点相邻），跳选拒绝并回弹
-  if (added.length) {
-    const idx = order.indexOf(added[0])
-    const prevIdx = prev.map((id) => order.indexOf(id)).filter((i) => i >= 0)
-    const canAdd = idx >= 0 && (
-      prevIdx.length === 0 ||
-      prevIdx.some((i) => i === idx - 1 || i === idx + 1)
-    )
-    if (!canAdd) {
-      groupKey.value += 1
-      ElMessage.warning('知识点必须连续选择，请先选择相邻的知识点')
-      return
-    }
-    selected.value = [...prev, added[0]]
+  const result = applySelectionChange(videoOrder.value, selected.value, next)
+  if (result.rejected) {
+    groupKey.value += 1
+    if (result.reason) ElMessage.warning(result.reason)
     return
   }
-
-  // 取消：收缩为连续段（从最小下标起连续的部分），避免留下空洞
-  if (removed.length) {
-    const kept = [
-      ...new Set(list.map((id) => order.indexOf(id)).filter((i) => i >= 0)),
-    ].sort((a, b) => a - b)
-    const contiguous = []
-    for (let i = 0; i < kept.length && kept[i] === kept[0] + i; i += 1) {
-      contiguous.push(order[kept[i]])
-    }
-    selected.value = contiguous
-    return
-  }
-
-  selected.value = list
+  selected.value = result.selected
 }
 
 // 每个知识点右侧时长只显示整数（四舍五入）；累计时长仍用精确 durationSeconds 计算。

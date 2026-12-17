@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, Header, Path, Query
 from fastapi.responses import StreamingResponse
 
 from contexts.teaching_assistant.application.services import (
@@ -45,6 +45,7 @@ _PageSize = Annotated[int, Query(alias="pageSize", ge=1, le=100)]
 @router.post("/ask")
 def ask(
     request: AskRequest,
+    mbz_token: Annotated[str, Header(alias="X-Mbz-Token")] = "",
     student: StudentIdentity = Depends(current_student),
     service: TeachingService = Depends(get_teaching_service),
 ) -> StreamingResponse:
@@ -53,6 +54,11 @@ def ask(
             student_id=student.student_id,
             conversation_id=request.conversation_id,
             question=request.question,
+            scope=request.scope,
+            course_id=request.course_id,
+            video_id=request.video_id,
+            video_title=request.video_title,
+            student_token=mbz_token or None,
         )
     except ConversationNotFoundError as exc:
         raise NotFoundError("会话不存在") from exc

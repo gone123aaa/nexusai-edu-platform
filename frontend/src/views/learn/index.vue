@@ -11,7 +11,13 @@
           <h1 class="course-title">{{ courseTitle }}</h1>
         </div>
         <div class="topbar-actions">
-          <el-button class="accent-btn" size="small" @click="router.push('/chat')">智能助教</el-button>
+          <el-button
+            class="accent-btn"
+            size="small"
+            @click="rightPanelTab = rightPanelTab === 'tutor' ? 'catalog' : 'tutor'"
+          >
+            {{ rightPanelTab === 'tutor' ? '返回目录' : '智能助教' }}
+          </el-button>
           <el-button
             size="small"
             @click="router.push({ path: '/practice', query: { courseId } })"
@@ -315,43 +321,75 @@
           </article>
         </div>
 
-        <aside class="playlist-column" aria-label="课程章节目录">
-          <div class="playlist-head">
-            <strong>课程目录</strong>
-            <span class="playlist-count">共 {{ videos.length }} 节</span>
+        <aside
+          class="playlist-column"
+          :class="{ 'is-tutor': rightPanelTab === 'tutor' }"
+          aria-label="课程目录与智能助教"
+        >
+          <div class="right-panel-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              class="panel-tab"
+              :aria-selected="rightPanelTab === 'catalog'"
+              :class="{ 'is-active': rightPanelTab === 'catalog' }"
+              @click="rightPanelTab = 'catalog'"
+            >
+              <span>课程目录</span>
+              <span class="tab-count">{{ videos.length }}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="panel-tab"
+              :aria-selected="rightPanelTab === 'tutor'"
+              :class="{ 'is-active': rightPanelTab === 'tutor' }"
+              @click="rightPanelTab = 'tutor'"
+            >
+              <span>智能助教</span>
+              <span class="tab-badge">边看边问</span>
+            </button>
           </div>
 
-          <div v-if="!loading && !videos.length" class="playlist-empty">
-            暂无可播放的视频章节
-          </div>
+          <div v-show="rightPanelTab === 'catalog'" class="catalog-pane">
+            <div v-if="!loading && !videos.length" class="playlist-empty">
+              暂无可播放的视频章节
+            </div>
 
-          <div v-else class="playlist-scroll">
-            <div v-for="(group, gIdx) in chapterGroups" :key="group.chapterId" class="chapter-group">
-              <div v-if="chapterGroups.length > 1" class="chapter-title">
-                第 {{ gIdx + 1 }} 章（{{ group.items.length }} 节）
-              </div>
-              <button
-                v-for="video in group.items"
-                :key="video.id"
-                type="button"
-                class="video-row"
-                :class="{ 'is-active': activeVideo && activeVideo.id === video.id }"
-                @click="selectVideo(video)"
-              >
-                <span class="row-index">{{ video._index }}</span>
-                <span class="row-main">
-                  <span class="row-title">{{ video.title }}</span>
-                  <span class="row-sub">
-                    <span>{{ formatVideoDuration(video.duration) }}</span>
-                    <span v-if="effectiveVideoProgress(video) >= 80" class="row-done">已完成</span>
-                    <span v-else-if="effectiveVideoProgress(video) > 0">
-                      {{ formatProgress(effectiveVideoProgress(video)) }}%
+            <div v-else class="playlist-scroll">
+              <div v-for="(group, gIdx) in chapterGroups" :key="group.chapterId" class="chapter-group">
+                <div v-if="chapterGroups.length > 1" class="chapter-title">
+                  第 {{ gIdx + 1 }} 章（{{ group.items.length }} 节）
+                </div>
+                <button
+                  v-for="video in group.items"
+                  :key="video.id"
+                  type="button"
+                  class="video-row"
+                  :class="{ 'is-active': activeVideo && activeVideo.id === video.id }"
+                  @click="selectVideo(video)"
+                >
+                  <span class="row-index">{{ video._index }}</span>
+                  <span class="row-main">
+                    <span class="row-title">{{ video.title }}</span>
+                    <span class="row-sub">
+                      <span>{{ formatVideoDuration(video.duration) }}</span>
+                      <span v-if="effectiveVideoProgress(video) >= 80" class="row-done">已完成</span>
+                      <span v-else-if="effectiveVideoProgress(video) > 0">
+                        {{ formatProgress(effectiveVideoProgress(video)) }}%
+                      </span>
                     </span>
                   </span>
-                </span>
-              </button>
+                </button>
+              </div>
             </div>
           </div>
+
+          <video-tutor-panel
+            v-show="rightPanelTab === 'tutor'"
+            :course-id="courseId"
+            :video="activeVideo"
+          />
         </aside>
       </section>
     </main>
@@ -365,6 +403,7 @@ import { ElMessage } from 'element-plus'
 import { ArrowLeft, FullScreen, Microphone, Mute, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import SiteHeader from '@/components/SiteHeader.vue'
 import DanmakuOverlay from './components/DanmakuOverlay.vue'
+import VideoTutorPanel from './components/VideoTutorPanel.vue'
 import { getFrontVideoList, getPlayAuth, getUsersCourseList } from '@/api/mbz'
 import {
   getCourseProgress,
@@ -410,6 +449,7 @@ const videoStatusText = ref('请选择右侧章节视频开始学习')
 const playbackRate = ref(1)
 const autoAdvance = ref(true)
 const activeNoteTab = ref('summary')
+const rightPanelTab = ref('catalog')
 const videoRef = ref(null)
 const canvasRef = ref(null)
 const stageRef = ref(null)
@@ -1679,18 +1719,62 @@ onBeforeUnmount(() => {
   position: sticky;
   top: 76px;
 }
-.playlist-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 16px;
+.playlist-column.is-tutor {
+  height: max(500px, calc(100dvh - 140px));
+}
+.right-panel-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   border-bottom: 1px solid var(--claude-border);
   background: var(--claude-surface);
-  font-size: 14px;
+  flex-shrink: 0;
 }
-.playlist-count {
-  font-size: 12px;
+.panel-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
   color: var(--claude-muted);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+.panel-tab:hover {
+  color: var(--claude-ink);
+}
+.panel-tab.is-active {
+  color: #2563eb;
+  border-bottom-color: #2563eb;
+  background: var(--claude-card);
+  font-weight: 600;
+}
+.tab-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--claude-surface);
+  color: var(--claude-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.tab-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 11px;
+  font-weight: 500;
+}
+.catalog-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 .playlist-empty {
   padding: 36px 16px;
@@ -1795,6 +1879,10 @@ onBeforeUnmount(() => {
   .playlist-column {
     position: static;
     max-height: 420px;
+  }
+  .playlist-column.is-tutor {
+    height: 520px;
+    max-height: 520px;
   }
   .lesson-detail {
     padding: 16px;

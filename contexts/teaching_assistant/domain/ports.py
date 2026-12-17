@@ -5,11 +5,21 @@ from contexts.teaching_assistant.domain.models import (
     ConversationMessagesPage,
     ConversationSummaryPage,
     RetrievedChunk,
+    VideoContext,
 )
 
 
 class KnowledgeRetrieverPort(Protocol):
     def search(self, query: str, top_k: int) -> list[RetrievedChunk]: ...
+
+
+class VideoContentPort(Protocol):
+    def get_video_context(
+        self,
+        token: str,
+        course_id: str,
+        video_id: str,
+    ) -> VideoContext | None: ...
 
 
 class ConversationLogRepository(Protocol):

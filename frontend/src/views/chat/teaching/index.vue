@@ -182,7 +182,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ChatLineSquare, Delete, Plus } from '@element-plus/icons-vue'
 import { getToken, removeToken } from '@/utils/auth'
@@ -194,6 +194,7 @@ import {
 import ChatPanel from '../components/ChatPanel.vue'
 import { useChatStream } from '../components/useChatStream.js'
 
+const route = useRoute()
 const router = useRouter()
 const conversations = ref([])
 const conversationLoading = ref(false)
@@ -433,7 +434,16 @@ function formatHeadingPath(path) {
   return Array.isArray(path) ? path.join(' > ') : path || '-'
 }
 
-onMounted(() => loadConversations())
+onMounted(async () => {
+  await loadConversations()
+  const initialConversationId = String(route.query.conversationId || '').trim()
+  if (initialConversationId && getToken()) {
+    const matched = conversations.value.find(
+      (item) => item.conversationId === initialConversationId
+    )
+    await selectConversation(matched || { conversationId: initialConversationId })
+  }
+})
 onBeforeUnmount(() => abort())
 </script>
 

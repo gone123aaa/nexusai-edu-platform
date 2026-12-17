@@ -6,12 +6,14 @@ from sqlalchemy.orm import Session
 
 from contexts.teaching_assistant.application.services import TeachingService
 from contexts.teaching_assistant.infrastructure.json_index import JsonKnowledgeRetriever
+from contexts.teaching_assistant.infrastructure.mbz_video_adapter import MbzVideoContextAdapter
 from contexts.teaching_assistant.infrastructure.repositories import (
     SqlAlchemyConversationRepository,
 )
 from shared.infrastructure.config import Settings, get_settings
 from shared.infrastructure.db.session import get_session
 from shared.infrastructure.embeddings import get_embeddings
+from shared.infrastructure.external.mbz_client import MbzClient
 from shared.infrastructure.knowledge import resolve_index_path
 from shared.infrastructure.llm.factory import get_llm
 from shared.infrastructure.memory.port import MemoryPort
@@ -49,4 +51,5 @@ def get_teaching_service(
         system_prompt=_load_system_prompt(),
         top_k=settings.teaching_top_k,
         score_threshold=settings.teaching_score_threshold,
+        video_provider=MbzVideoContextAdapter(MbzClient.from_settings(settings)),
     )

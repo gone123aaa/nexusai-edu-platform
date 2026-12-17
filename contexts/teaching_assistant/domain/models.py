@@ -38,6 +38,17 @@ class RetrievedChunk:
 
 
 @dataclass(frozen=True, slots=True)
+class VideoContext:
+    """Authoritative metadata and transcript/summary of the video a student is watching."""
+
+    course_id: str
+    video_id: str
+    title: str
+    summary: str = ""
+    course_document: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class SourceItem:
     """A source returned in the public teaching SSE contract."""
 
