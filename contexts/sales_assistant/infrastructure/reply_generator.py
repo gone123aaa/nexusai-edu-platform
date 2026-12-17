@@ -51,6 +51,8 @@ def _facts_json(facts: ChatFacts) -> str:
 
 def _facts_payload(facts: ChatFacts) -> dict[str, Any]:
     return {
+        "intent": facts.intent.value,
+        "leadCaptured": facts.state.lead_captured,
         "message": facts.message,
         "subject": _subject_payload(facts.selection),
         "courses": [

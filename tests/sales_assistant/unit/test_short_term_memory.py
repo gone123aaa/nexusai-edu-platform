@@ -68,6 +68,7 @@ def test_state_store_roundtrip_is_json_serializable() -> None:
         recent_turns=(ChatTurn("user", "有哪些课"), ChatTurn("assistant", "推荐这门课")),
         recent_user_messages=("有哪些课",),
         last_courses=(CourseCard("c1", "示例课程", 60, "简介"),),
+        lead_captured=True,
     )
 
     store.save(state)
@@ -75,9 +76,26 @@ def test_state_store_roundtrip_is_json_serializable() -> None:
     raw = memory.get("sales_assistant:state:c1")
     assert isinstance(raw, dict)
     json.dumps(raw, ensure_ascii=False)
+    assert raw["leadCaptured"] is True
     loaded = store.load("c1")
     assert loaded.parent_id == "1"
     assert loaded.child_id == "11"
     assert loaded.last_intent is Intent.COURSE_INTRO
     assert loaded.recent_turns == state.recent_turns
     assert loaded.last_courses == state.last_courses
+    assert loaded.lead_captured is True
+
+
+def test_state_store_decodes_legacy_payload_without_lead_captured() -> None:
+    memory = InMemoryStore()
+    memory.set(
+        "sales_assistant:state:legacy",
+        {"conversationId": "legacy", "parentId": "1", "childId": None},
+        ttl_seconds=60,
+    )
+    store = MemoryConversationStateStore(memory)
+
+    loaded = store.load("legacy")
+
+    assert loaded.parent_id == "1"
+    assert loaded.lead_captured is False

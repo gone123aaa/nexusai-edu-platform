@@ -153,6 +153,7 @@ class ConversationState:
     recent_user_messages: tuple[str, ...] = field(default_factory=tuple)
     recent_turns: tuple[ChatTurn, ...] = field(default_factory=tuple)
     last_courses: tuple[CourseCard, ...] = field(default_factory=tuple)
+    lead_captured: bool = False
 
 
 @dataclass(frozen=True)

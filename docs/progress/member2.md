@@ -96,6 +96,12 @@
 - `prompts/faq.md`：去掉「2–3 句」硬压缩，改为按命中内容自然完整作答（单点简洁、多项要点逐项交代，仍纯文本、不编造、不提内部字眼）。
 - 测试：`tests/sales_assistant/unit/` 新增/更新 3 个用例，模块 **137 passed**。
 
+### 留资引导增强与落库保障（feat/sales_assistant-lead-guidance，2026-12-17）
+
+- 后端：`ConversationState` 新增 `lead_captured`（兼容旧 JSON 状态），`ChatFacts` 透传 `intent` / `leadCaptured`；优化 `prompts/faq.md`、`prompts/course_intro.md` 与 `FAQ_NO_CONFIDENCE` 兜底话术（保持 `prompts/intent.md` 不变）；`SalesChatService` 对混合问句中的有效手机号/微信号同步落库线索并标记 `vip_reported=True`。
+- 前端：`frontend/src/views/chat/sales/index.vue` 接入 `done.leadCaptured`，为未留资的高意向/课程推荐/多轮回复提供轻量内联留资表单（手机号/微信号格式校验，复用 `POST /api/v1/sales/chat` 落库），留资成功后展示已登记徽章并收起引导。
+- 测试与实测：`tests/sales_assistant/` 增至 **151 passed**，全量 `scripts/check.ps1` **CHECK PASSED**（657 passed）；真实 DeepSeek + 本地 BGE-M3 + SQLite 实测 10 次 LLM 调用，确认引导自然、留资后不重复打扰、手机号与微信号（含意向方向）正确落入 `lead` 表。
+
 ## 运行的测试（真实结果）
 
 - `scripts/check.ps1` → **CHECK PASSED**（ruff / pytest 511 / lint-imports 9-0 / frontend lint / frontend build）

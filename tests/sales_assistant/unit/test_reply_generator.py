@@ -114,3 +114,42 @@ def test_faq_prompt_instructs_partial_fact_answering_without_fabrication() -> No
     assert "不要提及" in system_prompt
     assert "2–3 句" not in system_prompt
     assert "完整" in system_prompt or "逐项" in system_prompt
+
+
+def test_reply_generator_passes_intent_and_lead_captured_flag() -> None:
+    llm = FakeLLMAdapter(["回答"])
+    generator = LlmReplyGenerator(llm)
+    facts = ChatFacts(
+        intent=Intent.ENROLLMENT_FAQ,
+        message="怎么报名",
+        state=ConversationState("c1", lead_captured=False),
+        faq_hits=(FaqHit("faq-1", "报名流程", "先交费再报到。", 0.9),),
+    )
+
+    list(generator.stream_reply(facts))
+
+    system_prompt = llm.calls[0][0]["content"]
+    user_payload = llm.calls[0][1]["content"]
+    assert '"intent": "enrollment_faq"' in user_payload
+    assert '"leadCaptured": false' in user_payload
+    assert "手机号" in system_prompt or "微信号" in system_prompt
+    assert "leadCaptured" in system_prompt
+
+
+def test_course_intro_prompt_includes_lead_guidance_and_respects_captured_flag() -> None:
+    llm = FakeLLMAdapter(["推荐回答"])
+    generator = LlmReplyGenerator(llm)
+    facts = ChatFacts(
+        intent=Intent.COURSE_INTRO,
+        message="有哪些课程",
+        state=ConversationState("c1", lead_captured=True),
+        courses=(CourseCard("c1", "示例课程", 88, "课程简介"),),
+    )
+
+    list(generator.stream_reply(facts))
+
+    system_prompt = llm.calls[0][0]["content"]
+    user_payload = llm.calls[0][1]["content"]
+    assert '"leadCaptured": true' in user_payload
+    assert "手机号" in system_prompt or "微信号" in system_prompt
+    assert "leadCaptured" in system_prompt

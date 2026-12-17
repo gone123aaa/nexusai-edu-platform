@@ -62,6 +62,7 @@ def _encode_state(state: ConversationState) -> dict[str, Any]:
             }
             for course in state.last_courses
         ],
+        "leadCaptured": state.lead_captured,
     }
 
 
@@ -95,6 +96,7 @@ def _decode_state(conversation_id: str, data: dict[str, Any]) -> ConversationSta
         recent_user_messages=user_messages,
         recent_turns=turns,
         last_courses=courses,
+        lead_captured=bool(data.get("leadCaptured", False)),
     )
 
 

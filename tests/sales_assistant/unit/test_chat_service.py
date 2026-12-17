@@ -466,3 +466,66 @@ def test_study_faq_retrieves_faq_even_after_subject_is_selected() -> None:
     assert done.courses == ()
     assert harness.catalog.calls == []
     assert harness.faq.calls == [("AI有哪些岗位？哪些前途好？", 3)]
+
+
+def test_lead_captured_persists_in_state_for_follow_up_turns() -> None:
+    hits = [FaqHit("faq-enroll-01", "报名流程", "先交费再报到。", 0.9)]
+    harness = Harness(
+        decision=IntentDecision(Intent.LEAD_CAPTURE),
+        faq_hits=hits,
+        replier=FakeReplier(["报名流程说明"]),
+    )
+
+    first_done = harness.run("我的手机号是 17612345678")[-1]
+    assert first_done.lead_captured is True
+    assert harness.state.state.lead_captured is True
+
+    harness.classifier.decision = IntentDecision(Intent.ENROLLMENT_FAQ)
+    second_done = harness.run("入学流程呢")[-1]
+
+    assert second_done.intent is Intent.ENROLLMENT_FAQ
+    assert second_done.lead_captured is False
+    assert harness.replier.calls[0].state.lead_captured is True
+    assert harness.state.state.lead_captured is True
+
+
+def test_mixed_enrollment_message_with_contact_captures_lead_and_answers_faq() -> None:
+    hits = [FaqHit("faq-enroll-01", "报名流程", "先交费再报到。", 0.9)]
+    harness = Harness(
+        decision=IntentDecision(Intent.ENROLLMENT_FAQ),
+        faq_hits=hits,
+        replier=FakeReplier(["报名流程如下"]),
+        state=ConversationState("c1", parent_id="1"),
+    )
+
+    events = harness.run("怎么报名，我的手机号是 17612345678")
+
+    done = events[-1]
+    assert done.intent is Intent.ENROLLMENT_FAQ
+    assert done.lead_captured is True
+    assert done.sources == tuple(hits)
+    assert len(harness.leads.upserts) == 1
+    draft, conversation_id = harness.leads.upserts[0]
+    assert conversation_id == "c1"
+    assert draft.contact_type is ContactType.PHONE
+    assert draft.contact_value == "17612345678"
+    assert draft.intent_direction == "人工智能"
+    assert len(harness.vip.reported) == 1
+    assert harness.replier.calls[0].state.lead_captured is True
+    assert harness.state.state.lead_captured is True
+
+
+def test_non_lead_message_without_valid_contact_does_not_capture_lead() -> None:
+    hits = [FaqHit("faq-enroll-01", "报名流程", "先交费再报到。", 0.9)]
+    harness = Harness(
+        decision=IntentDecision(Intent.ENROLLMENT_FAQ),
+        faq_hits=hits,
+        replier=FakeReplier(["报名流程如下"]),
+    )
+
+    done = harness.run("2026年怎么报名，电话 12345678901 不行")[-1]
+
+    assert done.lead_captured is False
+    assert harness.leads.upserts == []
+    assert harness.vip.reported == []
+    assert harness.state.state.lead_captured is False

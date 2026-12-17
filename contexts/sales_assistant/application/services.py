@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 
 from contexts.sales_assistant.domain.models import (
     ChatFacts,
+    ContactCandidate,
     ConversationState,
     CourseCard,
     DirectionStep,
@@ -33,16 +34,16 @@ from contexts.sales_assistant.domain.ports import (
 from contexts.sales_assistant.domain.rules import (
     apply_hints,
     build_options,
-    detect_contacts,
     direction_prompt,
+    extract_valid_contacts,
     fallback_text,
     has_invalid_phone_attempt,
+    intent_direction_for,
     next_step,
     remember_assistant_message,
     remember_courses,
     remember_user_message,
     selection_for,
-    validate_contact,
 )
 from shared.common.exception.base import BadRequestError, LLMUnavailableError
 
@@ -139,6 +140,16 @@ class SalesChatService:
         if routed_intent is Intent.DIRECTION_GUIDE and next_step(state) is DirectionStep.READY:
             routed_intent = Intent.COURSE_INTRO
 
+        # Persist any valid phone / WeChat included alongside a regular question
+        # so leads are never dropped when the classifier routes to FAQ or course intro.
+        side_lead_captured = False
+        if routed_intent is not Intent.LEAD_CAPTURE:
+            valid_contacts = extract_valid_contacts(normalized)
+            if valid_contacts:
+                self._capture_contact(conversation_id, tree, state, valid_contacts[0], normalized)
+                state = replace(state, lead_captured=True)
+                side_lead_captured = True
+
         plan = self._route(
             conversation_id,
             tree,
@@ -147,7 +158,13 @@ class SalesChatService:
             routed_intent,
             faq_query=decision.rewritten_query or None,
         )
-        state = replace(state, last_intent=plan.intent)
+        if side_lead_captured:
+            plan.lead_captured = True
+        state = replace(
+            state,
+            last_intent=plan.intent,
+            lead_captured=state.lead_captured or plan.lead_captured,
+        )
         self._state.save(state)
 
         subject = selection_for(tree, state)
@@ -230,11 +247,7 @@ class SalesChatService:
             )
 
         if intent is Intent.LEAD_CAPTURE:
-            contacts = [
-                contact
-                for contact in detect_contacts(message)
-                if validate_contact(contact.contact_type, contact.contact_value)
-            ]
+            contacts = extract_valid_contacts(message)
             if not contacts:
                 if has_invalid_phone_attempt(message):
                     return _Plan(
@@ -248,18 +261,7 @@ class SalesChatService:
                     intent=Intent.LEAD_CAPTURE,
                     fixed_text=fallback_text(FallbackReason.NEED_CONTACT),
                 )
-            contact = contacts[0]
-            selection = selection_for(tree, state)
-            lead = self._leads.upsert(
-                LeadDraft(
-                    contact_type=contact.contact_type,
-                    contact_value=contact.contact_value,
-                    intent_direction=selection.child_title if selection else "",
-                    remark=message,
-                ),
-                conversation_id=conversation_id,
-            )
-            self._vip.report(lead)
+            self._capture_contact(conversation_id, tree, state, contacts[0], message)
             return _Plan(
                 intent=Intent.LEAD_CAPTURE,
                 fixed_text="已经记下你的联系方式，老师会尽快联系你。",
@@ -267,6 +269,25 @@ class SalesChatService:
             )
 
         raise BadRequestError(f"不支持的意图: {intent}")
+
+    def _capture_contact(
+        self,
+        conversation_id: str,
+        tree: SubjectTree,
+        state: ConversationState,
+        contact: ContactCandidate,
+        remark: str,
+    ) -> None:
+        lead = self._leads.upsert(
+            LeadDraft(
+                contact_type=contact.contact_type,
+                contact_value=contact.contact_value,
+                intent_direction=intent_direction_for(tree, state),
+                remark=remark,
+            ),
+            conversation_id=conversation_id,
+        )
+        self._vip.report(lead)
 
     def _finish_turn(
         self,

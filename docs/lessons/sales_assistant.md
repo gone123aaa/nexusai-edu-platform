@@ -55,3 +55,14 @@
 - **实际改动**：泛化修订 `contexts/sales_assistant/infrastructure/prompts/intent.md`（明确平台课程咨询 vs 行业岗位/前景/就业/顾虑的语义边界）与 `contexts/sales_assistant/infrastructure/prompts/faq.md`（明确部分覆盖场景先述已有事实再澄清未覆盖部分），并在 `tests/sales_assistant/unit/` 补齐契约与多轮路由单测。
 - **验证**：`scripts/check.ps1` 全量门禁通过（`pytest` 488 passed、`lint-imports` 9 kept）；真实 DeepSeek + 本地 BGE-M3 复测 11 次：8/8 意图分类全部通过（含已选岗位上下文下的「AI有哪些岗位？哪些前途好？」「AI有哪些岗位」「AI会是泡沫吗」，同义变体「前端和后端有什么区别」「35岁还能转行学编程吗」「包就业吗？」，以及反例「人工智能有哪些课程」「大模型算法开发岗有什么课」），「包就业吗？」连续 3 次回复 3/3 稳定一致。当前状态：已验证通过。
 - **复用候选**：意图分类器与向量检索分工时，必须先在真实索引上测量跨意图分数分布再决定是否短路路由；对存在分数重叠区的场景，应通过清晰语义边界（而非硬编码关键词或简单先查向量）解决。
+
+### 2026-12-17｜营销对话留资引导偏弱及高意向追问缺少留资入口
+
+- **测试反馈**：人工测试在「AI 选课助手」连续询问「怎么报名」「入学流程呢」等高意向问题时，助手仅复述 FAQ 原文，未提示用户可直接发送手机号/微信号由老师对接，前端也无留资快捷入口；自动化单测使用 Fake 生成器，未验证高意向场景下的留资话术与留资后不重复打扰状态。
+- **原因**：① `prompts/faq.md` 与 `prompts/course_intro.md` 缺乏按意图分级的留资引导要求；② `ConversationState` 与 `ChatFacts` 未跟踪并透传 `leadCaptured`，模型无法区分是否已留资；③ `FAQ_NO_CONFIDENCE` 兜底文案未告知直接留联系方式；④ `SalesChatService` 仅在 `intent=lead_capture` 时提取联系方式，混合问句带联系方式时可能漏收；⑤ 前端 `sales/index.vue` 未消费 `done.leadCaptured`，无内联快捷留资交互。
+- **实际改动**：
+  - 后端：`domain/models.py` 增加 `ConversationState.lead_captured`、`infrastructure/state.py` 兼容编解码；`domain/rules.py` 新增 `extract_valid_contacts` / `intent_direction_for` 并强化 `FAQ_NO_CONFIDENCE` 留资指引；`application/services.py` 持久化 `lead_captured` 并在非 `lead_capture` 意图夹带有效手机号/微信号时同步落库线索与 VIP 标记；`infrastructure/reply_generator.py` 透传 `intent` / `leadCaptured`；更新 `prompts/faq.md` 与 `prompts/course_intro.md`（未改动 `prompts/intent.md`，保持原有分类行为）。
+  - 前端：`frontend/src/views/chat/sales/index.vue` 记录会话级 `leadCaptured`，在未留资的高意向/课程推荐/多轮回复下方展示轻量「预约老师 1v1 咨询 / 留联系方式」内联表单（手机号/微信号校验后复用 `POST /api/v1/sales/chat` 落库），留资成功后隐藏引导并展示已登记徽章。
+  - 测试：`tests/sales_assistant/` 新增 9 个单测与 SQLite 集成测试（覆盖状态序列化、兼容旧状态、Prompt 透传、混合消息留资、端到端 `lead` 表落库）。
+- **验证**：`scripts/check.ps1` 全量门禁通过（`ruff`、`pytest` 657 passed、`lint-imports` 9 kept、前端 lint 0 error 与 build）；真实 DeepSeek + 本地 BGE-M3 + SQLite 复测 10 次 LLM 调用：未留资询问「怎么报名」/「大模型应用开发岗有哪些课」均自然引导留手机号/微信；通过快捷表单话术留手机号及混合问句留微信号均正确写入 `lead` 表（`vip_reported=True`、`follow_status='new'`，后者自动带上 `intent_direction='大模型应用开发岗'`）；留资后继续问「入学流程呢」不再重复催留资。当前状态：后端与真实 LLM/DB 链路已验证通过；前端内联交互待页面实际点击复测。
+- **复用候选**：对话式营销引导必须把「已留资状态」纳入会话状态并透传给回复生成器，配合前端快捷入口闭环，才能同时保证高意向转化率与留资后的不打扰体验。

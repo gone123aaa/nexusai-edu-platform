@@ -47,7 +47,8 @@ _FALLBACK_TEXTS: dict[FallbackReason, str] = {
         "可以留个手机号或微信，让老师帮你确认最合适的方向。"
     ),
     FallbackReason.FAQ_NO_CONFIDENCE: (
-        "根据现有资料，我无法可靠回答这个问题，建议直接咨询老师确认。"
+        "根据现有资料，我无法可靠回答这个问题。"
+        "你可以直接在这里留下手机号或微信号，我安排老师尽快联系你确认。"
     ),
     FallbackReason.NEED_CONTACT: "可以留个手机号或微信，我让老师尽快联系你。",
     FallbackReason.UNCLEAR_INTENT: (
@@ -226,6 +227,18 @@ def selection_for(tree: SubjectTree, state: ConversationState) -> SubjectSelecti
     )
 
 
+def intent_direction_for(tree: SubjectTree, state: ConversationState) -> str:
+    """Best-known direction label for lead persistence (child first, then parent)."""
+    selection = selection_for(tree, state)
+    if selection is not None:
+        return selection.child_title
+    if state.parent_id:
+        parent = _root_by_id(tree, state.parent_id)
+        if parent is not None:
+            return parent.title
+    return ""
+
+
 def build_options(tree: SubjectTree, state: ConversationState) -> tuple[SubjectOption, ...]:
     if not state.parent_id:
         return tuple(
@@ -277,6 +290,15 @@ def validate_contact(contact_type: ContactType | str, value: str) -> bool:
     if normalized_type is ContactType.PHONE:
         return bool(_PHONE_FULL_PATTERN.match(text))
     return bool(_WECHAT_FULL_PATTERN.match(text))
+
+
+def extract_valid_contacts(text: str) -> tuple[ContactCandidate, ...]:
+    """Return only validated phone / WeChat candidates from user text."""
+    return tuple(
+        contact
+        for contact in detect_contacts(text)
+        if validate_contact(contact.contact_type, contact.contact_value)
+    )
 
 
 def has_invalid_phone_attempt(text: str) -> bool:

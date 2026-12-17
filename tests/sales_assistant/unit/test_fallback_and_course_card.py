@@ -11,6 +11,7 @@ def test_fallback_texts_are_fixed_and_distinct() -> None:
     assert len(set(texts.values())) == len(FallbackReason)
     assert "上架" in texts[FallbackReason.NO_MATCH_COURSES]
     assert "无法可靠回答" in texts[FallbackReason.FAQ_NO_CONFIDENCE]
+    assert "手机号" in texts[FallbackReason.FAQ_NO_CONFIDENCE]
     assert "手机号" in texts[FallbackReason.NEED_CONTACT]
     assert "方向" in texts[FallbackReason.UNCLEAR_INTENT]
 
