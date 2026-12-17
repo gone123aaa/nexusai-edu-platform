@@ -10,6 +10,7 @@ from contexts.teaching_assistant.domain.models import (
     MarkdownSection,
     RetrievedChunk,
     SourceItem,
+    StudentWeaknessProfile,
 )
 
 DEFAULT_CHUNK_SIZE = 800
@@ -21,6 +22,71 @@ _HEADING_RE = re.compile(r"^[ \t]{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$")
 _FENCE_RE = re.compile(r"^[ \t]*(```+|~~~+)")
 _VIDEO_ID_RE = re.compile(r"videoId\s*`\s*([A-Za-z0-9_-]+)\s*`")
 _NUMBER_PREFIX_RE = re.compile(r"^\s*\d+(?:\.\d+)*[.、]?\s+")
+_WEAKNESS_QUESTION_MARKERS = (
+    "薄弱点",
+    "薄弱环节",
+    "薄弱",
+    "错题",
+    "容易出错",
+    "易错点",
+    "弱项",
+    "学情",
+)
+MAX_WEAKNESS_CONTEXT_CHARS = 1200
+
+
+def looks_like_weakness_question(question: str) -> bool:
+    """Detect whether a student is explicitly asking to review their weak points."""
+    normalized = (question or "").strip()
+    if not normalized:
+        return False
+    return any(marker in normalized for marker in _WEAKNESS_QUESTION_MARKERS)
+
+
+def format_weakness_context(profile: StudentWeaknessProfile) -> str:
+    """Render a compact, bounded tutoring reference block from a student's weakness profile."""
+    if not profile.has_data:
+        return ""
+
+    lines: list[str] = ["[学员近期薄弱画像（仅作教学侧重参考，非课件事实）]"]
+    if profile.weak_courses:
+        lines.append("薄弱课程（正确率 < 60%）：")
+        for course in profile.weak_courses:
+            title = course.course_title or course.course_id
+            lines.append(
+                f"- {title}：正确率 {course.accuracy * 100:.1f}%"
+                f"（错 {course.wrong_count}/{course.graded_count} 题）"
+            )
+    if profile.recent_wrong_questions:
+        lines.append("近期典型错题：")
+        for idx, item in enumerate(profile.recent_wrong_questions, start=1):
+            entry = f"{idx}. {item.stem}"
+            if item.feedback:
+                entry += f"（批改反馈：{item.feedback}）"
+            lines.append(entry)
+
+    text = "\n".join(lines)
+    if len(text) <= MAX_WEAKNESS_CONTEXT_CHARS:
+        return text
+    return text[: MAX_WEAKNESS_CONTEXT_CHARS - 1].rstrip() + "…"
+
+
+def build_weakness_retrieval_query(profile: StudentWeaknessProfile) -> str | None:
+    """Build a courseware retrieval query from recent wrong questions or weak courses."""
+    if not profile.has_data:
+        return None
+    parts: list[str] = []
+    for item in profile.recent_wrong_questions[:2]:
+        if item.stem.strip():
+            parts.append(item.stem.strip())
+    if not parts:
+        for course in profile.weak_courses[:2]:
+            label = course.course_title.strip()
+            if label:
+                parts.append(label)
+    if not parts:
+        return None
+    return " ".join(parts)
 
 
 @dataclass(slots=True)

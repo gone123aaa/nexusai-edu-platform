@@ -1,5 +1,14 @@
 # 答疑助教经验记录
 
+### 2026-12-17｜接入学员薄弱点只读画像，支持针对薄弱环节辅导（方案 A）
+
+- **背景与设计**：学情分析的薄弱点原先每次查询实时计算、未落表；为让助教 Agent 能够针对学员薄弱点讲解与串讲复习，同时遵守 `import-linter`「叶子上下文互相独立」契约且不改表结构/迁移，采用方案 A：由 `teaching_assistant` 通过自有只读端口 `StudentWeaknessPort` 直接读取已落库的 `practice_session` / `practice_answer` / `practice_question`。
+- **实际改动**：
+  - `domain/models.py` / `domain/ports.py` / `domain/rules.py`：新增 `WeakCourseSummary`、`WrongQuestionSummary`、`StudentWeaknessProfile`、`StudentWeaknessPort` 及纯函数 `format_weakness_context`、`looks_like_weakness_question`、`build_weakness_retrieval_query`。
+  - `infrastructure/weakness_reader.py`：新增只读适配器 `SqlAlchemyStudentWeaknessReader`，沿用与学情一致的统计口径（仅 `submitted` + `practice/chapter_exam` + `graded` + `is_correct` 非空，薄弱课程严格 `< 60%` 取前 3，近期错题去重取前 5 并优先当前 `course_id`，按 `student_id` 严格隔离）。
+  - `application/services.py` / `interface/dependencies.py` / `infrastructure/prompts/teaching_answer.md`：`TeachingService` 注入可选 `weakness_provider`（异常时记录 warning 降级，不阻塞正常答疑）；非空画像以「仅作教学侧重参考，非课件事实」注入用户上下文；仅当首轮检索无命中且学员明确询问薄弱点/错题复习时，用近期错题题干做二次课件召回（无关问题仍原样低置信拒答）。
+- **验证**：新增 `tests/teaching_assistant/unit/test_teaching_weakness.py` 与 `tests/teaching_assistant/integration/test_teaching_weakness_reader.py`，并补齐 prompt 契约测试；`pytest tests/teaching_assistant -q` 91 passed；全量 `scripts/check.ps1` 全绿（666 passed、ruff/format、9 条 import-linter KEPT、前端 lint/build）；真实 DeepSeek 对话效果尚未另行跑评估。
+
 ### 2026-12-15｜最终云端验收：27/35 通过（77.1%），34 题语料覆盖口径 79.4%
 
 - **测试条件**：PR `!105` 已合并部署（`main` 提交 `fc11568`），线上保持 `TEACHING_TOP_K=8`、`TEACHING_SCORE_THRESHOLD=0.59`，且`03、Langchain`已重新发布。按组长批复最多 70 次 DeepSeek 调用执行最终 35 题云端复测；客户端共发起 35 次问答请求，查询规划及受控重试均在批准额度内（服务未回传逐请求内部调用数）。

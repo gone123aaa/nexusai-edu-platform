@@ -124,3 +124,38 @@ class ConversationMessagesPage:
     page: int
     page_size: int
     total: int
+
+
+@dataclass(frozen=True, slots=True)
+class WeakCourseSummary:
+    """A course whose graded accuracy is strictly below the weakness threshold."""
+
+    course_id: str
+    course_title: str
+    accuracy: float
+    graded_count: int
+    wrong_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class WrongQuestionSummary:
+    """One recent wrong graded question used to personalize tutoring explanations."""
+
+    course_id: str
+    course_title: str
+    video_id: str | None
+    question_type: str
+    stem: str
+    feedback: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class StudentWeaknessProfile:
+    """Read-only tutoring context built from persisted practice/exam history."""
+
+    weak_courses: tuple[WeakCourseSummary, ...] = ()
+    recent_wrong_questions: tuple[WrongQuestionSummary, ...] = ()
+
+    @property
+    def has_data(self) -> bool:
+        return bool(self.weak_courses or self.recent_wrong_questions)

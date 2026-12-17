@@ -5,6 +5,7 @@ from contexts.teaching_assistant.domain.models import (
     ConversationMessagesPage,
     ConversationSummaryPage,
     RetrievedChunk,
+    StudentWeaknessProfile,
     VideoContext,
 )
 
@@ -20,6 +21,15 @@ class VideoContentPort(Protocol):
         course_id: str,
         video_id: str,
     ) -> VideoContext | None: ...
+
+
+class StudentWeaknessPort(Protocol):
+    def get_weakness_profile(
+        self,
+        student_id: str,
+        *,
+        course_id: str | None = None,
+    ) -> StudentWeaknessProfile: ...
 
 
 class ConversationLogRepository(Protocol):

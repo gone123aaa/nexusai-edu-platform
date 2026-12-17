@@ -10,6 +10,9 @@ from contexts.teaching_assistant.infrastructure.mbz_video_adapter import MbzVide
 from contexts.teaching_assistant.infrastructure.repositories import (
     SqlAlchemyConversationRepository,
 )
+from contexts.teaching_assistant.infrastructure.weakness_reader import (
+    SqlAlchemyStudentWeaknessReader,
+)
 from shared.infrastructure.config import Settings, get_settings
 from shared.infrastructure.db.session import get_session
 from shared.infrastructure.embeddings import get_embeddings
@@ -52,4 +55,5 @@ def get_teaching_service(
         top_k=settings.teaching_top_k,
         score_threshold=settings.teaching_score_threshold,
         video_provider=MbzVideoContextAdapter(MbzClient.from_settings(settings)),
+        weakness_provider=SqlAlchemyStudentWeaknessReader(session),
     )
