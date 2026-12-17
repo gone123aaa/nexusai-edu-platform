@@ -23,7 +23,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from sqlalchemy import delete, select  # noqa: E402
+from sqlalchemy import delete, exists, select  # noqa: E402
 from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 
 from shared.common.constants.question_types import QuestionType  # noqa: E402
@@ -724,10 +724,22 @@ def _reset_student_records(db: Session, student_id: str) -> None:
                 PracticeSessionQuestion.practice_id.in_(session_ids)
             )
         )
-        db.execute(
-            delete(PracticeQuestion).where(PracticeQuestion.first_practice_id.in_(session_ids))
-        )
         db.execute(delete(PracticeSession).where(PracticeSession.practice_id.in_(session_ids)))
+        # 仅清理不再被任何作答或会话引用的孤儿题，避免删除其他学员复用的题目导致 MySQL 1451 外键冲突
+        referenced_by_answer = exists(
+            select(1).where(PracticeAnswer.question_id == PracticeQuestion.question_id)
+        )
+        referenced_by_session = exists(
+            select(1).where(PracticeSessionQuestion.question_id == PracticeQuestion.question_id)
+        )
+        db.execute(
+            delete(PracticeQuestion).where(
+                PracticeQuestion.first_practice_id.in_(session_ids),
+                ~referenced_by_answer,
+                ~referenced_by_session,
+            )
+        )
+    db.execute(delete(PracticeAnswer).where(PracticeAnswer.student_id == student_id))
     db.execute(delete(StudyTimeDaily).where(StudyTimeDaily.student_id == student_id))
     db.execute(delete(VideoPlayProgress).where(VideoPlayProgress.student_id == student_id))
     db.execute(
@@ -783,32 +795,39 @@ def _insert_session(
             submitted_at=submitted_at,
         )
     )
+    db.flush()
+
+    for idx, q in enumerate(questions):
+        qid = _det_uuid(f"question:{practice_id}:{idx}")
+        vid = used_video_ids[idx % len(used_video_ids)]
+        if db.get(PracticeQuestion, qid) is None:
+            db.add(
+                PracticeQuestion(
+                    question_id=qid,
+                    video_id=vid,
+                    course_id=course.course_id,
+                    question_type=q.qtype.value,
+                    content={
+                        "stem": q.stem,
+                        "options": q.options,
+                        "scenario": q.scenario,
+                        "code": q.code,
+                    },
+                    reference_answer=q.reference_answer,
+                    explanation=q.explanation,
+                    origin=session_type,
+                    first_practice_id=practice_id,
+                    status="active",
+                    created_at=started_at,
+                )
+            )
+    db.flush()
 
     for idx, q in enumerate(questions):
         qid = _det_uuid(f"question:{practice_id}:{idx}")
         vid = used_video_ids[idx % len(used_video_ids)]
         w = weights[q.qtype]
         q_score = round(q.score_ratio * w, 2)
-        db.add(
-            PracticeQuestion(
-                question_id=qid,
-                video_id=vid,
-                course_id=course.course_id,
-                question_type=q.qtype.value,
-                content={
-                    "stem": q.stem,
-                    "options": q.options,
-                    "scenario": q.scenario,
-                    "code": q.code,
-                },
-                reference_answer=q.reference_answer,
-                explanation=q.explanation,
-                origin=session_type,
-                first_practice_id=practice_id,
-                status="active",
-                created_at=started_at,
-            )
-        )
         db.add(
             PracticeSessionQuestion(
                 practice_id=practice_id,
