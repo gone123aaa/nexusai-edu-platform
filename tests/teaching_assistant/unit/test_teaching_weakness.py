@@ -1,9 +1,9 @@
 from datetime import UTC, datetime
 
-import pytest
-
 from contexts.teaching_assistant.application.services import (
     LOW_CONFIDENCE_ANSWER,
+    NO_PRACTICE_HISTORY_ANSWER,
+    NO_WEAKNESS_FOUND_ANSWER,
     TeachingDelta,
     TeachingDone,
     TeachingService,
@@ -21,7 +21,6 @@ from contexts.teaching_assistant.domain.models import (
 from contexts.teaching_assistant.domain.rules import (
     build_weakness_retrieval_query,
     format_weakness_context,
-    looks_like_weakness_question,
 )
 from shared.infrastructure.llm.fake import FakeLLMAdapter
 from shared.infrastructure.memory.in_memory import InMemoryStore
@@ -112,6 +111,7 @@ def _sample_profile() -> StudentWeaknessProfile:
                 feedback="未说明点积方差增大导致 Softmax 梯度消失。",
             ),
         ),
+        total_graded_count=10,
     )
 
 
@@ -140,21 +140,6 @@ def test_format_weakness_context_renders_courses_and_wrong_questions() -> None:
     assert "40.0%" in text
     assert "sqrt(d_k)" in text
     assert "Softmax 梯度消失" in text
-
-
-@pytest.mark.parametrize(
-    ("question", "expected"),
-    [
-        ("我最近有哪些薄弱点？", True),
-        ("帮我针对错题复习一下", True),
-        ("我哪部分容易出错，帮我补强", True),
-        ("结合我的薄弱环节串讲一下重点", True),
-        ("什么是多头注意力机制？", False),
-        ("今天北京天气怎么样？", False),
-    ],
-)
-def test_looks_like_weakness_question(question: str, expected: bool) -> None:
-    assert looks_like_weakness_question(question) is expected
 
 
 def test_build_weakness_retrieval_query_uses_recent_wrong_stems() -> None:
@@ -191,6 +176,8 @@ def test_teaching_service_injects_weakness_context_into_prompt() -> None:
 
     assert any(isinstance(e, TeachingDone) for e in events)
     assert provider.calls == [("stu-1", "course-1")]
+    # First-pass retrieval hit -> zero extra semantic-intent LLM calls
+    assert len(llm.calls) == 1
     user_prompt = llm.calls[0][-1]["content"]
     assert "学员近期薄弱画像" in user_prompt
     assert "sqrt(d_k)" in user_prompt
@@ -221,8 +208,14 @@ def test_teaching_service_omits_weakness_section_when_profile_is_empty() -> None
     assert "学员近期薄弱画像" not in user_prompt
 
 
-def test_weakness_review_question_retrieves_chunks_for_recent_wrong_questions() -> None:
-    llm = FakeLLMAdapter(["针对你错过的缩放点积注意力，核心是避免 Softmax 梯度饱和。"])
+def test_paraphrased_learning_status_question_triggers_semantic_weakness_review() -> None:
+    """Original user feedback: '我哪个模块学的不好' without fixed keywords."""
+    llm = FakeLLMAdapter(
+        [
+            '{"isLearningStatusQuery": true}',
+            "你目前最薄弱的是第五模块：Transformer 热身赛，建议重点复习缩放点积注意力。",
+        ]
+    )
     retriever = _FakeRetriever({"sqrt(d_k)": [_sample_chunk()]})
     service = TeachingService(
         retriever=retriever,
@@ -240,19 +233,111 @@ def test_weakness_review_question_retrieves_chunks_for_recent_wrong_questions() 
         service.ask_stream(
             student_id="stu-1",
             conversation_id="conv-1",
-            question="帮我针对薄弱点复习一下",
+            question="我哪个模块学的不好",
         )
     )
 
     done = [e for e in events if isinstance(e, TeachingDone)][-1]
+    text = "".join(e.text for e in events if isinstance(e, TeachingDelta))
+    assert "Transformer" in text
     assert len(done.sources) == 1
     assert done.sources[0].chunk_id == "chunk-attn-1"
     assert len(retriever.calls) == 2
     assert "sqrt(d_k)" in retriever.calls[1][0]
 
 
-def test_unrelated_question_does_not_trigger_weakness_retrieval_fallback() -> None:
-    llm = FakeLLMAdapter(["不应被调用"])
+def test_learning_status_question_still_answers_from_profile_when_no_courseware_hits() -> None:
+    """Even if secondary retrieval misses threshold, real DB weakness stats must still answer."""
+    llm = FakeLLMAdapter(
+        [
+            '{"isLearningStatusQuery": true}',
+            "根据你的练习记录，目前正确率较低的模块是第五模块：Transformer 热身赛（40.0%）。",
+        ]
+    )
+    service = TeachingService(
+        retriever=_FakeRetriever({}),
+        conversation_repository=_FakeRepo(),
+        llm=llm,
+        memory=InMemoryStore(),
+        system_prompt="你是助教",
+        top_k=3,
+        score_threshold=0.5,
+        weakness_provider=_FakeWeaknessProvider(_sample_profile()),
+        clock=lambda: datetime(2026, 12, 17, tzinfo=UTC),
+    )
+
+    events = list(
+        service.ask_stream(
+            student_id="stu-1",
+            conversation_id="conv-1",
+            question="我最近哪块掌握得最差",
+        )
+    )
+
+    done = [e for e in events if isinstance(e, TeachingDone)][-1]
+    text = "".join(e.text for e in events if isinstance(e, TeachingDelta))
+    assert text != LOW_CONFIDENCE_ANSWER
+    assert "Transformer" in text
+    assert done.sources == ()
+    assert "学员近期薄弱画像" in llm.calls[-1][-1]["content"]
+
+
+def test_learning_status_question_without_practice_records_gives_honest_prompt() -> None:
+    llm = FakeLLMAdapter(['{"isLearningStatusQuery": true}'])
+    service = TeachingService(
+        retriever=_FakeRetriever({}),
+        conversation_repository=_FakeRepo(),
+        llm=llm,
+        memory=InMemoryStore(),
+        system_prompt="你是助教",
+        top_k=3,
+        score_threshold=0.5,
+        weakness_provider=_FakeWeaknessProvider(StudentWeaknessProfile(total_graded_count=0)),
+        clock=lambda: datetime(2026, 12, 17, tzinfo=UTC),
+    )
+
+    events = list(
+        service.ask_stream(
+            student_id="stu-1",
+            conversation_id="conv-1",
+            question="我哪个模块学的不好",
+        )
+    )
+
+    text = "".join(e.text for e in events if isinstance(e, TeachingDelta))
+    assert text == NO_PRACTICE_HISTORY_ANSWER
+    assert len(llm.calls) == 1
+
+
+def test_learning_status_question_with_good_mastery_gives_positive_honest_answer() -> None:
+    llm = FakeLLMAdapter(['{"isLearningStatusQuery": true}'])
+    service = TeachingService(
+        retriever=_FakeRetriever({}),
+        conversation_repository=_FakeRepo(),
+        llm=llm,
+        memory=InMemoryStore(),
+        system_prompt="你是助教",
+        top_k=3,
+        score_threshold=0.5,
+        weakness_provider=_FakeWeaknessProvider(StudentWeaknessProfile(total_graded_count=12)),
+        clock=lambda: datetime(2026, 12, 17, tzinfo=UTC),
+    )
+
+    events = list(
+        service.ask_stream(
+            student_id="stu-1",
+            conversation_id="conv-1",
+            question="我哪些地方掌握得不好",
+        )
+    )
+
+    text = "".join(e.text for e in events if isinstance(e, TeachingDelta))
+    assert text == NO_WEAKNESS_FOUND_ANSWER
+    assert len(llm.calls) == 1
+
+
+def test_unrelated_question_rejected_by_semantic_classifier_returns_low_confidence() -> None:
+    llm = FakeLLMAdapter(['{"isLearningStatusQuery": false}'])
     retriever = _FakeRetriever({"sqrt(d_k)": [_sample_chunk()]})
     service = TeachingService(
         retriever=retriever,
@@ -278,7 +363,7 @@ def test_unrelated_question_does_not_trigger_weakness_retrieval_fallback() -> No
     done = [e for e in events if isinstance(e, TeachingDone)][-1]
     assert text == LOW_CONFIDENCE_ANSWER
     assert done.sources == ()
-    assert llm.calls == []
+    assert len(retriever.calls) == 1
 
 
 def test_weakness_provider_failure_degrades_gracefully_without_blocking_qa() -> None:

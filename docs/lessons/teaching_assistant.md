@@ -8,6 +8,11 @@
   - `infrastructure/weakness_reader.py`：新增只读适配器 `SqlAlchemyStudentWeaknessReader`，沿用与学情一致的统计口径（仅 `submitted` + `practice/chapter_exam` + `graded` + `is_correct` 非空，薄弱课程严格 `< 60%` 取前 3，近期错题去重取前 5 并优先当前 `course_id`，按 `student_id` 严格隔离）。
   - `application/services.py` / `interface/dependencies.py` / `infrastructure/prompts/teaching_answer.md`：`TeachingService` 注入可选 `weakness_provider`（异常时记录 warning 降级，不阻塞正常答疑）；非空画像以「仅作教学侧重参考，非课件事实」注入用户上下文；仅当首轮检索无命中且学员明确询问薄弱点/错题复习时，用近期错题题干做二次课件召回（无关问题仍原样低置信拒答）。
 - **验证**：新增 `tests/teaching_assistant/unit/test_teaching_weakness.py` 与 `tests/teaching_assistant/integration/test_teaching_weakness_reader.py`，并补齐 prompt 契约测试；`pytest tests/teaching_assistant -q` 91 passed；全量 `scripts/check.ps1` 全绿（666 passed、ruff/format、9 条 import-linter KEPT、前端 lint/build）；真实 DeepSeek 对话效果尚未另行跑评估。
+- **2026-12-17 线上人工复测反馈与泛化修复**：
+  - **测试反馈**：线上提问「我哪个模块学的不好」仍返回固定拒答「根据现有课件，我无法可靠回答这个问题」。
+  - **原因**：① 此前用硬编码关键词列表（`薄弱点/错题/学情`）判定是否触发薄弱点复习，换口语表达即漏判（违反 AGENTS.md §9.3）；② 即使触发二次课件检索，若所有切片均未达到 `0.59` 阈值，仍会退回固定拒答而丢弃已查到的真实薄弱画像。
+  - **实际改动**：删除硬编码关键词列表，在首轮检索无命中时改用 `temperature=0` 的轻量 LLM 语义判断（`_is_learning_status_question`，输出 `{"isLearningStatusQuery": true|false}`）；命中个人学情/薄弱点提问时，优先二次召回课件，若仍无过阈值切片也直接依据真实 `[学员近期薄弱画像]` 诚实作答（不编造课件外细节）；无练习记录或暂无薄弱模块时分别返回确定性诚实说明；无关外部问题仍走低置信拒答。`StudentWeaknessProfile` 新增 `total_graded_count`。
+  - **验证**：新增原始失败用例「我哪个模块学的不好」、同义变体、无课件命中兜底、无记录/无薄弱点分支及反例「今天北京天气怎么样」测试；`pytest tests/teaching_assistant -q` 88 passed，全量 `pytest` 671 passed、`ruff`/`lint-imports`/前端全部通过。
 
 ### 2026-12-15｜最终云端验收：27/35 通过（77.1%），34 题语料覆盖口径 79.4%
 

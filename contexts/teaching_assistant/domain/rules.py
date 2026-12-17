@@ -22,25 +22,7 @@ _HEADING_RE = re.compile(r"^[ \t]{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$")
 _FENCE_RE = re.compile(r"^[ \t]*(```+|~~~+)")
 _VIDEO_ID_RE = re.compile(r"videoId\s*`\s*([A-Za-z0-9_-]+)\s*`")
 _NUMBER_PREFIX_RE = re.compile(r"^\s*\d+(?:\.\d+)*[.、]?\s+")
-_WEAKNESS_QUESTION_MARKERS = (
-    "薄弱点",
-    "薄弱环节",
-    "薄弱",
-    "错题",
-    "容易出错",
-    "易错点",
-    "弱项",
-    "学情",
-)
 MAX_WEAKNESS_CONTEXT_CHARS = 1200
-
-
-def looks_like_weakness_question(question: str) -> bool:
-    """Detect whether a student is explicitly asking to review their weak points."""
-    normalized = (question or "").strip()
-    if not normalized:
-        return False
-    return any(marker in normalized for marker in _WEAKNESS_QUESTION_MARKERS)
 
 
 def format_weakness_context(profile: StudentWeaknessProfile) -> str:

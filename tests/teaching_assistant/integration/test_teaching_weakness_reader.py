@@ -245,6 +245,7 @@ def test_weakness_reader_computes_weak_courses_and_recent_wrong_questions(
     profile = reader.get_weakness_profile("stu-1", course_id="course-a")
 
     assert len(profile.weak_courses) == 1
+    assert profile.total_graded_count == 8
     assert profile.weak_courses[0].course_id == "course-a"
     assert profile.weak_courses[0].graded_count == 3
     assert profile.weak_courses[0].wrong_count == 2

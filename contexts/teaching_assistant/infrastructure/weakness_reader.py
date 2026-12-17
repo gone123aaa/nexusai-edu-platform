@@ -129,9 +129,11 @@ class SqlAlchemyStudentWeaknessReader:
             )
         )
         selected_wrong = (wrong_current + wrong_other)[:_MAX_WRONG_QUESTIONS]
+        total_graded = sum(stats[0] for stats in course_stats.values())
         return StudentWeaknessProfile(
             weak_courses=tuple(weak_courses[:_WEAK_COURSE_LIMIT]),
             recent_wrong_questions=tuple(selected_wrong),
+            total_graded_count=total_graded,
         )
 
 

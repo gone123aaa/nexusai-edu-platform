@@ -155,6 +155,7 @@ class StudentWeaknessProfile:
 
     weak_courses: tuple[WeakCourseSummary, ...] = ()
     recent_wrong_questions: tuple[WrongQuestionSummary, ...] = ()
+    total_graded_count: int = 0
 
     @property
     def has_data(self) -> bool:
