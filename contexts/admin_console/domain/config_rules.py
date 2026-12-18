@@ -34,6 +34,7 @@ CONFIG_WHITELIST: tuple[ConfigItem, ...] = (
     ConfigItem("GENERATION_TIMEOUT_SECONDS", "90", "int", "练习与考试", "出题超时（秒）", 1, 600),
     ConfigItem("PDF_CHUNK_SIZE", "500", "int", "知识库", "PDF 分块大小", 1, 10000),
     ConfigItem("PDF_CHUNK_OVERLAP", "80", "int", "知识库", "PDF 分块重叠", 0, 1000),
+    ConfigItem("SALES_FAQ_CHUNK_SIZE", "1200", "int", "知识库", "营销 FAQ 分块大小", 1, 10000),
 )
 
 _WHITELIST_MAP = {item.key: item for item in CONFIG_WHITELIST}

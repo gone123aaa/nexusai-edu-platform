@@ -135,6 +135,7 @@ def _cached_document_import_service(
     marker_command: str,
     pdf_chunk_size: int,
     pdf_chunk_overlap: int,
+    sales_faq_chunk_size: int,
 ) -> AdminDocumentImportService:
     del (
         knowledge_dir,
@@ -145,6 +146,7 @@ def _cached_document_import_service(
         marker_command,
         pdf_chunk_size,
         pdf_chunk_overlap,
+        sales_faq_chunk_size,
     )
     settings = get_settings()
     publisher = KnowledgeIndexPublisher(
@@ -164,6 +166,7 @@ def get_document_import_service(settings: SettingsDep) -> AdminDocumentImportSer
         settings.marker_command,
         settings.pdf_chunk_size,
         settings.pdf_chunk_overlap,
+        settings.sales_faq_chunk_size,
     )
 
 

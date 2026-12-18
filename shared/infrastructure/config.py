@@ -22,6 +22,7 @@ RUNTIME_CONFIG_WHITELIST: frozenset[str] = frozenset(
         "GENERATION_TIMEOUT_SECONDS",
         "PDF_CHUNK_SIZE",
         "PDF_CHUNK_OVERLAP",
+        "SALES_FAQ_CHUNK_SIZE",
     }
 )
 DEFAULT_RUNTIME_CONFIG_PATH = Path("storage/runtime_config.env")
@@ -56,7 +57,7 @@ def apply_runtime_config_overrides(
 ) -> dict[str, str]:
     """Load whitelisted runtime overrides into environ so saved admin changes survive restart.
 
-    Effective priority for the 13 whitelisted keys:
+    Effective priority for the 14 whitelisted keys:
     explicit Settings(...) kwargs > storage/runtime_config.env > initial os.environ > defaults.
     """
     path = override_path if override_path is not None else DEFAULT_RUNTIME_CONFIG_PATH
@@ -118,6 +119,7 @@ class Settings(BaseSettings):
     sales_faq_index_path: str = "./storage/sales_faq_index.json"
     pdf_chunk_size: int = 500
     pdf_chunk_overlap: int = 80
+    sales_faq_chunk_size: int = 1200
 
     # External mbz-edu.cn
     mbz_base_url: str = "https://www.mbz-edu.cn"

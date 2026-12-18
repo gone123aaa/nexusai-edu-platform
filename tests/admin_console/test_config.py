@@ -39,8 +39,10 @@ def _login(client: TestClient, username: str, password: str) -> dict[str, str]:
 
 def test_config_rules_validation():
     assert is_whitelisted("PRACTICE_DAILY_LIMIT")
+    assert is_whitelisted("SALES_FAQ_CHUNK_SIZE")
     assert not is_whitelisted("DEEPSEEK_API_KEY")  # 敏感字段不在白名单
     assert validate_value("PRACTICE_DAILY_LIMIT", " 5 ") == "5"
+    assert validate_value("SALES_FAQ_CHUNK_SIZE", " 1200 ") == "1200"
     assert validate_value("TEACHING_SCORE_THRESHOLD", "0.7") == "0.7"
     assert validate_value("LLM_PROVIDER", "deepseek") == "deepseek"
     with pytest.raises(BadRequestError):
@@ -200,6 +202,13 @@ def test_document_import_service_rebuilds_on_chunk_config_change(monkeypatch, tm
         assert second is not first
         assert second._settings.pdf_chunk_size == 800
         assert second._settings.pdf_chunk_overlap == 100
+
+        monkeypatch.setenv("SALES_FAQ_CHUNK_SIZE", "1500")
+        get_settings.cache_clear()
+
+        third = get_document_import_service(get_settings())
+        assert third is not second
+        assert third._settings.sales_faq_chunk_size == 1500
     finally:
         get_settings.cache_clear()
         _cached_document_import_service.cache_clear()
