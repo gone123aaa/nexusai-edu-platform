@@ -42,7 +42,8 @@ def test_parse_runtime_config_env_filters_secrets() -> None:
         "TEACHING_SCORE_THRESHOLD": "0.62",
         "LLM_PROVIDER": "deepseek",
     }
-    assert len(RUNTIME_CONFIG_WHITELIST) == 13
+    assert len(RUNTIME_CONFIG_WHITELIST) == 14
+    assert "SALES_FAQ_CHUNK_SIZE" in RUNTIME_CONFIG_WHITELIST
 
 
 def test_apply_runtime_config_overrides_beats_initial_env_and_protects_secrets(

@@ -121,10 +121,7 @@ class KnowledgeIndexPublisher:
         if chunk_size is not None:
             size = chunk_size
         elif target == "sales" and not is_pdf:
-            size = max(
-                self._settings.pdf_chunk_size or DEFAULT_PDF_CHUNK_SIZE,
-                DEFAULT_SALES_MD_CHUNK_SIZE,
-            )
+            size = self._settings.sales_faq_chunk_size or DEFAULT_SALES_MD_CHUNK_SIZE
         else:
             size = self._settings.pdf_chunk_size or DEFAULT_PDF_CHUNK_SIZE
         overlap = chunk_overlap if chunk_overlap is not None else self._settings.pdf_chunk_overlap

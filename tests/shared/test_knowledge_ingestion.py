@@ -311,6 +311,44 @@ def test_publisher_keeps_sales_markdown_qa_entry_intact_up_to_1200_chars(tmp_pat
     assert teaching_res.chunk_count >= 2
 
 
+def test_publisher_respects_configured_sales_faq_chunk_size(tmp_path: Path) -> None:
+    long_body = "。".join(f"第{i}条VIP教学服务说明内容详情" for i in range(1, 55))
+    assert 600 < len(long_body) < 1100
+    markdown = f"### 你们有哪些教学服务？\n{long_body}\n"
+
+    smaller_settings = _make_settings(tmp_path / "small", sales_faq_chunk_size=400)
+    smaller_pub = KnowledgeIndexPublisher(
+        embeddings=FakeEmbeddings(dimension=16),
+        settings=smaller_settings,
+        embedding_provider="fake",
+    )
+    smaller_res = smaller_pub.publish(
+        target="sales",
+        markdown=markdown,
+        doc_name="faq.md",
+        doc_id="sales-qa-small",
+        revision="rev-small",
+        is_pdf=False,
+    )
+    assert smaller_res.chunk_count >= 2
+
+    larger_settings = _make_settings(tmp_path / "large", sales_faq_chunk_size=1500)
+    larger_pub = KnowledgeIndexPublisher(
+        embeddings=FakeEmbeddings(dimension=16),
+        settings=larger_settings,
+        embedding_provider="fake",
+    )
+    larger_res = larger_pub.publish(
+        target="sales",
+        markdown=markdown,
+        doc_name="faq.md",
+        doc_id="sales-qa-large",
+        revision="rev-large",
+        is_pdf=False,
+    )
+    assert larger_res.chunk_count == 1
+
+
 def _publish_two_docs(publisher: KnowledgeIndexPublisher, target: str) -> tuple[str, str]:
     """Publish two docs to a target; return (doc_id_to_remove, doc_id_to_keep)."""
     for idx, (doc_id, needle) in enumerate(
