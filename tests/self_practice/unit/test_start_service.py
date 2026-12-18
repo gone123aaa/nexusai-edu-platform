@@ -12,10 +12,12 @@ from contexts.self_practice.application.dtos import StartResult
 from contexts.self_practice.application.service import PracticeService
 from shared.common.exception.base import (
     BadRequestError,
+    ConflictError,
     LLMUnavailableError,
     RateLimitError,
 )
 from shared.common.exception.codes import ErrorCode
+from shared.infrastructure.memory.in_memory import InMemoryStore
 from tests.self_practice.fakes import (
     FakePracticeRepository,
     FakePurchasedCoursePort,
@@ -37,6 +39,7 @@ def make_service(
     generation=None,
     repo=None,
     local_progress=None,
+    generation_lock=None,
     min_minutes=45,
     max_minutes=120,
     practice_limit=2,
@@ -52,6 +55,7 @@ def make_service(
         grading=None,
         repository=repo or FakePracticeRepository(),
         local_video_progress=local_progress,
+        generation_lock=generation_lock,
         min_minutes=min_minutes,
         max_minutes=max_minutes,
         practice_daily_limit=practice_limit,
@@ -312,3 +316,47 @@ class TestChapterExam:
         with pytest.raises(BadRequestError) as exc:
             make_service(videos=videos).chapter_exam(TOKEN, STUDENT, COURSE)
         assert exc.value.code == ErrorCode.EXAM_NO_CONTENT
+
+
+class TestGenerationLock:
+    def test_start_rejects_concurrent_request_and_releases_lock(self) -> None:
+        lock = InMemoryStore()
+        videos = [make_video("1", duration=3600.0, sort=1, progress=95.0)]
+        service = make_service(videos=videos, generation_lock=lock)
+
+        # 模拟同一学员已有一次练习正在出题
+        assert lock.acquire_lock(f"lock:practice_gen:practice:{STUDENT}", "other", 180) is True
+        with pytest.raises(ConflictError, match="正在出题中"):
+            service.start(TOKEN, STUDENT, COURSE, ["1"])
+
+        # 不同学员不受影响，且完成后自动释放锁
+        other_result = service.start(TOKEN, "s2", COURSE, ["1"])
+        assert other_result.session_type == "practice"
+        assert lock.acquire_lock("lock:practice_gen:practice:s2", "check", 60) is True
+
+        # 释放后当前学员可正常出题
+        lock.release_lock(f"lock:practice_gen:practice:{STUDENT}", "other")
+        result = service.start(TOKEN, STUDENT, COURSE, ["1"])
+        assert result.session_type == "practice"
+        assert lock.acquire_lock(f"lock:practice_gen:practice:{STUDENT}", "after", 60) is True
+
+    def test_chapter_exam_rejects_concurrent_request_and_releases_on_error(self) -> None:
+        lock = InMemoryStore()
+
+        class BoomGen(FakeQuestionGenerationPort):
+            def generate_chapter_exam(self, videos, history_stems=None):
+                raise LLMUnavailableError("down")
+
+        videos = [make_video("1", summary="知识点")]
+        service = make_service(videos=videos, generation=BoomGen(), generation_lock=lock)
+
+        # 正在出题时拒绝重入
+        assert lock.acquire_lock(f"lock:practice_gen:chapter_exam:{STUDENT}", "other", 180) is True
+        with pytest.raises(ConflictError, match="正在出题中"):
+            service.chapter_exam(TOKEN, STUDENT, COURSE)
+
+        # 释放后即使出题异常，finally 也必须释放锁
+        lock.release_lock(f"lock:practice_gen:chapter_exam:{STUDENT}", "other")
+        with pytest.raises(LLMUnavailableError):
+            service.chapter_exam(TOKEN, STUDENT, COURSE)
+        assert lock.acquire_lock(f"lock:practice_gen:chapter_exam:{STUDENT}", "after", 60) is True
