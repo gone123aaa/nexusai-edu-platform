@@ -13,9 +13,15 @@ from shared.infrastructure.config import Settings, get_settings
 from shared.infrastructure.memory.in_memory import InMemoryStore
 from shared.infrastructure.memory.port import MemoryPort
 
+_RELEASE_LOCK_LUA = (
+    "if redis.call('get', KEYS[1]) == ARGV[1] then "
+    "return redis.call('del', KEYS[1]) "
+    "else return 0 end"
+)
+
 
 class _RedisLike(Protocol):
-    def set(self, name: str, value: str, ex: int | None = None) -> Any: ...
+    def set(self, name: str, value: str, ex: int | None = None, nx: bool = False) -> Any: ...
 
     def get(self, name: str) -> str | bytes | None: ...
 
@@ -60,6 +66,22 @@ class RedisMemoryStore:
 
     def delete(self, key: str) -> None:
         self._client.delete(self._prefixed(key))
+
+    def acquire_lock(self, key: str, token: str, ttl_seconds: int) -> bool:
+        ex = ttl_seconds if ttl_seconds > 0 else None
+        result = self._client.set(self._prefixed(key), token, ex=ex, nx=True)
+        return bool(result)
+
+    def release_lock(self, key: str, token: str) -> None:
+        prefixed = self._prefixed(key)
+        eval_fn = getattr(self._client, "eval", None)
+        if callable(eval_fn):
+            eval_fn(_RELEASE_LOCK_LUA, 1, prefixed, token)
+            return
+        raw = self._client.get(prefixed)
+        current = raw.decode("utf-8") if isinstance(raw, bytes) else raw
+        if current == token:
+            self._client.delete(prefixed)
 
 
 def create_memory_store(settings: Settings | None = None) -> MemoryPort:

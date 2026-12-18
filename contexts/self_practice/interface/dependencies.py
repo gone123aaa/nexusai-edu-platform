@@ -7,6 +7,7 @@ domain / application / self_practice.infrastructure 均不导入生产者。
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Depends, Header
@@ -28,6 +29,8 @@ from shared.infrastructure.db.session import Session, get_session
 from shared.infrastructure.external.mbz_client import MbzClient
 from shared.infrastructure.external.mbz_identity import StudentIdentity, current_student
 from shared.infrastructure.llm.factory import get_llm
+from shared.infrastructure.memory.in_memory import InMemoryStore
+from shared.infrastructure.memory.redis_store import RedisMemoryStore, create_memory_store
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -79,6 +82,14 @@ def get_grading_port(settings: SettingsDep) -> GradingAdapter:
     return GradingAdapter(get_llm(settings))
 
 
+@lru_cache(maxsize=1)
+def _get_generation_lock() -> InMemoryStore | RedisMemoryStore:
+    """进程内单例锁存储：开发/测试用内存，生产用 Redis 7（D-34）。"""
+    store = create_memory_store()
+    assert isinstance(store, (InMemoryStore, RedisMemoryStore))
+    return store
+
+
 def get_practice_service(
     settings: SettingsDep,
     videos: Annotated[MbzVideoContentAdapter, Depends(get_video_content_port)],
@@ -97,6 +108,8 @@ def get_practice_service(
         grading=grading,
         repository=repository,
         local_video_progress=local_video_progress,
+        generation_lock=_get_generation_lock(),
+        generation_lock_ttl_seconds=max(120, settings.generation_timeout_seconds),
         min_minutes=settings.practice_min_minutes,
         max_minutes=settings.practice_max_minutes,
         practice_daily_limit=settings.practice_daily_limit,

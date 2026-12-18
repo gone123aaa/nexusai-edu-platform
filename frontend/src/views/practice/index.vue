@@ -144,9 +144,9 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Document, InfoFilled, Lock } from '@element-plus/icons-vue'
 
 import SiteHeader from '@/components/SiteHeader.vue'
@@ -296,8 +296,9 @@ async function start() {
       courseTitle: courses.value.find((c) => String(c.id) === courseId.value)?.title || ''
     }
     sessionStorage.setItem(`practice_active_${res.data.practiceId}`, JSON.stringify(active))
-    // 先停表关窗再跳转，避免弹窗残留在作答页。
+    // 先停表关窗并解除离开拦截再跳转，避免弹窗残留在作答页或误触发路由确认。
     progressVisible.value = false
+    starting.value = false
     router.push({ name: 'PracticeSession', params: { practiceId: res.data.practiceId } })
   } catch (err) {
     // 网络/后台崩溃或业务错误：关闭进度弹窗，改用可自主关闭的提示，停留在本页供重试。
@@ -309,8 +310,37 @@ async function start() {
   }
 }
 
+function handleBeforeUnload(event) {
+  if (!starting.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+onBeforeRouteLeave(async () => {
+  if (!starting.value) return true
+  try {
+    await ElMessageBox.confirm(
+      '正在为您生成题目，离开后后台仍会完成出题，稍后可在「练习记录」中继续作答。确定离开当前页面吗？',
+      '正在出题中',
+      {
+        confirmButtonText: '仍要离开',
+        cancelButtonText: '继续等待',
+        type: 'warning'
+      }
+    )
+    return true
+  } catch {
+    return false
+  }
+})
+
 onMounted(() => {
+  window.addEventListener('beforeunload', handleBeforeUnload)
   loadCourses()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', handleBeforeUnload)
 })
 </script>
 

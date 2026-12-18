@@ -33,3 +33,21 @@ class InMemoryStore:
     def delete(self, key: str) -> None:
         with self._lock:
             self._data.pop(key, None)
+
+    def acquire_lock(self, key: str, token: str, ttl_seconds: int) -> bool:
+        now = self._clock()
+        expires_at = now + ttl_seconds if ttl_seconds > 0 else None
+        with self._lock:
+            entry = self._data.get(key)
+            if entry is not None:
+                _, current_expires = entry
+                if current_expires is None or now < current_expires:
+                    return False
+            self._data[key] = (token, expires_at)
+            return True
+
+    def release_lock(self, key: str, token: str) -> None:
+        with self._lock:
+            entry = self._data.get(key)
+            if entry is not None and entry[0] == token:
+                del self._data[key]

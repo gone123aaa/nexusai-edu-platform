@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -67,6 +69,7 @@ from shared.common.exception.base import (
 )
 from shared.common.exception.codes import ErrorCode
 from shared.common.util.date_util import china_today_start_utc
+from shared.infrastructure.memory.port import LockPort
 
 _logger = logging.getLogger(__name__)
 
@@ -85,6 +88,8 @@ class PracticeService:
         repository: PracticeRepository,
         purchased_course: PurchasedCoursePort | None = None,
         local_video_progress: LocalVideoProgressPort | None = None,
+        generation_lock: LockPort | None = None,
+        generation_lock_ttl_seconds: int = 180,
         min_minutes: int = 45,
         max_minutes: int = 120,
         practice_daily_limit: int = 2,
@@ -97,11 +102,40 @@ class PracticeService:
         self._repo = repository
         self._purchased = purchased_course
         self._local_progress = local_video_progress
+        self._generation_lock = generation_lock
+        self._generation_lock_ttl = max(30, int(generation_lock_ttl_seconds))
         self._min_minutes = min_minutes
         self._max_minutes = max_minutes
         self._practice_limit = practice_daily_limit
         self._exam_limit = exam_daily_limit
         self._threshold = progress_threshold
+
+    @contextmanager
+    def _generation_guard(self, student_id: str, session_type: str) -> Iterator[None]:
+        """按学员与会话类型加分布式防重锁，避免中途退出后重复发起出题（D-34）。"""
+        if self._generation_lock is None:
+            yield
+            return
+        lock_key = f"lock:practice_gen:{session_type}:{student_id}"
+        lock_token = str(uuid.uuid4())
+        acquired = True
+        try:
+            acquired = self._generation_lock.acquire_lock(
+                lock_key, lock_token, self._generation_lock_ttl
+            )
+        except Exception:
+            _logger.warning("获取出题防重锁失败，降级放行：key=%s", lock_key)
+            yield
+            return
+        if not acquired:
+            raise ConflictError("正在出题中，请勿重复提交，稍后可在记录中查看")
+        try:
+            yield
+        finally:
+            try:
+                self._generation_lock.release_lock(lock_key, lock_token)
+            except Exception:
+                _logger.warning("释放出题防重锁失败：key=%s", lock_key)
 
     def _list_videos_with_progress(
         self, token: str, course_id: str, student_id: str | None
@@ -142,6 +176,12 @@ class PracticeService:
         """发起自主练习：限额 → 已购 → 已学完 → 时长 → 内容 → 出题 → 落库。"""
         if not video_ids:
             raise BadRequestError("videoIds 不能为空")
+        with self._generation_guard(student_id, "practice"):
+            return self._start_unlocked(token, student_id, course_id, video_ids)
+
+    def _start_unlocked(
+        self, token: str, student_id: str, course_id: str, video_ids: list[str]
+    ) -> StartResult:
         self._check_quota(student_id, "practice", self._practice_limit)
 
         course = self._require_purchased(token, course_id)
@@ -260,6 +300,12 @@ class PracticeService:
         self, token: str, student_id: str, course_id: str, chapter_id: str | None = None
     ) -> StartResult:
         """发起章节考试：限额 → 已购 → 读 summary → 过滤空 → 固定出题（不复用）。"""
+        with self._generation_guard(student_id, "chapter_exam"):
+            return self._chapter_exam_unlocked(token, student_id, course_id, chapter_id)
+
+    def _chapter_exam_unlocked(
+        self, token: str, student_id: str, course_id: str, chapter_id: str | None = None
+    ) -> StartResult:
         self._check_quota(student_id, "chapter_exam", self._exam_limit)
         course = self._require_purchased(token, course_id)
         videos = self._videos.list_videos(token, course_id)
